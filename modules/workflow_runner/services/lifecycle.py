@@ -43,7 +43,11 @@ _MAX_OUTPUT_NODES = 512
 _MAX_OUTPUT_NODE_ID_BYTES = 512
 _MAX_PREFERRED_OUTPUT_BYTES = 512
 _MAX_ARTIFACT_PATH_CHARS = 4096
+# Each output node's walk has its own item budget, so one node's long
+# preview list cannot starve another node's saved files; the total budget
+# still bounds the whole walk.
 _MAX_MANIFEST_TRAVERSAL_ITEMS = 4096
+_MAX_MANIFEST_TRAVERSAL_TOTAL = 16 * _MAX_MANIFEST_TRAVERSAL_ITEMS
 _MAX_MANIFEST_TRAVERSAL_DEPTH = 32
 
 
@@ -464,9 +468,18 @@ def build_output_manifest(
     artifacts: list[Dict[str, Any]] = []
     artifact_keys: set[tuple[str, str, str, str]] = set()
     artifact_bytes = 2  # JSON list brackets.
+    # A saved file ("output") left out sets artifacts_truncated; a preview or
+    # staged input ("temp", "input") left out sets previews_truncated alone.
     artifacts_truncated = False
-    traversal_items = 0
-    traversal_truncated = False
+    previews_truncated = False
+    # Descriptors are gathered by the walk, then listed saved files first.
+    candidates: list[tuple[str, str, str, str, str]] = []
+    node_items = 0
+    total_items = 0
+    node_cut = False
+    traversal_cut_nodes: list[str] = []
+    traversal_cut_nodes_bytes = 2  # JSON list brackets.
+    traversal_cut_nodes_truncated = False
 
     def bounded_identifier(value: Any, max_bytes: int) -> tuple[Optional[str], bool]:
         if value is None:
@@ -491,9 +504,7 @@ def build_output_manifest(
         subfolder: str,
         storage_type: str,
     ) -> None:
-        nonlocal artifact_bytes, artifacts_truncated
-        if artifacts_truncated:
-            return
+        nonlocal artifact_bytes, artifacts_truncated, previews_truncated
         # Standard Comfy history descriptors use OS-native separators. Keep
         # legacy LF ``file_names`` strict, but normalize this structured
         # subfolder field before validating and publishing the manifest.
@@ -543,23 +554,37 @@ def build_output_manifest(
             len(artifacts) >= _MAX_ARTIFACTS
             or artifact_bytes + separator_size + encoded_size > _ARTIFACTS_JSON_BUDGET_BYTES
         ):
-            artifacts_truncated = True
+            if storage_type == "output":
+                artifacts_truncated = True
+            else:
+                previews_truncated = True
             return
         artifact_keys.add(key)
         artifacts.append(artifact)
         artifact_bytes += separator_size + encoded_size
 
+    def take_item(depth: int = 0) -> bool:
+        """Count one walked item against its node's and the total budget."""
+        nonlocal node_items, total_items, node_cut
+        if node_cut:
+            return False
+        node_items += 1
+        total_items += 1
+        if (
+            node_items > _MAX_MANIFEST_TRAVERSAL_ITEMS
+            or total_items > _MAX_MANIFEST_TRAVERSAL_TOTAL
+            or depth > _MAX_MANIFEST_TRAVERSAL_DEPTH
+        ):
+            node_cut = True
+            return False
+        return True
+
     def append_lf_file_names(node_id: str, value: Mapping[str, Any], path: str) -> None:
-        nonlocal traversal_items, traversal_truncated
         lf_output = value.get("lf_output")
         if not isinstance(lf_output, (list, tuple)):
             return
         for output_index, output in enumerate(lf_output):
-            if artifacts_truncated:
-                return
-            traversal_items += 1
-            if traversal_items > _MAX_MANIFEST_TRAVERSAL_ITEMS:
-                traversal_truncated = True
+            if not take_item():
                 return
             if not isinstance(output, Mapping):
                 continue
@@ -567,11 +592,7 @@ def build_output_manifest(
             if not isinstance(file_names, (list, tuple)):
                 continue
             for file_index, raw_file_name in enumerate(file_names):
-                if artifacts_truncated:
-                    return
-                traversal_items += 1
-                if traversal_items > _MAX_MANIFEST_TRAVERSAL_ITEMS:
-                    traversal_truncated = True
+                if not take_item():
                     return
                 if not isinstance(raw_file_name, str) or not raw_file_name:
                     continue
@@ -592,36 +613,28 @@ def build_output_manifest(
                     if path
                     else f"lf_output[{output_index}].file_names[{file_index}]"
                 )
-                append_artifact(
-                    node_id,
-                    artifact_path,
-                    filename,
-                    subfolder,
-                    "output",
+                candidates.append(
+                    (node_id, artifact_path, filename, subfolder, "output")
                 )
 
     def walk(node_id: str, value: Any, path: str, depth: int = 0) -> None:
-        nonlocal traversal_items, traversal_truncated
-        if traversal_truncated or artifacts_truncated:
-            return
-        traversal_items += 1
-        if (
-            traversal_items > _MAX_MANIFEST_TRAVERSAL_ITEMS
-            or depth > _MAX_MANIFEST_TRAVERSAL_DEPTH
-        ):
-            traversal_truncated = True
+        if not take_item(depth):
             return
         if isinstance(value, Mapping):
             filename = value.get("filename")
             if isinstance(filename, str) and filename:
-                append_artifact(
-                    node_id,
-                    path,
-                    filename,
-                    str(value.get("subfolder") or ""),
-                    str(value.get("type") or "output"),
+                candidates.append(
+                    (
+                        node_id,
+                        path,
+                        filename,
+                        str(value.get("subfolder") or ""),
+                        str(value.get("type") or "output"),
+                    )
                 )
             for key, item in value.items():
+                if node_cut:
+                    return
                 walk(
                     node_id,
                     item,
@@ -631,19 +644,48 @@ def build_output_manifest(
             append_lf_file_names(node_id, value, path)
         elif isinstance(value, (list, tuple)):
             for index, item in enumerate(value):
+                if node_cut:
+                    return
                 walk(node_id, item, indexed_path(path, index), depth + 1)
 
+    def note_cut(node_id: str) -> None:
+        nonlocal traversal_cut_nodes_bytes, traversal_cut_nodes_truncated
+        encoded_size = len(
+            json.dumps(node_id, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        )
+        separator_size = 1 if traversal_cut_nodes else 0
+        if (
+            len(traversal_cut_nodes) >= _MAX_OUTPUT_NODES
+            or traversal_cut_nodes_bytes + separator_size + encoded_size
+            > _OUTPUT_NODES_JSON_BUDGET_BYTES
+        ):
+            traversal_cut_nodes_truncated = True
+            return
+        traversal_cut_nodes.append(node_id)
+        traversal_cut_nodes_bytes += separator_size + encoded_size
+
     for raw_node_id, node_output in outputs.items():
-        if traversal_truncated or artifacts_truncated:
-            break
         node_id, node_id_truncated = bounded_identifier(
             raw_node_id,
             _MAX_OUTPUT_NODE_ID_BYTES,
         )
         if node_id_truncated or node_id is None:
-            traversal_truncated = True
+            # A node too long to name cannot be listed as cut.
+            traversal_cut_nodes_truncated = True
             continue
-        walk(node_id, node_output, "")
+        node_items = 0
+        node_cut = total_items >= _MAX_MANIFEST_TRAVERSAL_TOTAL
+        if not node_cut:
+            walk(node_id, node_output, "")
+        if node_cut:
+            note_cut(node_id)
+
+    # Saved files first, so previews can only crowd out other previews.
+    for candidate in sorted(candidates, key=lambda item: item[4] != "output"):
+        append_artifact(*candidate)
+    traversal_truncated = bool(traversal_cut_nodes) or traversal_cut_nodes_truncated
 
     output_nodes: list[str] = []
     output_nodes_bytes = 2  # JSON list brackets.
@@ -682,6 +724,7 @@ def build_output_manifest(
         (
             outputs_truncated,
             artifacts_truncated,
+            previews_truncated,
             output_nodes_truncated,
             traversal_truncated,
             preferred_output_truncated,
@@ -697,8 +740,11 @@ def build_output_manifest(
         "outputs": safe_outputs,
         "outputs_truncated": outputs_truncated,
         "artifacts_truncated": artifacts_truncated,
+        "previews_truncated": previews_truncated,
         "output_nodes_truncated": output_nodes_truncated,
         "traversal_truncated": traversal_truncated,
+        "traversal_cut_nodes": traversal_cut_nodes,
+        "traversal_cut_nodes_truncated": traversal_cut_nodes_truncated,
         "preferred_output_truncated": preferred_output_truncated,
         "manifest_truncated": manifest_truncated,
     }

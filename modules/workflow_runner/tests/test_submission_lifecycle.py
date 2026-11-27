@@ -229,8 +229,71 @@ def test_output_manifest_bounds_artifact_discovery_traversal(node_output):
     manifest = lifecycle.build_output_manifest("submission-1", "prompt-1", result)
 
     assert manifest["traversal_truncated"] is True
+    assert manifest["traversal_cut_nodes"] == ["9"]
     assert manifest["manifest_truncated"] is True
     assert len(json.dumps(manifest).encode("utf-8")) <= 512 * 1024
+
+
+def _descriptors(prefix, count, storage_type):
+    return [
+        {"filename": f"{prefix}-{index}.png", "subfolder": "", "type": storage_type}
+        for index in range(count)
+    ]
+
+
+def _manifest_of(outputs):
+    result = {"body": {"payload": {"history": {"outputs": outputs}}}}
+    return lifecycle.build_output_manifest("submission-1", "prompt-1", result)
+
+
+def test_output_manifest_lists_saved_files_before_any_preview():
+    manifest = _manifest_of(
+        {
+            "1": {"images": _descriptors("preview", 1_000, "temp")},
+            "2": {"images": _descriptors("palette", 300, "temp")},
+            "3": {"images": _descriptors("frame", 24, "output")},
+        }
+    )
+
+    saved = [a for a in manifest["artifacts"] if a["storage_type"] == "output"]
+    assert [a["filename"] for a in saved] == [f"frame-{i}.png" for i in range(24)]
+    assert manifest["artifacts"][:24] == saved
+    assert len(manifest["artifacts"]) == lifecycle._MAX_ARTIFACTS
+    assert manifest["artifacts_truncated"] is False
+    assert manifest["previews_truncated"] is True
+    assert manifest["traversal_truncated"] is False
+    assert manifest["traversal_cut_nodes"] == []
+    assert manifest["manifest_truncated"] is True
+
+
+def test_output_manifest_names_the_node_whose_walk_was_cut():
+    manifest = _manifest_of(
+        {
+            "1": {"values": list(range(5_000))},
+            "2": {"images": _descriptors("frame", 2, "output")},
+        }
+    )
+
+    assert [a["filename"] for a in manifest["artifacts"]] == ["frame-0.png", "frame-1.png"]
+    assert manifest["traversal_truncated"] is True
+    assert manifest["traversal_cut_nodes"] == ["1"]
+    assert manifest["traversal_cut_nodes_truncated"] is False
+    assert manifest["artifacts_truncated"] is False
+
+
+def test_output_manifest_cuts_every_node_past_the_total_walk_budget(monkeypatch):
+    monkeypatch.setattr(lifecycle, "_MAX_MANIFEST_TRAVERSAL_TOTAL", 10)
+    manifest = _manifest_of(
+        {
+            "1": {"images": _descriptors("frame", 1, "output")},
+            "2": {"images": _descriptors("frame-b", 5, "output")},
+            "3": {"images": _descriptors("frame-c", 1, "output")},
+        }
+    )
+
+    assert [a["filename"] for a in manifest["artifacts"]] == ["frame-0.png", "frame-b-0.png"]
+    assert manifest["traversal_cut_nodes"] == ["2", "3"]
+    assert manifest["traversal_truncated"] is True
 
 
 async def test_cancel_request_is_additive_and_idempotent():
