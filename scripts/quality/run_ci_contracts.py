@@ -55,6 +55,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/image/test_multiple_image_resize_contract.py",
     "modules/tests/nodes/image/test_resize_list_contracts.py",
     "modules/tests/nodes/image/test_select_settled_image_frame.py",
+    "modules/tests/nodes/image/test_clean_loop_cutout.py",
     "modules/tests/nodes/image/test_select_loop_segment.py",
     "modules/tests/nodes/image/test_seamless_tile.py",
     "modules/tests/nodes/image/test_iso_diamond_tiles.py",

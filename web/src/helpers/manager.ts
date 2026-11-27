@@ -66,6 +66,7 @@ export const NODE_WIDGET_MAP: NodeWidgetMap = {
   LF_CheckpointSelector: [CustomWidgetName.card],
   LF_CivitAIMetadataSetup: [CustomWidgetName.code],
   LF_Clarity: [CustomWidgetName.compare],
+  LF_CleanLoopCutout: [CustomWidgetName.masonry],
   LF_ColorAnalysis: [CustomWidgetName.tabBarChart],
   LF_CompareImages: [CustomWidgetName.compare],
   LF_Contrast: [CustomWidgetName.compare],

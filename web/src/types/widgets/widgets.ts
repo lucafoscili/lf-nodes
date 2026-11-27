@@ -100,6 +100,7 @@ export enum NodeName {
   checkpointSelector = 'LF_CheckpointSelector',
   civitaiMetadataSetup = 'LF_CivitAIMetadataSetup',
   clarity = 'LF_Clarity',
+  cleanLoopCutout = 'LF_CleanLoopCutout',
   colorAnalysis = 'LF_ColorAnalysis',
   compareImages = 'LF_CompareImages',
   contrast = 'LF_Contrast',

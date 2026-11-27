@@ -1325,6 +1325,7 @@ var NodeName;
   NodeName2["checkpointSelector"] = "LF_CheckpointSelector";
   NodeName2["civitaiMetadataSetup"] = "LF_CivitAIMetadataSetup";
   NodeName2["clarity"] = "LF_Clarity";
+  NodeName2["cleanLoopCutout"] = "LF_CleanLoopCutout";
   NodeName2["colorAnalysis"] = "LF_ColorAnalysis";
   NodeName2["compareImages"] = "LF_CompareImages";
   NodeName2["contrast"] = "LF_Contrast";
@@ -1814,6 +1815,7 @@ const NODE_WIDGET_MAP = {
   LF_CheckpointSelector: [CustomWidgetName.card],
   LF_CivitAIMetadataSetup: [CustomWidgetName.code],
   LF_Clarity: [CustomWidgetName.compare],
+  LF_CleanLoopCutout: [CustomWidgetName.masonry],
   LF_ColorAnalysis: [CustomWidgetName.tabBarChart],
   LF_CompareImages: [CustomWidgetName.compare],
   LF_Contrast: [CustomWidgetName.compare],

@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import sys
+import types
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+# Some focused Workflow Runner tests install a deliberately minimal constants
+# stub at module scope. Discard that incomplete test double before importing the
+# real image package so this suite remains independent of pytest collection order.
+constants_module = sys.modules.get("modules.utils.constants")
+if constants_module is not None and not hasattr(constants_module, "CATEGORY_PREFIX"):
+    sys.modules.pop("modules.utils.constants", None)
+helpers_module = sys.modules.get("modules.utils.helpers")
+if helpers_module is not None and getattr(helpers_module, "__path__", None) == []:
+    for module_name in tuple(sys.modules):
+        if module_name == "modules.utils.helpers" or module_name.startswith("modules.utils.helpers."):
+            sys.modules.pop(module_name, None)
+
+if "comfy.samplers" not in sys.modules:
+    comfy_samplers = types.ModuleType("comfy.samplers")
+    comfy_samplers.KSampler = type("KSampler", (), {"SAMPLERS": [], "SCHEDULERS": []})
+    sys.modules["comfy.samplers"] = comfy_samplers
+
+from modules.nodes.image import clean_loop_cutout as cleaner_module
+
+
+WHITE = (255, 255, 255)
+OUTLINE = (30, 30, 40)
+BODY = (180, 80, 80)
+FRILL = (236, 236, 246)
+GROUND = torch.tensor([10.0, 11.0, 23.0])
+FRAMES = 6
+SIZE = 96
+SLOT = (slice(44, 52), slice(58, 72))
+GAP = (slice(60, 70), slice(24, 34))
+GARMENT = (slice(26, 36), slice(24, 34))
+FRILL_DROPPED = (slice(10, 20), slice(16, 44))
+EDGE = (slice(20, 80), 15)
+
+
+def _box(pixels: torch.Tensor, rows: slice, cols: slice, color: tuple[int, int, int]) -> None:
+    pixels[rows, cols] = torch.tensor(color, dtype=torch.float32)
+
+
+def _outlined(pixels: torch.Tensor, top: int, bottom: int, left: int, right: int, fill) -> None:
+    """A box from top to bottom and left to right inclusive, its 2-pixel border the outline colour."""
+    _box(pixels, slice(top, bottom + 1), slice(left, right + 1), OUTLINE)
+    _box(pixels, slice(top + 2, bottom - 1), slice(left + 2, right - 1), fill)
+
+
+def _figure() -> torch.Tensor:
+    """One frame of an outlined figure on white, in levels: a light frill on top of a body that holds a pocket open
+    to the outside on its right, an enclosed gap, a pure-white garment patch, and a soft left edge blended half way
+    between its outline and the background."""
+    pixels = torch.full((SIZE, SIZE, 3), 255.0)
+    _outlined(pixels, 8, 21, 16, 71, FRILL)
+    _outlined(pixels, 20, 79, 16, 71, BODY)
+    _outlined(pixels, 24, 37, 22, 35, WHITE)
+    _outlined(pixels, 58, 71, 22, 35, WHITE)
+    _box(pixels, slice(42, 54), slice(56, 72), OUTLINE)
+    _box(pixels, SLOT[0], SLOT[1], WHITE)
+    pixels[EDGE] = (torch.tensor(OUTLINE, dtype=torch.float32) + 255.0) / 2.0
+    return pixels
+
+
+def _loop(**overrides) -> torch.Tensor:
+    """The figure over FRAMES frames beside a matte that keeps the pocket, holds the gap in two frames of six, and
+    drops the frill's left half in frame 3."""
+    color = _figure()
+    batch = torch.zeros((FRAMES, SIZE, SIZE, 4))
+    for t in range(FRAMES):
+        alpha = torch.zeros((SIZE, SIZE))
+        alpha[8:80, 15:72] = 1.0
+        alpha[GAP] = 1.0 if t in (1, 4) else 0.0
+        if t == 3:
+            alpha[FRILL_DROPPED] = 0.0
+        batch[t, ..., :3] = color / 255.0
+        batch[t, ..., 3] = alpha
+    for key, value in overrides.items():
+        batch = value(batch) if key == "edit" else batch
+    return batch
+
+
+def _on_ground(frame: torch.Tensor) -> torch.Tensor:
+    alpha = frame[..., 3:4]
+    return frame[..., :3] * 255.0 * alpha + GROUND * (1.0 - alpha)
+
+
+def test_clears_the_outside_and_the_pocket_the_matte_keeps() -> None:
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop())
+    assert cleaned.shape == (FRAMES, SIZE, SIZE, 4)
+    for t in range(FRAMES):
+        assert float(cleaned[t][SLOT][..., 3].max()) == 0.0
+        assert float(cleaned[t, :6, :, 3].max()) == 0.0
+        assert receipt["frames"][t]["clearedOutsidePixels"] >= 8 * 14
+
+
+def test_decides_an_enclosed_gap_once_for_the_whole_loop() -> None:
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop())
+    gap = torch.stack([cleaned[t][GAP][..., 3] for t in range(FRAMES)])
+    assert float(gap.max()) == 0.0
+    summary = receipt["summary"]
+    assert summary["lightFlickerBefore"] > 0
+    assert summary["lightFlickerAfter"] == 0
+
+
+def test_keeps_a_pure_white_garment_the_matte_holds_in_every_frame() -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop())
+    for t in range(FRAMES):
+        patch = cleaned[t][GARMENT]
+        assert float(patch[..., 3].min()) == 1.0
+        assert float(patch[..., :3].min()) == 1.0
+
+
+def test_brings_back_a_light_garment_edge_the_matte_drops_for_a_frame() -> None:
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop())
+    frill = cleaned[3][FRILL_DROPPED]
+    inner = frill[2:, 2:]
+    assert float(inner[..., 3].min()) == 1.0
+    assert torch.allclose(inner[..., :3] * 255.0, torch.tensor(FRILL, dtype=torch.float32).expand_as(inner[..., :3]))
+    assert receipt["frames"][3]["restoredPixels"] >= inner.shape[0] * inner.shape[1]
+
+
+def test_a_soft_edge_on_a_dark_ground_is_no_lighter_than_the_outline() -> None:
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop())
+    outline = torch.tensor(OUTLINE, dtype=torch.float32)
+    for t in range(FRAMES):
+        edge = _on_ground(cleaned[t])[EDGE]
+        assert float((edge - outline).max()) <= 1.0
+        assert 0.3 <= float(cleaned[t][EDGE][..., 3].mean()) <= 0.7
+        assert receipt["frames"][t]["edgePixelsFromColor"] >= 60
+
+
+def test_leaves_the_subject_itself_as_it_was() -> None:
+    source = _loop()
+    cleaned, _ = cleaner_module.clean_loop_cutout(source)
+    body = (slice(40, 56), slice(38, 54))
+    for t in range(FRAMES):
+        assert torch.equal(cleaned[t][body], source[t][body])
+
+
+def test_receipt_names_the_background_and_its_settings() -> None:
+    _, receipt = cleaner_module.clean_loop_cutout(_loop())
+    assert receipt["schema"] == "lf.clean_loop_cutout.receipt.v1"
+    assert receipt["frameCount"] == FRAMES
+    assert receipt["size"] == {"width": SIZE, "height": SIZE}
+    first = receipt["frames"][0]["background"]
+    assert first["color"] == "#ffffff"
+    assert first["source"] == "border_median"
+    assert first["plainShare"] == 1.0
+    assert receipt["settings"]["tolerance"] == 8
+    assert receipt["summary"]["islandTracks"] >= 2
+    assert receipt["summary"]["islandTracksKept"] >= 1
+    assert receipt["summary"]["haloAfter"] <= receipt["summary"]["haloBefore"]
+    _, given = cleaner_module.clean_loop_cutout(_loop(), background_color="#FFFFFF")
+    assert given["frames"][0]["background"]["source"] == "given"
+
+
+def test_refuses_a_border_that_is_not_one_plain_colour() -> None:
+    def paint(batch: torch.Tensor) -> torch.Tensor:
+        batch[2, :, :40, :3] = torch.tensor([0.9, 0.1, 0.1])
+        return batch
+
+    with pytest.raises(ValueError, match="frame 2: its border is not one plain colour"):
+        cleaner_module.clean_loop_cutout(_loop(edit=paint))
+
+
+def test_refuses_an_empty_figure() -> None:
+    def empty(batch: torch.Tensor) -> torch.Tensor:
+        batch[..., :3] = 1.0
+        batch[..., 3] = 0.0
+        return batch
+
+    with pytest.raises(ValueError, match="frame 0: nothing of the subject is left"):
+        cleaner_module.clean_loop_cutout(_loop(edit=empty))
+
+
+def test_refuses_a_matte_that_holds_the_background() -> None:
+    def everything(batch: torch.Tensor) -> torch.Tensor:
+        batch[4, ..., 3] = 1.0
+        return batch
+
+    with pytest.raises(ValueError, match="frame 4: the matte holds .* cannot be decided"):
+        cleaner_module.clean_loop_cutout(_loop(edit=everything))
+
+
+@pytest.mark.parametrize(
+    "image, settings, message",
+    [
+        (lambda: _loop()[..., :3], {}, "must be RGBA"),
+        (lambda: [_loop()[:1], _loop()[:1, :80]], {}, "share one size"),
+        (_loop, {"tolerance": 0}, "tolerance"),
+        (_loop, {"light_levels": 4}, "light_levels"),
+        (_loop, {"island_hold": 1.5}, "island_hold"),
+        (_loop, {"temporal_radius": 2.5}, "temporal_radius"),
+        (_loop, {"background_color": "#12"}, "background_color"),
+    ],
+)
+def test_refuses_incoherent_inputs(image, settings, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        cleaner_module.clean_loop_cutout(image(), **settings)
+
+
+def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = []
+    monkeypatch.setattr(
+        cleaner_module, "cache_generated_preview", lambda image: SimpleNamespace(url=f"/view?n={len(sent)}")
+    )
+    monkeypatch.setattr(cleaner_module, "safe_send_sync", lambda event, payload, node_id: sent.append((event, node_id)))
+    schema = cleaner_module.LF_CleanLoopCutout.INPUT_TYPES()
+    assert list(schema["required"]) == [
+        "image",
+        "tolerance",
+        "light_levels",
+        "temporal_radius",
+        "island_hold",
+        "loop",
+        "background_color",
+    ]
+    assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
+    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    node = cleaner_module.LF_CleanLoopCutout
+    assert node.INPUT_IS_LIST is True and node.OUTPUT_NODE is True
+    assert node.RETURN_TYPES == ("IMAGE", "JSON", "IMAGE")
+    assert node.RETURN_NAMES == ("image", "receipt", "image_list")
+    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert cleaner_module.NODE_CLASS_MAPPINGS == {"LF_CleanLoopCutout": node}
+
+    response = node().on_exec(
+        image=[_loop()],
+        tolerance=[8],
+        light_levels=[48],
+        temporal_radius=[2],
+        island_hold=[0.5],
+        loop=[True],
+        background_color=[""],
+        node_id=["clean-7"],
+    )
+    cleaned, receipt, frames = response["result"]
+    assert cleaned.shape == (FRAMES, SIZE, SIZE, 4)
+    assert len(frames) == FRAMES and torch.equal(torch.cat(frames, dim=0), cleaned)
+    payload = response["ui"]["lf_output"][0]
+    assert payload["receipt"] is receipt
+    assert payload["preview"]["displayedFrameCount"] == FRAMES
+    assert sent == [("cleanloopcutout", "clean-7")]
