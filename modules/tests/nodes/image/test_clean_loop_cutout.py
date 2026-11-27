@@ -115,6 +115,40 @@ def test_keeps_a_pure_white_garment_the_matte_holds_in_every_frame() -> None:
         assert float(patch[..., :3].min()) == 1.0
 
 
+def _with_tip(batch: torch.Tensor) -> torch.Tensor:
+    """A light outlined tip beside the body in frame 2 alone, as a fast-moving frill shows in one frame."""
+    pixels = batch[2, ..., :3] * 255.0
+    _outlined(pixels, 26, 37, 74, 85, FRILL)
+    batch[2, ..., :3] = pixels / 255.0
+    batch[2, 26:38, 74:86, 3] = 1.0
+    return batch
+
+
+def test_keeps_a_light_part_inside_its_own_outline_that_moves_between_frames() -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_with_tip))
+    inner = cleaned[2][29:35, 77:83]
+    assert float(inner[..., 3].min()) == 1.0
+
+
+def _with_parting(batch: torch.Tensor) -> torch.Tensor:
+    """A gap the matte holds for frame 2 alone, enclosed there; in the frames beside it the same place is body on
+    its left and, on its right, background open to the outside (four columns of ten: under half)."""
+    for t in range(FRAMES):
+        pixels = batch[t, ..., :3] * 255.0
+        _outlined(pixels, 60, 71, 74, 87, WHITE if t == 2 else BODY)
+        if t != 2:
+            _box(pixels, slice(62, 70), slice(82, 88), WHITE)
+        batch[t, ..., :3] = pixels / 255.0
+        batch[t, 60:72, 74:88, 3] = 1.0
+    return batch
+
+
+def test_clears_a_gap_that_opens_to_the_outside_in_a_neighbouring_frame() -> None:
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop(edit=_with_parting))
+    assert float(cleaned[2][62:70, 76:86][..., 3].max()) == 0.0
+    assert receipt["frames"][2]["islandPixelsKept"] == receipt["frames"][0]["islandPixelsKept"]
+
+
 def test_brings_back_a_light_garment_edge_the_matte_drops_for_a_frame() -> None:
     cleaned, receipt = cleaner_module.clean_loop_cutout(_loop())
     frill = cleaned[3][FRILL_DROPPED]

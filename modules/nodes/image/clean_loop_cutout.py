@@ -55,7 +55,7 @@ _REACH_FACTOR = 3
 _REFERENCE_RADIUS = 6
 _MIN_REFERENCE_CONTRAST = 24.0
 _MAX_OUTSIDE_HELD_SHARE = 0.05
-_OPEN_PEAK = 0.5
+_OPEN_PEAK = 0.25
 _MIN_ISLAND_PIXELS = 24
 _TRACK_REPORT_LIMIT = 24
 _HALF = 0.5
@@ -209,7 +209,7 @@ def _decide_islands(
     """Per frame a lookup (label -> FOLD, KEEP or CLEAR) for its islands, the largest tracks' summaries and the
     count of tracks. Islands of at least _MIN_ISLAND_PIXELS are joined into tracks by overlap with the next frame's,
     and a track is decided once: kept when the matte held it over the loop and none of its islands opens to the
-    outside by half its area in a neighbouring frame. A smaller island (a speck, a highlight) is read with the light
+    outside by a quarter of its area in a neighbouring frame. A smaller island (a speck, a highlight) is read with the light
     pixels around it."""
     frames = len(labels)
     tracks = _Tracks([count - 1 for count in counts])
@@ -426,7 +426,14 @@ class _Loop:
         a = self.alpha[t].copy()
         light_subject = subject & self.light[t]
         stable = _temporal_median(self.alpha, t, self.temporal_radius, self.loop)
-        a[light_subject] = stable[light_subject]
+        # the median lowers a light pixel only where light pixels join it to what was cleared: a light part inside the
+        # subject's own outline (a frill that moves between frames) keeps the matte this frame gives it
+        count, joined = cv2.connectedComponents((cleared | light_subject).astype(np.uint8), connectivity=4)
+        exposed = np.zeros(count, dtype=bool)
+        exposed[np.unique(joined[cleared])] = True
+        exposed[0] = False
+        steady = light_subject & ((stable >= a) | exposed[joined])
+        a[steady] = stable[steady]
         a[kept] = 1.0
         a[cleared] = 0.0
 
