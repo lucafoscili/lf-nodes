@@ -37,6 +37,7 @@ def test_block_declares_a_video_upload_and_atlas_outputs() -> None:
     assert WORKFLOW.value == "Sprite Loop Cut"
     assert WORKFLOW.category == "Image Processing"
     assert "seam versus motion" in WORKFLOW.description
+    assert "cleaned as a loop" in WORKFLOW.description
     assert [cell.id for cell in WORKFLOW.inputs] == [
         "source_video",
         "frame_count",
@@ -55,6 +56,7 @@ def test_block_declares_a_video_upload_and_atlas_outputs() -> None:
         ("save_frames", "frames", "masonry"),
         ("save_atlas", "atlas", "masonry"),
         ("display_loop_receipt", "loop_receipt", "code"),
+        ("display_clean_receipt", "clean_receipt", "code"),
         ("display_normalization_receipt", "normalization_receipt", "code"),
     ]
     assert all(cell.description for cell in (*WORKFLOW.inputs, *WORKFLOW.outputs))
@@ -83,11 +85,16 @@ def test_graph_feeds_decoded_frames_and_fps_into_the_loop_picker() -> None:
         "image": ["remove_background", 0],
         "alpha": ["invert_alpha", 0],
     }
-    assert prompt["normalize"]["inputs"]["image"] == ["validated_cutout", 0]
+    assert prompt["clean_cutout"]["class_type"] == "LF_CleanLoopCutout"
+    assert prompt["clean_cutout"]["inputs"]["image"] == ["validated_cutout", 0]
+    assert prompt["clean_cutout"]["inputs"]["loop"] is True
+    assert prompt["clean_cutout"]["inputs"]["background_color"] == ""
+    assert prompt["normalize"]["inputs"]["image"] == ["clean_cutout", 0]
     assert prompt["save_frames"]["inputs"]["images"] == ["normalize", 0]
     assert prompt["sprite_grid"]["inputs"]["image"] == ["normalize", 0]
     assert prompt["save_atlas"]["inputs"]["images"] == ["sprite_grid", 0]
     assert prompt["display_loop_receipt"]["inputs"]["json_input"] == ["select_loop", 1]
+    assert prompt["display_clean_receipt"]["inputs"]["json_input"] == ["clean_cutout", 1]
     assert prompt["display_normalization_receipt"]["inputs"]["json_input"] == ["normalize", 1]
 
 

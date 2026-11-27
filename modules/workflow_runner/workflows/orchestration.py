@@ -569,7 +569,13 @@ sprite_loop_orchestra = WorkflowOrchestraNode(
             ),
         ),
     ),
-    final_output_ids=("frames", "atlas", "loop_receipt", "normalization_receipt"),
+    final_output_ids=(
+        "frames",
+        "atlas",
+        "loop_receipt",
+        "clean_receipt",
+        "normalization_receipt",
+    ),
 )
 
 

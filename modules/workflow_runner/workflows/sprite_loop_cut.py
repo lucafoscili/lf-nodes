@@ -259,6 +259,16 @@ outputs = [
         props={"lfLanguage": "json"},
     ),
     WorkflowCell(
+        node_id="display_clean_receipt",
+        id="clean_receipt",
+        shape="code",
+        description=(
+            "Per frame the background colour, the pixels cleared, restored and decided, and the light "
+            "flicker and halo before and after the loop cleaning."
+        ),
+        props={"lfLanguage": "json"},
+    ),
+    WorkflowCell(
         node_id="display_normalization_receipt",
         id="normalization_receipt",
         shape="code",
@@ -274,8 +284,10 @@ WORKFLOW = WorkflowNode(
     description=(
         "Turn one action shot into a registered sprite loop: the best self-closing "
         "segment is chosen by seam versus motion, resampled to a fixed frame count, "
-        "cut out with RMBG-2.0, registered on one transparent canvas, and packed into "
-        "a zero-gap atlas with receipts the runtime can trust."
+        "cut out with RMBG-2.0, cleaned as a loop (background left in gaps cleared, "
+        "light edges steadied across frames, the soft edge unblended), registered on "
+        "one transparent canvas, and packed into a zero-gap atlas with receipts the "
+        "runtime can trust."
     ),
     category="Image Processing",
     card=WorkflowCardPresentation(

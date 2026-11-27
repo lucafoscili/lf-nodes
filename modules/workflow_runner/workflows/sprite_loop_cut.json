@@ -48,9 +48,23 @@
     "class_type": "JoinImageWithAlpha",
     "_meta": {"title": "Validated RGBA frames"}
   },
-  "normalize": {
+  "clean_cutout": {
     "inputs": {
       "image": ["validated_cutout", 0],
+      "tolerance": 8,
+      "light_levels": 48,
+      "temporal_radius": 2,
+      "island_hold": 0.5,
+      "loop": true,
+      "background_color": "",
+      "ui_widget": {}
+    },
+    "class_type": "LF_CleanLoopCutout",
+    "_meta": {"title": "Clean the cutout as a loop"}
+  },
+  "normalize": {
+    "inputs": {
+      "image": ["clean_cutout", 0],
       "canvas_width": 256,
       "canvas_height": 256,
       "target_reference_alpha_height": 144,
@@ -90,6 +104,11 @@
     "inputs": {"json_input": ["select_loop", 1], "ui_widget": ""},
     "class_type": "LF_DisplayJSON",
     "_meta": {"title": "Loop receipt"}
+  },
+  "display_clean_receipt": {
+    "inputs": {"json_input": ["clean_cutout", 1], "ui_widget": ""},
+    "class_type": "LF_DisplayJSON",
+    "_meta": {"title": "Clean receipt"}
   },
   "display_normalization_receipt": {
     "inputs": {"json_input": ["normalize", 1], "ui_widget": ""},

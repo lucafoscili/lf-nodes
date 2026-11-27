@@ -61,6 +61,7 @@ def test_sprite_loop_orchestra_chains_restage_into_cut_by_video() -> None:
         "frames",
         "atlas",
         "loop_receipt",
+        "clean_receipt",
         "normalization_receipt",
     )
     assert tuple(cell.id for cell in sequence.inputs) == (
@@ -109,6 +110,7 @@ def test_sprite_loop_plan_hands_the_saved_video_to_the_cut() -> None:
         {"output_id": "frames", "output_node_id": "save_frames"},
         {"output_id": "atlas", "output_node_id": "save_atlas"},
         {"output_id": "loop_receipt", "output_node_id": "display_loop_receipt"},
+        {"output_id": "clean_receipt", "output_node_id": "display_clean_receipt"},
         {
             "output_id": "normalization_receipt",
             "output_node_id": "display_normalization_receipt",
