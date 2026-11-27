@@ -105,7 +105,8 @@ def _run(images, **overrides):
         masks=None,
     )
     settings.update(overrides)
-    return pixelize_module.pixelize_sprites(images, **settings)
+    sprites, _figures, receipt = pixelize_module.pixelize_sprites(images, **settings)
+    return sprites, receipt
 
 
 def _opaque_rows(image: torch.Tensor) -> int:
@@ -186,6 +187,20 @@ def test_each_fit_stands_every_picture_at_the_target_height(stub_pixeloe) -> Non
 
     assert [_opaque_rows(sprite) for sprite in outputs] == [8, 8]
     assert receipt["images"][0]["scale"] != receipt["images"][1]["scale"]
+
+
+def test_each_figure_comes_out_as_cut_at_the_sources_resolution(stub_pixeloe) -> None:
+    image = _canvas(48, 40, channels=3, fill=0.98)
+    _figure(image, left=6, top=4, right=29, bottom=43, color=(0.3, 0.5, 0.2))
+
+    _, figures, _ = pixelize_module.pixelize_sprites(
+        [image], target_height=10, pixel_size=4, thickness=2, mode="contrast", color_match=True,
+        alpha_source="corner_flood", flood_threshold=60, alpha_cut=0.5, fit="each", matte="#000000")
+
+    figure = figures[0]
+    assert figure.shape == (1, 40, 24, 4)
+    assert torch.all(figure[0, ..., 3] == 1)
+    assert torch.allclose(figure[0, 0, 0, :3], torch.tensor([0.3, 0.5, 0.2]))
 
 
 def test_a_shared_fit_refuses_canvases_of_different_sizes(stub_pixeloe) -> None:
@@ -291,8 +306,9 @@ def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(stub_pixeloe
         node_id=["7"],
     )
 
-    batch, image_list, receipt = result["result"]
+    batch, image_list, receipt, figure, figure_list = result["result"]
     assert batch.shape[0] == 2 and batch.shape[-1] == 4
+    assert figure.shape == (2, 40, 22, 4) and len(figure_list) == 2
     assert len(image_list) == 2 and image_list[0].shape[0] == 1
     assert receipt["schema"] == "lf.pixeloe_pixelize.receipt.v1"
     payload = result["ui"]["lf_output"][0]
@@ -307,9 +323,9 @@ def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(stub_pixeloe
 def test_node_metadata_is_aligned() -> None:
     node = node_module.LF_PixelOE
     assert node_module.NODE_CLASS_MAPPINGS == {"LF_PixelOE": node}
-    assert node.RETURN_NAMES == ("image", "image_list", "receipt")
-    assert node.OUTPUT_IS_LIST == (False, True, False)
-    assert len(node.RETURN_TYPES) == len(node.OUTPUT_TOOLTIPS) == 3
+    assert node.RETURN_NAMES == ("image", "image_list", "receipt", "figure", "figure_list")
+    assert node.OUTPUT_IS_LIST == (False, True, False, False, True)
+    assert len(node.RETURN_TYPES) == len(node.OUTPUT_TOOLTIPS) == 5
     inputs = node.INPUT_TYPES()
     assert inputs["required"]["pixel_size"][1]["default"] == 4
     assert inputs["required"]["thickness"][1]["default"] == 2

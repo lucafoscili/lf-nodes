@@ -91,14 +91,16 @@ class LF_PixelOE:
         "The sprites as an RGBA batch (the first size's, when sizes differ).",
         "Every sprite in order, RGBA, alpha binary.",
         "lf.pixeloe_pixelize.receipt.v1: the settings, each picture's box, scale and output size.",
+        "The figures as cut, RGBA at the source's resolution, cropped to their box (the first size's, when sizes differ).",
+        "Every figure as cut, in order: the picture with the alpha the sprite was made from, before pixelizing.",
     )
-    OUTPUT_IS_LIST = (False, True, False)
-    RETURN_NAMES = ("image", "image_list", "receipt")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON)
+    OUTPUT_IS_LIST = (False, True, False, False, True)
+    RETURN_NAMES = ("image", "image_list", "receipt", "figure", "figure_list")
+    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON, Input.IMAGE, Input.IMAGE)
 
     def on_exec(self, **kwargs: Any) -> dict[str, Any]:
         images = normalize_input_image(kwargs["image"])
-        sprites, receipt = pixelize_sprites(
+        sprites, figures, receipt = pixelize_sprites(
             images,
             target_height=normalize_list_to_value(kwargs.get("target_height", 0)),
             pixel_size=normalize_list_to_value(kwargs.get("pixel_size", 4)),
@@ -121,7 +123,11 @@ class LF_PixelOE:
         safe_send_sync("pixeloe", payload, normalize_list_to_value(kwargs.get("node_id")))
 
         batch_groups, image_list = normalize_output_image(sprites)
-        return {"ui": {"lf_output": [payload]}, "result": (batch_groups[0], image_list, receipt)}
+        figure_groups, figure_list = normalize_output_image(figures)
+        return {
+            "ui": {"lf_output": [payload]},
+            "result": (batch_groups[0], image_list, receipt, figure_groups[0], figure_list),
+        }
 
 
 NODE_CLASS_MAPPINGS = {

@@ -154,9 +154,10 @@ def pixelize_sprites(
     fit: str,
     matte: str,
     masks: Any = None,
-) -> tuple[list[torch.Tensor], dict[str, Any]]:
+) -> tuple[list[torch.Tensor], list[torch.Tensor], dict[str, Any]]:
     """Each [1,H,W,C] picture as an RGBA sprite [1,h,w,4]: PixelOE's colours, its alpha binary (a cell is opaque when
-    more than ``alpha_cut`` of it is covered) and black under transparent pixels; and the receipt of what was done."""
+    more than ``alpha_cut`` of it is covered) and black under transparent pixels; each picture's figure as cut, RGBA
+    at the source's resolution, cropped to its box (the whole canvas without a target height); and the receipt."""
     if not images:
         raise ValueError("image must hold at least one picture.")
     target_height = _integer(target_height, "target_height", 0, MAX_TARGET_HEIGHT)
@@ -208,6 +209,7 @@ def pixelize_sprites(
     margin_cells = max(1, -(-thickness // pixel_size))
     margin = margin_cells * pixel_size
     outputs: list[torch.Tensor] = []
+    figures: list[torch.Tensor] = []
     items: list[dict[str, Any]] = []
     for index, (image, alpha, box) in enumerate(zip(images, alphas, boxes)):
         picture = image[0].float().clamp(0.0, 1.0)
@@ -216,9 +218,11 @@ def pixelize_sprites(
         flat = picture[..., :3] * alpha[..., None] + matte_t * (1.0 - alpha[..., None])
         rgb = flat.permute(2, 0, 1)
         cover = alpha[None]
+        figure = torch.cat([picture[..., :3], alpha[..., None]], dim=-1)
         scale = 1.0
         if box is not None:
             left, top, right, bottom = box
+            figure = figure[top:bottom + 1, left:right + 1]
             rgb = rgb[:, top:bottom + 1, left:right + 1]
             cover = cover[:, top:bottom + 1, left:right + 1]
             scale = target_height * pixel_size / (bottom - top + 1)
@@ -248,7 +252,9 @@ def pixelize_sprites(
         coverage = cover.reshape(cells_h, pixel_size, cells_w, pixel_size).mean(dim=(1, 3))
         opaque = (coverage > alpha_cut).to(colours.dtype)
         sprite = torch.cat([colours.clamp(0.0, 1.0) * opaque, opaque[None]], dim=0).permute(1, 2, 0)[None]
-        outputs.append(sprite.to(dtype=image.dtype if image.is_floating_point() else torch.float32))
+        dtype = image.dtype if image.is_floating_point() else torch.float32
+        outputs.append(sprite.to(dtype=dtype))
+        figures.append(figure[None].contiguous().to(dtype=dtype))
         items.append({
             "index": index,
             "source": {"width": source_width, "height": source_height},
@@ -275,4 +281,4 @@ def pixelize_sprites(
         if target_height else "whole canvas, no scaling",
         "images": items,
     }
-    return outputs, receipt
+    return outputs, figures, receipt
