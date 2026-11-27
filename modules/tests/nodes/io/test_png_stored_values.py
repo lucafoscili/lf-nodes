@@ -136,6 +136,8 @@ def test_published_schemas():
     assert list(load.INPUT_TYPES()["required"]) == ["image"]
     assert load.INPUT_TYPES()["required"]["image"][1]["image_upload"] is True
     assert load.INPUT_TYPES()["optional"]["ui_widget"][0] == "LF_MASONRY"
+    assert load.INPUT_TYPES()["optional"]["preview"][0] == "BOOLEAN"
+    assert load.INPUT_TYPES()["optional"]["preview"][1]["default"] is True
     assert load.RETURN_NAMES == ("image", "alpha", "bit_depth", "receipt", "image_list")
     assert load.RETURN_TYPES == ("IMAGE", "MASK", "INT", "JSON", "IMAGE")
     assert load.OUTPUT_IS_LIST == (False, False, False, False, True)
@@ -178,6 +180,23 @@ def test_load_then_save_reproduces_the_file_values(comfy_dirs, events, dtype, bi
     assert [event for event, _payload, _node in events] == ["loadpng", "savepng"]
     assert events[0][2] == "5" and events[1][2] == ["6"]
     assert all(payload["dataset"]["nodes"] for _event, payload, _node in events)
+
+
+def test_load_without_preview_returns_the_same_values_and_no_ui(comfy_dirs, events):
+    # A workflow loading many pictures turns the preview off, so its output history holds only what it makes.
+    pixels = _levels(np.uint8, 4)
+    (comfy_dirs["input"] / "frame.png").write_bytes(stored_png.write_png(pixels))
+    shown = load_png.LF_LoadPNG().on_exec(image="frame.png [input]", node_id="7")
+    events.clear()
+    quiet = load_png.LF_LoadPNG().on_exec(image="frame.png [input]", node_id="7", preview=False)
+    assert "ui" not in quiet and events == []
+    for kept, made in zip(shown["result"], quiet["result"]):
+        if isinstance(kept, torch.Tensor):
+            torch.testing.assert_close(made, kept)
+        elif isinstance(kept, list):
+            torch.testing.assert_close(made[0], kept[0])
+        else:
+            assert made == kept
 
 
 def test_load_without_alpha_gives_an_opaque_mask(comfy_dirs, events):

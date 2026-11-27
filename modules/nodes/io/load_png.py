@@ -57,6 +57,11 @@ class LF_LoadPNG:
             },
             "optional": {
                 "ui_widget": (Input.LF_MASONRY, {"default": {}}),
+                "preview": (Input.BOOLEAN, {
+                    "default": True,
+                    "tooltip": ("Show the PNG in the node and keep it in the run's output history. Turn it off where "
+                                "a workflow loads many pictures, so its outputs hold only what it makes."),
+                }),
             },
             "hidden": {"node_id": "UNIQUE_ID"},
         }
@@ -76,7 +81,7 @@ class LF_LoadPNG:
         "The same image as a one-item list.",
     )
 
-    def on_exec(self, image: str, **kwargs):
+    def on_exec(self, image: str, preview: bool = True, **kwargs):
         path = _resolve(image)
         with open(path, "rb") as stream:
             data = stream.read()
@@ -99,12 +104,15 @@ class LF_LoadPNG:
             "rounding_on_save": ROUNDING,
             "sha256": sha256(data),
         }
+        result = (tensor, alpha, bit_depth, receipt, [tensor])
+        if not preview:
+            return {"result": result}
         title = (f"{os.path.basename(path)} | {header['width']} x {header['height']} | {bit_depth}-bit "
                  f"{header['color_type']}")
         dataset = {"nodes": [create_cached_masonry_node(tensor, index=0, label=title)]}
         payload = {"dataset": dataset, "receipt": receipt}
         safe_send_sync("loadpng", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (tensor, alpha, bit_depth, receipt, [tensor])}
+        return {"ui": {"lf_output": [payload]}, "result": result}
 
     @classmethod
     def IS_CHANGED(cls, image, **_kwargs):
