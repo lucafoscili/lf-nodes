@@ -1396,8 +1396,10 @@ var NodeName;
   NodeName2["notify"] = "LF_Notify";
   NodeName2["onnxSelector"] = "LF_ONNXSelector";
   NodeName2["openAIAPI"] = "LF_OpenAIAPI";
+  NodeName2["paletteMap"] = "LF_PaletteMap";
   NodeName2["parsePromptWithLoraTags"] = "LF_ParsePromptWithLoraTags";
   NodeName2["periodicImageBatchSampler"] = "LF_PeriodicImageBatchSampler";
+  NodeName2["pixelOE"] = "LF_PixelOE";
   NodeName2["randomBoolean"] = "LF_RandomBoolean";
   NodeName2["registerOutputFile"] = "LF_RegisterOutputFile";
   NodeName2["regexReplace"] = "LF_RegexReplace";
@@ -1883,8 +1885,10 @@ const NODE_WIDGET_MAP = {
   LF_Notify: [],
   LF_ONNXSelector: [CustomWidgetName.history],
   LF_OpenAIAPI: [CustomWidgetName.code],
+  LF_PaletteMap: [CustomWidgetName.masonry],
   LF_ParsePromptWithLoraTags: [CustomWidgetName.code],
   LF_PeriodicImageBatchSampler: [CustomWidgetName.masonry],
+  LF_PixelOE: [CustomWidgetName.masonry],
   LF_RandomBoolean: [CustomWidgetName.progressbar],
   LF_RegisterOutputFile: [CustomWidgetName.tree],
   LF_RegexReplace: [CustomWidgetName.code],

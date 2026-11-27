@@ -65,6 +65,8 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/image/test_image_grid.py",
     "modules/tests/nodes/image/test_image_list.py",
     "modules/tests/nodes/image/test_normalize_sprite_batch.py",
+    "modules/tests/nodes/image/test_palette_map.py",
+    "modules/tests/nodes/image/test_pixeloe_pixelize.py",
     "modules/tests/nodes/image/test_periodic_image_batch_sampler.py",
     "modules/tests/nodes/image/test_side_by_side.py",
     "modules/tests/nodes/image/test_icon_framer.py",

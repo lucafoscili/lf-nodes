@@ -1,0 +1,2 @@
+# Optional, opt-in dependency for LF_PixelOE. This is never installed automatically.
+pixeloe==1.0.0
