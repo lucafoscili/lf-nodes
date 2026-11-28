@@ -89,7 +89,9 @@ def _fingerprint_payload(payload: Mapping[str, Any]) -> str:
     canonical_payload = {
         key: value
         for key, value in payload.items()
-        if key not in {"submissionId", "submission_id"}
+        # A gate pass names the caller's allocation, not the work: a retry from
+        # another allocation is the same submission.
+        if key not in {"submissionId", "submission_id", "gatePass"}
     }
     try:
         encoded = json.dumps(

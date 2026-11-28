@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 
 from typing import Any, Coroutine, Dict, Mapping
 
@@ -59,6 +60,7 @@ from .lifecycle import (
     record_terminal,
     reserve_submission,
 )
+from . import run_gate
 from ...utils.helpers.comfy import safe_send_sync
 
 
@@ -583,6 +585,60 @@ async def _finalize_after_registration_failure(
 # endregion
 
 
+# region Run Gate
+def _gate_pass(payload: Mapping[str, Any]) -> str | None:
+    """The pass a caller inside the gate's own allocation sends (``gatePass``)."""
+
+    value = payload.get("gatePass")
+    return value if isinstance(value, str) and value else None
+
+
+async def _supervise(prompt_context: "WorkflowPromptContext", submission_id: str) -> None:
+    prompt_id = prompt_context.prompt_id
+    worker = _finalize_queued_workflow(
+        prompt_id=prompt_id,
+        client_id=prompt_context.client_id,
+        comfy_url=prompt_context.comfy_url,
+        validation=prompt_context.validation,
+        submission_id=submission_id,
+    )
+    if not _schedule_worker(worker, prompt_id):
+        # A scheduler failure must not strand the prompt. The caller may
+        # block, but lifecycle integrity wins here.
+        await _await_worker_inline(worker, prompt_id)
+
+
+async def _note_held_run(run: "run_gate.HeldRun", reason: str) -> None:
+    await set_job_status(run.prompt_id, JobStatus.PENDING, error=reason)
+
+
+async def _release_held_run(run: "run_gate.HeldRun") -> None:
+    """Queue a held run in ComfyUI under its own prompt id, then supervise it as any run."""
+
+    try:
+        prompt_context = await post_workflow_submission(run.submission)
+        if prompt_context.prompt_id != run.prompt_id:
+            raise WorkflowPreparationError(
+                _make_run_payload(
+                    detail=f"ComfyUI queued the held run as {prompt_context.prompt_id}, not {run.prompt_id}",
+                    error_message="queue_failed",
+                ),
+                502,
+            )
+    except Exception as exc:
+        error = f"The held run could not be queued: {exc or type(exc).__name__}"
+        LOG.error("Held run %s could not be queued", run.prompt_id, exc_info=True)
+        await set_job_status(run.prompt_id, JobStatus.FAILED, error=error)
+        await record_terminal(run.prompt_id, "failed", error=error)
+        return
+    await set_job_status(run.prompt_id, JobStatus.PENDING, error="")  # no longer waiting
+    LOG.info("Held run %s released to ComfyUI", run.prompt_id)
+    _emit_run_progress(run.prompt_id, "workflow_received")
+    await _supervise(prompt_context, run.submission_id)
+
+
+# endregion
+
 # region Run Workflow
 async def run_workflow(
     payload: Dict[str, Any],
@@ -672,7 +728,29 @@ async def run_workflow(
         raise
 
     try:
-        prompt_context = await post_workflow_submission(submission)
+        gate = await run_gate.gate_submission(_gate_pass(payload))
+    except BaseException as exc:
+        await record_prequeue_failure(submission_id, str(exc) or type(exc).__name__)
+        raise
+    held = gate is not None and gate.hold
+    if held:
+        # The gate keeps the run back from ComfyUI: it is registered now under a
+        # prompt id of its own, which ComfyUI keeps once the gate releases it.
+        from .executor import WorkflowPromptContext
+
+        submission = run_gate.with_prompt_id(submission, uuid.uuid4().hex)
+        prompt_context = WorkflowPromptContext(
+            prompt_id=submission.queue_body["prompt_id"],
+            client_id=submission.client_id,
+            comfy_url=submission.comfy_url,
+            prompt=submission.prompt,
+            validation=submission.validation,
+            workflow_id=submission.workflow_id,
+        )
+
+    try:
+        if not held:
+            prompt_context = await post_workflow_submission(submission)
     except BaseException as exc:
         # A timeout, disconnect or malformed success response can occur after
         # ComfyUI accepted a prompt; without its prompt_id LF cannot supervise
@@ -696,7 +774,10 @@ async def run_workflow(
 
     try:
         await bind_prompt(submission_id, prompt_id, comfy_url)
-    except BaseException:
+    except BaseException as exc:
+        if held:  # nothing reached ComfyUI
+            await record_prequeue_failure(submission_id, str(exc) or type(exc).__name__)
+            raise
         # Submission has already crossed the queue boundary.  Even if LF's
         # process-local lifecycle index cannot bind it, supervise the exact
         # prompt through terminal history.
@@ -729,7 +810,10 @@ async def run_workflow(
                 effective_payload,
             )
         await create_job(prompt_id, workflow_id, **create_job_kwargs)
-    except BaseException:
+    except BaseException as exc:
+        if held:  # nothing reached ComfyUI
+            await record_terminal(prompt_id, "failed", error=str(exc) or type(exc).__name__)
+            raise
         # The prompt is already queued.  Even if LF cannot persist its job, keep
         # supervising the exact prompt through terminal history.
         worker = _finalize_after_registration_failure(
@@ -744,19 +828,23 @@ async def run_workflow(
         raise
 
     LOG.debug("Created job %s and published pending event", prompt_id)
-    _emit_run_progress(prompt_id, "workflow_received")
-
-    worker = _finalize_queued_workflow(
-        prompt_id=prompt_id,
-        client_id=client_id,
-        comfy_url=comfy_url,
-        validation=validation,
-        submission_id=submission_id,
-    )
-    if not _schedule_worker(worker, prompt_id):
-        # A scheduler failure must not strand the prompt. The HTTP request may
-        # block, but lifecycle integrity wins here.
-        await _await_worker_inline(worker, prompt_id)
+    if held:
+        # The card says why it waits: a pending run's error field carries the gate's reason.
+        await set_job_status(prompt_id, JobStatus.PENDING, error=gate.reason)
+        run_gate.hold(
+            run_gate.HeldRun(
+                prompt_id=prompt_id,
+                submission_id=submission_id,
+                submission=submission,
+                gate_pass=_gate_pass(payload),
+                reason=gate.reason,
+                release=_release_held_run,
+                note=_note_held_run,
+            )
+        )
+    else:
+        _emit_run_progress(prompt_id, "workflow_received")
+        await _supervise(prompt_context, submission_id)
 
     lifecycle_snapshot = await get_submission(submission_id, include_events=False)
     if lifecycle_snapshot is None or not caller_supplied_submission_id:
@@ -799,6 +887,13 @@ async def _cancel_workflow_submission(submission_id: str) -> Dict[str, Any]:
             "submission is not pending or running",
             409,
         )
+
+    if run_gate.cancel_held(prompt_id):
+        await set_job_status(prompt_id, JobStatus.CANCELLED, error="")
+        await record_terminal(prompt_id, "cancelled")
+        snapshot = await get_submission(submission_id, include_events=False)
+        assert snapshot is not None
+        return snapshot
 
     if is_sequence_parent_job(job):
         try:

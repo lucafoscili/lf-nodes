@@ -285,6 +285,18 @@ after restart cannot recover the original stable ID and may submit the work
 again. Closing that window would need a pre-queue durable reservation plus a
 preassigned Core prompt UUID; Runner does not claim that guarantee.
 
+When the GPU is shared with work outside ComfyUI, a run gate keeps new runs
+back while that work holds the card (`WORKFLOW_RUNNER_GATE_COMMAND`,
+`services/run_gate.py`). The Runner reads the gate before a submission reaches
+Core's queue. While it holds, the run is registered at once under a preassigned
+prompt UUID, which Core keeps, and its card stays pending with the gate's reason
+in place of an error; held runs reach Core in submission order once the gate
+opens, a new run waits behind them, the run already going is never touched, and
+Stop drops a held run before it reaches Core. A caller running inside the
+scheduler's own allocation sends `gatePass` with its request and the command
+may let it through. A gate that cannot be read holds, saying why on the card;
+held runs live in the Runner's process, so a restart loses them.
+
 A succeeded Runner-owned run may expose bounded `lf.workflow-artifact.v1`
 descriptors in its detail response. **Use in…** offers available artifacts only
 to compatible upload inputs on workflows that are not `setup_required`. The
@@ -329,6 +341,9 @@ inputs:
   body, or another owner, answers `409` with `submission_id_conflict`.
 - `extraData` (optional) is passed to ComfyUI's `extra_data`; LF writes its own
   `lf_nodes.workflow_id` into it last.
+- `gatePass` (optional) reaches the run gate's command as
+  `WORKFLOW_RUNNER_GATE_PASS`, so a caller inside the scheduler's own allocation
+  passes it; it is not part of the submission's identity.
 
 A queued run answers `202`. Without a `submissionId` the body is
 `{"run_id": "<ComfyUI prompt id>"}`; with one it is:
@@ -694,6 +709,7 @@ tests/
 - `WORKFLOW_RUNNER_ENABLED`: When set to a truthy value (e.g., `1` or `true`), the Workflow Runner will register its HTTP routes and static frontend at startup. Default: `false`
 - `WORKFLOW_RUNNER_EXTRA_WORKFLOW_ROOTS`: Optional comma- or semicolon-separated list of absolute directories containing project-owned `.py` workflow definitions and their `.json` graphs. Default: empty
 - `WORKFLOW_RUNNER_EXTRA_WORKFLOW_GROUPS`: Optional ordered display labels matching `WORKFLOW_RUNNER_EXTRA_WORKFLOW_ROOTS`. These trusted labels keep each project's workflows together under the drawer's Custom branch without exposing filesystem paths. Missing labels fall back to `Custom`. Default: empty
+- `WORKFLOW_RUNNER_GATE_COMMAND`: Optional command line, run before each submission reaches ComfyUI's queue, that prints one JSON object: `{"hold": true, "reason": "..."}` keeps the run back with that reason on its card, `{"hold": false}` lets it go. A request's `gatePass` reaches it as `WORKFLOW_RUNNER_GATE_PASS`. Held runs are retried every few seconds and go in order. Default: empty (no gate)
 - `WORKFLOW_RUNNER_DEBUG`: Enable debug logging. Default: `false`
 - `DEV_ENV`: Enable development environment features. Default: `false`
 
