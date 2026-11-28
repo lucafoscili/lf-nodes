@@ -26,6 +26,8 @@ from .readiness import (
     evaluate_input_option_requirement,
     evaluate_workflow_readiness,
     selected_input_option_requirements,
+    unloaded_node_types,
+    unloaded_node_types_message,
 )
 from ..config import CONFIG as RUNNER_CONFIG, get_settings
 from ...utils.json_safe import json_safe
@@ -364,7 +366,27 @@ def _prepare_workflow_execution(
         response = _make_run_payload(detail=str(exc), error_message="configuration_failed")
         raise WorkflowPreparationError(response, 500) from exc
 
+    refuse_unloaded_node_types(prompt)
     return definition, prompt
+
+
+def refuse_unloaded_node_types(prompt: Mapping[str, Any]) -> None:
+    """Refuse a configured graph naming a node type ComfyUI has not loaded."""
+
+    unloaded = unloaded_node_types(prompt)
+    if unloaded is None:
+        logging.warning(
+            "Loaded node types could not be read; ComfyUI's prompt validation "
+            "alone checks this graph's node types."
+        )
+        return
+    if unloaded:
+        response = _make_run_payload(
+            detail=unloaded_node_types_message(unloaded),
+            error_message="workflow_nodes_not_loaded",
+        )
+        raise WorkflowPreparationError(response, 409)
+
 
 def _sanitize_history(entry: Dict[str, Any]) -> Dict[str, Any]:
     outputs = entry.get("outputs", {}) or {}

@@ -82,7 +82,10 @@ def test_missing_node_is_setup_required(tmp_path: Path) -> None:
         "issues": [
             {
                 "code": "node_missing",
-                "message": "Required node type is not installed: CommunityMagic.",
+                "message": (
+                    "Required node type is not loaded: CommunityMagic. "
+                    "Restart ComfyUI to load nodes added since it started, or install them."
+                ),
             }
         ],
     }
@@ -146,7 +149,10 @@ def test_readiness_scans_the_graph_configured_for_supplied_inputs(
         "issues": [
             {
                 "code": "node_missing",
-                "message": "Required node type is not installed: SelectedNode.",
+                "message": (
+                    "Required node type is not loaded: SelectedNode. "
+                    "Restart ComfyUI to load nodes added since it started, or install them."
+                ),
             }
         ],
     }
@@ -503,7 +509,9 @@ def test_readiness_issues_are_deterministic_and_bounded(tmp_path: Path) -> None:
         "code": "readiness_issues_truncated",
         "message": "6 additional readiness issue(s) were omitted.",
     }
-    assert result["issues"][0]["message"].endswith("MissingNode00.")
+    assert result["issues"][0]["message"].startswith(
+        "Required node type is not loaded: MissingNode00. "
+    )
 
 
 def test_unknown_custom_loader_does_not_guess_at_file_inputs(tmp_path: Path) -> None:

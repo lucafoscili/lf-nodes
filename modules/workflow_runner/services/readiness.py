@@ -288,6 +288,48 @@ class WorkflowReadinessScanner:
         return exists
 
 
+# ComfyUI imports its nodes once, at start, while a Runner workflow reads its
+# graph at each submit: a graph wired to a node added since the start names a
+# type the running process has never loaded.
+_NODE_RESTART_HINT = "Restart ComfyUI to load nodes added since it started, or install them."
+
+
+def unloaded_node_types(
+    prompt: Mapping[str, Any],
+    scanner: WorkflowReadinessScanner | None = None,
+) -> tuple[str, ...] | None:
+    """Node types a configured prompt names that this process has not loaded.
+
+    Returns ``None`` when the loaded node registry cannot be read.
+    """
+
+    available = (scanner or WorkflowReadinessScanner()).node_types()
+    if available is None:
+        return None
+    required = {
+        node.get("class_type")
+        for node in prompt.values()
+        if isinstance(node, Mapping)
+    }
+    return tuple(
+        sorted(
+            class_type
+            for class_type in required
+            if isinstance(class_type, str)
+            and class_type.strip()
+            and class_type not in available
+        )
+    )
+
+
+def unloaded_node_types_message(class_types: Iterable[str]) -> str:
+    labels = ", ".join(_safe_label(class_type) for class_type in class_types)
+    return (
+        f"This ComfyUI has not loaded node type(s) the workflow needs: {labels}. "
+        f"{_NODE_RESTART_HINT}"
+    )
+
+
 def _bounded_public_result(issues: list[_Issue]) -> dict[str, object]:
     blocking = any(issue.blocking for issue in issues)
     if blocking:
@@ -693,7 +735,8 @@ def evaluate_workflow_readiness(
                 issues.append(
                     _Issue(
                         "node_missing",
-                        f"Required node type is not installed: {_safe_label(class_type)}.",
+                        f"Required node type is not loaded: {_safe_label(class_type)}. "
+                        f"{_NODE_RESTART_HINT}",
                         blocking=True,
                     )
                 )
@@ -792,4 +835,6 @@ __all__ = [
     "filter_unavailable_input_options",
     "normalize_model_relative_path",
     "selected_input_option_requirements",
+    "unloaded_node_types",
+    "unloaded_node_types_message",
 ]

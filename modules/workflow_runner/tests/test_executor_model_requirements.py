@@ -281,3 +281,62 @@ def test_sequence_stage_preflight_rejects_a_missing_graph(
 
     assert error.value.status == 400
     assert error.value.response_body["payload"]["error"]["message"] == "missing_source"
+
+
+def _graph_needing_a_node_added_by_configuration():
+    def configure(prompt, _inputs):
+        prompt["2"] = {"class_type": "NodeAddedSinceStart", "inputs": {}}
+
+    return SimpleNamespace(
+        load_prompt=lambda: {"1": {"class_type": "LoadedNode", "inputs": {}}},
+        configure_prompt=configure,
+    )
+
+
+def test_run_refuses_a_graph_naming_a_node_comfy_has_not_loaded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A workflow's graph is read at each submit, its nodes at ComfyUI's start:
+    # a graph wired to a node added since then must be refused before queueing,
+    # naming the restart that loads it.
+    from modules.workflow_runner.services import readiness
+
+    definition = _graph_needing_a_node_added_by_configuration()
+    monkeypatch.setattr(executor, "get_workflow", lambda _workflow_id: definition)
+    monkeypatch.setattr(executor, "validate_workflow_requirements", lambda *_args: None)
+    monkeypatch.setattr(
+        readiness, "_load_node_class_mappings", lambda: {"LoadedNode": object}
+    )
+
+    with pytest.raises(executor.WorkflowPreparationError) as error:
+        executor._prepare_workflow_execution({"workflowId": "example", "inputs": {}})
+
+    assert error.value.status == 409
+    payload = error.value.response_body["payload"]
+    assert payload["error"]["message"] == "workflow_nodes_not_loaded"
+    assert payload["detail"] == (
+        "This ComfyUI has not loaded node type(s) the workflow needs: "
+        "NodeAddedSinceStart. Restart ComfyUI to load nodes added since it "
+        "started, or install them."
+    )
+
+
+def test_run_prepares_a_graph_whose_nodes_are_all_loaded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from modules.workflow_runner.services import readiness
+
+    definition = _graph_needing_a_node_added_by_configuration()
+    monkeypatch.setattr(executor, "get_workflow", lambda _workflow_id: definition)
+    monkeypatch.setattr(executor, "validate_workflow_requirements", lambda *_args: None)
+    monkeypatch.setattr(
+        readiness,
+        "_load_node_class_mappings",
+        lambda: {"LoadedNode": object, "NodeAddedSinceStart": object},
+    )
+
+    _definition, prompt = executor._prepare_workflow_execution(
+        {"workflowId": "example", "inputs": {}}
+    )
+
+    assert sorted(prompt) == ["1", "2"]

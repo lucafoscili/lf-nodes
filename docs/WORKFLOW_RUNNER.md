@@ -349,7 +349,11 @@ A queued run answers `202`. Without a `submissionId` the body is
 
 A request that fails validation answers `400` with the run payload's `detail`
 and `error`; a workflow whose declared models or nodes are missing answers `409`
-with `workflow_setup_required`. Neither queues anything.
+with `workflow_setup_required`. ComfyUI loads its nodes once, at start, while
+the Runner reads a workflow's graph at each submit, so a configured graph naming
+a node type the running ComfyUI has not loaded (one added since it started)
+answers `409` with `workflow_nodes_not_loaded`, naming the types and the restart
+that loads them. None of these queues anything.
 
 **Follow a run.** `GET /lf-nodes/run/{run_id}/status` returns the job record by
 ComfyUI prompt ID, with base64 image data under `data` once it has succeeded.
