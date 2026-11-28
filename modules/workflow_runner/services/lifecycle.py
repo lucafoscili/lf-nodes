@@ -454,6 +454,47 @@ def _bounded_json_safe(
         }, True
 
 
+# ComfyUI's file annotations ("name [output]"), as its folder_paths reads them:
+# the suffix and the one space before it are cut from the name.
+_ANNOTATED_STORAGE_SUFFIXES = (
+    (" [output]", "output"),
+    (" [input]", "input"),
+    (" [temp]", "temp"),
+)
+
+
+def _history_prompt_nodes(history: Any) -> Mapping[str, Any]:
+    """The queued prompt's nodes, kept in history as (number, id, prompt, extra, outputs)."""
+
+    entry = history.get("prompt") if isinstance(history, Mapping) else None
+    if isinstance(entry, (list, tuple)) and len(entry) > 2 and isinstance(entry[2], Mapping):
+        return entry[2]
+    return {}
+
+
+def _annotated_staged_storage(node: Any, filename: str, subfolder: str) -> Optional[str]:
+    """The folder a node's annotated file input names for one of its staged inputs.
+
+    Core's input previews (LoadVideo's) are typed "input" even when the node
+    read an annotated path from the output or temp folder.
+    """
+
+    inputs = node.get("inputs") if isinstance(node, Mapping) else None
+    if not isinstance(inputs, Mapping):
+        return None
+    for value in inputs.values():
+        if not isinstance(value, str):
+            continue
+        for suffix, storage_type in _ANNOTATED_STORAGE_SUFFIXES:
+            if not value.endswith(suffix):
+                continue
+            parent, _, leaf = value[: -len(suffix)].replace("\\", "/").rpartition("/")
+            if leaf == filename and parent == subfolder:
+                return storage_type
+            break
+    return None
+
+
 def build_output_manifest(
     submission_id: str,
     prompt_id: str,
@@ -464,16 +505,18 @@ def build_output_manifest(
     history = payload.get("history", {}) if isinstance(payload, Mapping) else {}
     outputs = history.get("outputs", {}) if isinstance(history, Mapping) else {}
     outputs = outputs if isinstance(outputs, Mapping) else {}
+    prompt_nodes = _history_prompt_nodes(history)
 
     artifacts: list[Dict[str, Any]] = []
     artifact_keys: set[tuple[str, str, str, str]] = set()
     artifact_bytes = 2  # JSON list brackets.
-    # A saved file ("output") left out sets artifacts_truncated; a preview or
-    # staged input ("temp", "input") left out sets previews_truncated alone.
+    # A saved file ("output") left out sets artifacts_truncated; a preview
+    # ("temp") or a staged input, wherever it lives, left out sets
+    # previews_truncated alone.
     artifacts_truncated = False
     previews_truncated = False
     # Descriptors are gathered by the walk, then listed saved files first.
-    candidates: list[tuple[str, str, str, str, str]] = []
+    candidates: list[tuple[str, str, str, str, str, bool]] = []
     node_items = 0
     total_items = 0
     node_cut = False
@@ -503,6 +546,7 @@ def build_output_manifest(
         filename: str,
         subfolder: str,
         storage_type: str,
+        staged: bool,
     ) -> None:
         nonlocal artifact_bytes, artifacts_truncated, previews_truncated
         # Standard Comfy history descriptors use OS-native separators. Keep
@@ -538,6 +582,8 @@ def build_output_manifest(
             "subfolder": subfolder,
             "storage_type": storage_type,
         }
+        if staged:
+            artifact["staged_input"] = True
         media_type = media_type_for_filename(filename)
         if media_type:
             artifact["media_type"] = media_type
@@ -554,7 +600,7 @@ def build_output_manifest(
             len(artifacts) >= _MAX_ARTIFACTS
             or artifact_bytes + separator_size + encoded_size > _ARTIFACTS_JSON_BUDGET_BYTES
         ):
-            if storage_type == "output":
+            if storage_type == "output" and not staged:
                 artifacts_truncated = True
             else:
                 previews_truncated = True
@@ -614,7 +660,7 @@ def build_output_manifest(
                     else f"lf_output[{output_index}].file_names[{file_index}]"
                 )
                 candidates.append(
-                    (node_id, artifact_path, filename, subfolder, "output")
+                    (node_id, artifact_path, filename, subfolder, "output", False)
                 )
 
     def walk(node_id: str, value: Any, path: str, depth: int = 0) -> None:
@@ -623,14 +669,20 @@ def build_output_manifest(
         if isinstance(value, Mapping):
             filename = value.get("filename")
             if isinstance(filename, str) and filename:
-                candidates.append(
-                    (
-                        node_id,
-                        path,
-                        filename,
-                        str(value.get("subfolder") or ""),
-                        str(value.get("type") or "output"),
+                subfolder = str(value.get("subfolder") or "")
+                storage_type = str(value.get("type") or "output")
+                staged = storage_type == "input"
+                if staged:
+                    storage_type = (
+                        _annotated_staged_storage(
+                            prompt_nodes.get(node_id),
+                            filename,
+                            subfolder.replace("\\", "/"),
+                        )
+                        or storage_type
                     )
+                candidates.append(
+                    (node_id, path, filename, subfolder, storage_type, staged)
                 )
             for key, item in value.items():
                 if node_cut:
@@ -683,7 +735,9 @@ def build_output_manifest(
             note_cut(node_id)
 
     # Saved files first, so previews can only crowd out other previews.
-    for candidate in sorted(candidates, key=lambda item: item[4] != "output"):
+    for candidate in sorted(
+        candidates, key=lambda item: item[4] != "output" or item[5]
+    ):
         append_artifact(*candidate)
     traversal_truncated = bool(traversal_cut_nodes) or traversal_cut_nodes_truncated
 

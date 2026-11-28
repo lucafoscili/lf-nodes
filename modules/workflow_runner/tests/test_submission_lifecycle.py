@@ -359,3 +359,39 @@ async def test_invalid_or_conflicting_submission_id_shapes_are_rejected():
             "x",
         )
     assert conflicting.value.detail == "conflicting_submission_id"
+
+
+def test_output_manifest_reads_a_staged_input_from_the_folder_its_node_was_given():
+    # Core's input previews (LoadVideo's) are typed "input" even when the node
+    # read an annotated path from another folder ("name [output]"), so a reader
+    # of that descriptor alone asks the input folder for a file it does not hold.
+    prompt = {
+        "7": {"class_type": "LoadVideo", "inputs": {"file": "clips/walk.mp4 [output]"}},
+        "8": {"class_type": "LoadVideo", "inputs": {"file": "upload.mp4"}},
+        "9": {"class_type": "SaveVideo", "inputs": {"video": ["7", 0]}},
+    }
+    result = {
+        "body": {
+            "payload": {
+                "history": {
+                    "prompt": [0, "prompt-1", prompt, {}, ["9"]],
+                    "outputs": {
+                        "7": {"images": [{"filename": "walk.mp4", "subfolder": "clips", "type": "input"}]},
+                        "8": {"images": [{"filename": "upload.mp4", "subfolder": "", "type": "input"}]},
+                        "9": {"images": [{"filename": "cut_00001.mp4", "subfolder": "", "type": "output"}]},
+                    },
+                }
+            }
+        }
+    }
+
+    manifest = lifecycle.build_output_manifest("submission-1", "prompt-1", result)
+
+    by_node = {a["node_id"]: a for a in manifest["artifacts"]}
+    assert manifest["artifacts"][0] is by_node["9"]
+    assert "staged_input" not in by_node["9"]
+    assert by_node["7"]["storage_type"] == "output"
+    assert by_node["7"]["subfolder"] == "clips"
+    assert by_node["7"]["staged_input"] is True
+    assert by_node["8"]["storage_type"] == "input"
+    assert by_node["8"]["staged_input"] is True

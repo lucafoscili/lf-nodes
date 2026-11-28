@@ -364,7 +364,12 @@ ComfyUI prompt ID, with base64 image data under `data` once it has succeeded.
 - `GET /lf-nodes/submissions/{submission_id}` returns the
   `lf.workflow-submission.v1` snapshot: `submission_id`, `run_id`,
   `workflow_id`, `status`, `cancel_requested`, `error`, `output_manifest`,
-  `links`, timestamps, and the event count with the latest event.
+  `links`, timestamps, and the event count with the latest event. Each of the
+  manifest's `artifacts` names its `filename`, `subfolder` and `storage_type`
+  (the ComfyUI folder that holds it: `output`, `input` or `temp`), saved files
+  first. A file the run read rather than made carries `staged_input: true`; its
+  `storage_type` is the folder its node's annotated path named
+  (`clip.mp4 [output]`), which Core's own input previews report as `input`.
 - `GET /lf-nodes/submissions/{submission_id}/events` returns
   `{"schema": "lf.workflow-events.v1", "submission_id": ..., "events": [...]}`,
   every lifecycle event in order.
