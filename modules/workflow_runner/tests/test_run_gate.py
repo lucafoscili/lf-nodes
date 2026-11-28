@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import types
+import uuid
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -207,6 +208,8 @@ async def test_a_held_run_gets_its_card_at_once_and_reaches_comfyui_only_when_th
     await runner.drain()
 
     assert [body["prompt_id"] for body in runner.posted] == [run_id]  # ComfyUI keeps the card's id
+    # Core normalizes a client's prompt id to the canonical UUID form; a hex id came back changed (live, 28 November).
+    assert str(uuid.UUID(run_id)) == run_id
     assert runner.statuses[-1] == (run_id, "pending", "")  # the wait no longer shown
     assert runner.supervised == [run_id]
     assert run_gate.held_runs() == []

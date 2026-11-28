@@ -626,7 +626,9 @@ async def _release_held_run(run: "run_gate.HeldRun") -> None:
                 502,
             )
     except Exception as exc:
-        error = f"The held run could not be queued: {exc or type(exc).__name__}"
+        body = getattr(exc, "response_body", None)
+        detail = (body.get("payload") or {}).get("detail") if isinstance(body, dict) else None
+        error = f"The held run could not be queued: {detail or exc or type(exc).__name__}"
         LOG.error("Held run %s could not be queued", run.prompt_id, exc_info=True)
         await set_job_status(run.prompt_id, JobStatus.FAILED, error=error)
         await record_terminal(run.prompt_id, "failed", error=error)
@@ -738,7 +740,7 @@ async def run_workflow(
         # prompt id of its own, which ComfyUI keeps once the gate releases it.
         from .executor import WorkflowPromptContext
 
-        submission = run_gate.with_prompt_id(submission, uuid.uuid4().hex)
+        submission = run_gate.with_prompt_id(submission, str(uuid.uuid4()))
         prompt_context = WorkflowPromptContext(
             prompt_id=submission.queue_body["prompt_id"],
             client_id=submission.client_id,
