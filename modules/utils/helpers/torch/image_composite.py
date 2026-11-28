@@ -102,9 +102,9 @@ def promote_to_rgba(image: torch.Tensor) -> torch.Tensor:
     return torch.cat((image, alpha), dim=-1)
 
 
-def _normalized_label(value: str) -> str:
+def _normalized_label(value: str, max_length: int = _MAX_LABEL_LENGTH) -> str:
     label = str(value).replace("\r", " ").replace("\n", " ").strip()
-    return label[:_MAX_LABEL_LENGTH]
+    return label[:max_length]
 
 
 def render_label_chip(
@@ -113,10 +113,14 @@ def render_label_chip(
     max_width: int,
     max_height: int,
     channels: int,
+    max_length: int = _MAX_LABEL_LENGTH,
 ) -> torch.Tensor | None:
-    """Render a deterministic black-and-white label chip as an HWC tensor."""
+    """Render a deterministic black-and-white label chip as an HWC tensor.
 
-    label = _normalized_label(label)
+    The label keeps its first ``max_length`` characters: a caller whose own limit is longer (a grid's title) passes it.
+    """
+
+    label = _normalized_label(label, max_length)
     if not label or max_width < 1 or max_height < 1:
         return None
 

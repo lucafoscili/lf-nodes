@@ -395,3 +395,19 @@ def test_caption_text_splits_by_line() -> None:
 
 def test_a_trailing_blank_caption_keeps_its_cell() -> None:
     assert image_grid_module.parse_captions("a\nb\n", 3) == ["a", "b", ""]
+
+
+def test_a_title_within_its_limit_is_drawn_whole() -> None:
+    # The grid admits titles of up to 128 characters, but the label chip cut every label at 64, so a longer title
+    # lost its end without a word.
+    title = "A sheet title that runs past sixty-four characters and keeps its end"
+    assert 64 < len(title) <= image_grid_module._MAX_TITLE_LENGTH
+    options = {"cell_width": 400, "cell_height": 64, "gap_px": 4, "show_headers": False}
+    images = _solid(32, 32, (0.0, 0.0, 0.0), batch=2)
+
+    whole, _, receipt = image_grid_module.compose_image_grid(images, title=title, **options)
+    cut, _, _ = image_grid_module.compose_image_grid(images, title=title[:64], **options)
+
+    band = receipt["layout"]["titleHeight"]
+    assert band > 0
+    assert not torch.equal(whole[:, :band], cut[:, :band])

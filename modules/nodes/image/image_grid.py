@@ -324,6 +324,7 @@ def compose_image_grid(
             max_width=max(1, body_width - 32),
             max_height=max(64, cell_height),
             channels=output_channels,
+            max_length=_MAX_TITLE_LENGTH,
         )
         if title_chip is not None:
             title_height = int(title_chip.shape[0]) + 24
