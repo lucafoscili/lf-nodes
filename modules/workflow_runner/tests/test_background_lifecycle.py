@@ -297,6 +297,41 @@ async def test_reconciler_fails_old_active_job_only_after_verified_absence(
 
 
 @pytest.mark.asyncio
+async def test_reconciler_leaves_a_run_the_gate_holds_alone(comfy_api_mock) -> None:
+    # A held run is pending under its own prompt id, absent from Core's queue and history until the gate opens.
+    from modules.workflow_runner.services import run_gate
+
+    now = 10_000.0
+    prompt_id = "held-by-the-gate"
+    job_store._jobs[prompt_id] = _job(
+        prompt_id,
+        job_store.JobStatus.PENDING,
+        created_at=now - 1_000.0,
+        updated_at=now - 1_000.0,
+    )
+    run_gate._HELD.append(
+        run_gate.HeldRun(prompt_id, "example:held", None, None, "the card is taken", AsyncMock(), AsyncMock())
+    )
+    session = comfy_api_mock(
+        history_sequence=[{}, {}],
+        queue_sequence=[{"queue_pending": [], "queue_running": []}],
+    )
+    try:
+        reconciled = await background._reconcile_active_jobs_once(
+            job_store,
+            now=now,
+            grace_seconds=120.0,
+            session=session,
+        )
+    finally:
+        run_gate._HELD.clear()
+
+    assert reconciled == []
+    assert job_store._jobs[prompt_id].status is job_store.JobStatus.PENDING
+    assert session._history_i == 0
+
+
+@pytest.mark.asyncio
 async def test_reconciler_preserves_active_prompt_in_verified_queue(
     comfy_api_mock,
 ) -> None:

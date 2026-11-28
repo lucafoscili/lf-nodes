@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from ..config import get_settings
+from . import run_gate
 from .job_contracts import job_status_value as _status_value
 
 _settings = get_settings()
@@ -299,9 +300,12 @@ async def _reconcile_active_jobs_once(
     candidates: list[
         tuple[float, str, str, int, str | None, float | None, str]
     ] = []
+    # A run the gate holds is pending under its own prompt id but was never
+    # sent to Core: its absence there is no evidence of loss.
+    held = {run.prompt_id for run in run_gate.held_runs()}
     for job_id, job in jobs.items():
         expected_status = _status_value(job)
-        if expected_status not in _ACTIVE_STATUSES:
+        if expected_status not in _ACTIVE_STATUSES or str(job_id) in held:
             continue
         activity_at = _job_activity_timestamp(job)
         if activity_at is None or activity_at + max(0.0, grace_seconds) > current_time:
