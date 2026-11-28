@@ -15,15 +15,18 @@ three, frame by frame and across the loop:
   cannot be told apart by colour. Each island is followed through the loop by overlap, circularly, and the whole
   track is kept or cleared once, by how strongly the matte held it over all its frames and whether it opens to the
   outside in a neighbouring frame: a gap is out in every frame or in in every frame, never blinking.
+* A key: a background whose channels spread at least ``_KEY_CHROMA`` levels (a saturated green or blue screen) is
+  a colour the subject never wears, so every enclosed island of it, of any size, is cleared whatever the matte held.
 * Light pixels of the subject (within ``light_levels`` of the background colour) take the matte's median over the
   neighbouring loop frames, so a light garment edge the matte drops for a frame or two comes back and a speck it
   holds for a frame or two goes.
-* The soft edge against what was cleared takes its alpha from colour, against the strongest subject colour beside
-  it, wherever that colour stands clear of the background; its colour is then unblended from the background,
-  F = (C - (1 - a) B) / a, clamped.
+* The soft edge against what was cleared takes its alpha from colour, against the subject colour beside it that
+  best explains it as a blend with the background (a dark outline, not the brighter fill behind it), wherever such a
+  colour stands clear of the background; its colour is then unblended from the background, F = (C - (1 - a) B) / a,
+  clamped, so no background colour stays in it.
 
-A receipt reports per frame the background colour and spread, the pixels cleared, restored and decided, and the
-light flicker and halo before and after.
+A receipt reports per frame the background colour, its spread and whether it is a key, the pixels cleared, restored
+and decided, and the light flicker and halo before and after.
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ _REFERENCE_RADIUS = 6
 _MIN_REFERENCE_CONTRAST = 24.0
 _MAX_OUTSIDE_HELD_SHARE = 0.05
 _OPEN_PEAK = 0.25
+_KEY_CHROMA = 96
 _MIN_ISLAND_PIXELS = 24
 _TRACK_REPORT_LIMIT = 24
 _HALF = 0.5
@@ -156,6 +160,7 @@ def _background(
     return background.astype(np.float32), {
         "color": _hex(background),
         "source": "given" if given is not None else "border_median",
+        "key": bool(float(background.max() - background.min()) >= _KEY_CHROMA),
         "plainShare": round(share, 5),
         "spreadP50": round(float(p50), 2),
         "spreadP99": round(float(p99), 2),
@@ -307,28 +312,32 @@ def _reference_alpha(
     cleared: np.ndarray,
     band: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For each band pixel (row-major order): alpha from colour against the strongest subject colour within reach,
-    whether that colour stands clear of the background enough to say, and the pixels' coordinates."""
+    """For each band pixel (row-major order): alpha from colour against the subject colour within reach that best
+    explains it as a blend with the background (the least residual, the stronger colour on a tie), whether a subject
+    colour standing clear of the background enough to say was within reach, and the pixels' coordinates. A colour of
+    the band itself is never a reference: it is a blend too."""
     ys, xs = np.nonzero(band)
     height, width = distance.shape
-    best = np.full(ys.shape, -1.0, dtype=np.float32)
-    reference = np.zeros((ys.size, 3), dtype=np.float32)
-    strength = np.where(cleared, -1.0, distance)
+    pixel = color[ys, xs] - background
+    best = np.full(ys.shape, np.inf, dtype=np.float32)
+    values = np.zeros(ys.shape, dtype=np.float32)
+    valid = np.zeros(ys.shape, dtype=bool)
+    candidate = ~cleared & ~band & (distance >= _MIN_REFERENCE_CONTRAST)
     for dy in range(-_REFERENCE_RADIUS, _REFERENCE_RADIUS + 1):
         for dx in range(-_REFERENCE_RADIUS, _REFERENCE_RADIUS + 1):
             if dy * dy + dx * dx > _REFERENCE_RADIUS * _REFERENCE_RADIUS:
                 continue
             y = np.clip(ys + dy, 0, height - 1)
             x = np.clip(xs + dx, 0, width - 1)
-            value = strength[y, x]
-            better = value > best
-            best[better] = value[better]
-            reference[better] = color[y[better], x[better]]
-    direction = reference - background
-    norm = np.maximum((direction * direction).sum(axis=1), 1e-6)
-    offset = color[ys, xs] - background
-    values = np.clip((offset * direction).sum(axis=1) / norm, 0.0, 1.0)
-    valid = best >= _MIN_REFERENCE_CONTRAST
+            usable = candidate[y, x]
+            direction = color[y, x] - background
+            norm = np.maximum((direction * direction).sum(axis=1), 1e-6)
+            a = np.clip((pixel * direction).sum(axis=1) / norm, 0.0, 1.0)
+            residual = ((pixel - a[:, None] * direction) ** 2).sum(axis=1) - 1e-3 * distance[y, x]
+            better = usable & (residual < best)
+            best[better] = residual[better]
+            values[better] = a[better]
+            valid |= usable
     return values.astype(np.float32), valid, (ys, xs)
 
 
@@ -409,6 +418,9 @@ class _Loop:
         self.state, self.tracks, self.track_count = _decide_islands(
             self.labels, self.counts, self.big, self.outside, alpha, loop, island_hold
         )
+        for t, border in enumerate(self.borders):
+            if border["key"]:
+                self.state[t][1:] = CLEAR
 
     def clean(self, t: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Frame t's alpha (0..1), straight colour (0..255) and class map."""

@@ -280,3 +280,50 @@ def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.
     assert payload["receipt"] is receipt
     assert payload["preview"]["displayedFrameCount"] == FRAMES
     assert sent == [("cleanloopcutout", "clean-7")]
+
+
+KEY = (0, 177, 64)
+SPECK = (slice(74, 77), slice(40, 43))
+
+
+def _keyed(batch: torch.Tensor) -> torch.Tensor:
+    """The figure shot on a saturated key colour instead of white: the ground, the pocket and the enclosed gap are
+    the key, the garment stays white, the soft left edge blends the outline into the key, and a three-pixel speck
+    of the key sits inside the body. The matte holds the gap and the speck in every frame."""
+    key = torch.tensor(KEY, dtype=torch.float32) / 255.0
+    for t in range(FRAMES):
+        rgb = batch[t, ..., :3]
+        white = (rgb == 1.0).all(dim=-1)
+        white[GARMENT] = False
+        rgb[white] = key
+        rgb[EDGE] = (torch.tensor(OUTLINE, dtype=torch.float32) / 255.0 + key) / 2.0
+        rgb[SPECK] = key
+        batch[t, ..., 3][GAP] = 1.0
+    return batch
+
+
+def test_on_a_key_ground_an_enclosed_patch_of_the_key_is_cleared_whatever_the_matte_held() -> None:
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop(edit=_keyed))
+    assert receipt["frames"][0]["background"]["color"] == "#00b140"
+    assert receipt["frames"][0]["background"]["key"] is True
+    for t in range(FRAMES):
+        assert float(cleaned[t][GAP][..., 3].max()) == 0.0
+        assert float(cleaned[t][SPECK][..., 3].max()) == 0.0
+        assert float(cleaned[t][SLOT][..., 3].max()) == 0.0
+        garment = cleaned[t][GARMENT]
+        assert float(garment[..., 3].min()) == 1.0
+        assert float(garment[..., :3].min()) == 1.0
+
+
+def test_on_a_key_ground_the_soft_edge_keeps_no_key_colour() -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_keyed))
+    outline = torch.tensor(OUTLINE, dtype=torch.float32)
+    for t in range(FRAMES):
+        edge = cleaned[t][EDGE]
+        assert 0.3 <= float(edge[..., 3].mean()) <= 0.7
+        assert float((edge[..., :3] * 255.0 - outline).abs().max()) <= 2.0
+
+
+def test_a_plain_light_ground_is_not_a_key() -> None:
+    _, receipt = cleaner_module.clean_loop_cutout(_loop())
+    assert receipt["frames"][0]["background"]["key"] is False
