@@ -19,7 +19,8 @@ three, frame by frame and across the loop:
   a colour the subject never wears, so every enclosed island of it, of any size, is cleared whatever the matte held;
   a pixel leaning the key's way by its chroma next to what was cleared, or near the key's colour anywhere (a video's
   bleed of the key, at an edge or in a gap), is soft edge beside an opaque pixel, its alpha read against a reference
-  that does not lean the key's way and its colour that reference's, and cleared elsewhere.
+  that does not lean the key's way and its colour that reference's, and cleared elsewhere; within a few pixels of
+  what was cleared, a colour's lean the key's way is taken out of it (a despill).
 * Light pixels of the subject (within ``light_levels`` of the background colour) take the matte's median over the
   neighbouring loop frames, so a light garment edge the matte drops for a frame or two comes back and a speck it
   holds for a frame or two goes.
@@ -497,6 +498,12 @@ class _Loop:
         rgb = _unblend(self.color[t], a, self.backgrounds[t])
         if keyed is not None:  # on a key the soft edge takes its reference's colour: no key in it, no overshoot
             rgb[ys[valid], xs[valid]] = reference[valid]
+            # and the key's bleed a few pixels inside the edge loses its lean the key's way (a despill)
+            near = cv2.dilate((cleared | reached).astype(np.uint8), _KERNEL3, iterations=_REFERENCE_RADIUS)
+            tinted = near.astype(bool) & (a > 0.0)
+            lean = np.clip(_keyness(rgb[tinted], self.backgrounds[t]), 0.0, None)
+            key = self.backgrounds[t] - self.backgrounds[t].mean()
+            rgb[tinted] = np.clip(rgb[tinted] - lean[:, None] * key, 0.0, 255.0)
         return a, rgb, classes
 
 

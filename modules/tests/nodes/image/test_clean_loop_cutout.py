@@ -374,3 +374,26 @@ def test_on_a_key_ground_an_enclosed_bleed_of_the_key_is_cleared() -> None:
         assert float(alpha.mean()) <= 0.2
         shown = green[alpha > 0.05]
         assert shown.numel() == 0 or float(shown.max()) <= 24.0
+
+
+TINT = (slice(24, 40), slice(66, 70))
+
+
+def _tinted(batch: torch.Tensor) -> torch.Tensor:
+    """The keyed figure with the key's bleed reaching a few pixels inside the body's right outline: a dark colour
+    leaning the key's way, which the matte holds whole."""
+    batch = _keyed(batch)
+    tint = (torch.tensor(OUTLINE, dtype=torch.float32) * 0.6 + torch.tensor(KEY, dtype=torch.float32) * 0.4) / 255.0
+    for t in range(FRAMES):
+        batch[t, ..., :3][TINT] = tint
+    return batch
+
+
+def test_on_a_key_ground_the_key_bleeding_inside_the_edge_is_taken_out() -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_tinted))
+    for t in range(FRAMES):
+        tint = cleaned[t][TINT]
+        rgb = tint[..., :3] * 255.0
+        green = rgb[..., 1] - torch.maximum(rgb[..., 0], rgb[..., 2])
+        assert float(tint[..., 3].min()) == 1.0
+        assert float(green.max()) <= 24.0
