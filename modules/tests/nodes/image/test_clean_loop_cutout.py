@@ -327,3 +327,50 @@ def test_on_a_key_ground_the_soft_edge_keeps_no_key_colour() -> None:
 def test_a_plain_light_ground_is_not_a_key() -> None:
     _, receipt = cleaner_module.clean_loop_cutout(_loop())
     assert receipt["frames"][0]["background"]["key"] is False
+
+
+SPILL = (slice(24, 40), slice(72, 75))
+
+
+def _spilled(batch: torch.Tensor) -> torch.Tensor:
+    """The keyed figure with a video's colour bleed: a three-pixel band of greyed key outside the body's right
+    outline, too far from the key for the outside flood, which the matte holds at a third."""
+    batch = _keyed(batch)
+    bleed = (torch.tensor(KEY, dtype=torch.float32) * 0.6 + 120.0 * 0.4) / 255.0
+    for t in range(FRAMES):
+        batch[t, ..., :3][SPILL] = bleed
+        batch[t, ..., 3][SPILL] = 0.3
+    return batch
+
+
+def test_on_a_key_ground_a_colour_bleed_at_the_edge_keeps_no_key_colour() -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_spilled))
+    for t in range(FRAMES):
+        spill = cleaned[t][SPILL]
+        alpha, rgb = spill[..., 3], spill[..., :3] * 255.0
+        green = rgb[..., 1] - torch.maximum(rgb[..., 0], rgb[..., 2])
+        assert float(alpha.mean()) <= 0.5
+        shown = green[alpha > 0.05]
+        assert shown.numel() == 0 or float(shown.max()) <= 24.0
+
+
+def _bled_gap(batch: torch.Tensor) -> torch.Tensor:
+    """The keyed figure whose enclosed gap shows the key greyed by a video's bleed (no pixel of it near the key
+    itself), which the matte holds at a third."""
+    batch = _keyed(batch)
+    bleed = (torch.tensor(KEY, dtype=torch.float32) * 0.8 + 120.0 * 0.2) / 255.0
+    for t in range(FRAMES):
+        batch[t, ..., :3][GAP] = bleed
+        batch[t, ..., 3][GAP] = 0.3
+    return batch
+
+
+def test_on_a_key_ground_an_enclosed_bleed_of_the_key_is_cleared() -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_bled_gap))
+    for t in range(FRAMES):
+        gap = cleaned[t][GAP]
+        alpha, rgb = gap[..., 3], gap[..., :3] * 255.0
+        green = rgb[..., 1] - torch.maximum(rgb[..., 0], rgb[..., 2])
+        assert float(alpha.mean()) <= 0.2
+        shown = green[alpha > 0.05]
+        assert shown.numel() == 0 or float(shown.max()) <= 24.0

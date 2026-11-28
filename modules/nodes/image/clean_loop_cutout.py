@@ -16,7 +16,10 @@ three, frame by frame and across the loop:
   track is kept or cleared once, by how strongly the matte held it over all its frames and whether it opens to the
   outside in a neighbouring frame: a gap is out in every frame or in in every frame, never blinking.
 * A key: a background whose channels spread at least ``_KEY_CHROMA`` levels (a saturated green or blue screen) is
-  a colour the subject never wears, so every enclosed island of it, of any size, is cleared whatever the matte held.
+  a colour the subject never wears, so every enclosed island of it, of any size, is cleared whatever the matte held;
+  a pixel leaning the key's way by its chroma next to what was cleared, or near the key's colour anywhere (a video's
+  bleed of the key, at an edge or in a gap), is soft edge beside an opaque pixel, its alpha read against a reference
+  that does not lean the key's way and its colour that reference's, and cleared elsewhere.
 * Light pixels of the subject (within ``light_levels`` of the background colour) take the matte's median over the
   neighbouring loop frames, so a light garment edge the matte drops for a frame or two comes back and a speck it
   holds for a frame or two goes.
@@ -60,6 +63,8 @@ _MIN_REFERENCE_CONTRAST = 24.0
 _MAX_OUTSIDE_HELD_SHARE = 0.05
 _OPEN_PEAK = 0.25
 _KEY_CHROMA = 96
+_KEY_SPILL = 0.5
+_KEY_REFERENCE = 0.25
 _MIN_ISLAND_PIXELS = 24
 _TRACK_REPORT_LIMIT = 24
 _HALF = 0.5
@@ -305,24 +310,37 @@ def _temporal_median(alpha: np.ndarray, t: int, radius: int, loop: bool) -> np.n
     return np.median(alpha[picks], axis=0)
 
 
+def _keyness(color: np.ndarray, background: np.ndarray) -> np.ndarray:
+    """How far each colour leans the key's way, by its chroma (the colour less its grey) projected on the key's: 1 at
+    the key, 0 for a grey or a colour across from it."""
+    key = background - background.mean()
+    chroma = color - color.mean(axis=-1, keepdims=True)
+    return (chroma @ key) / max(float(key @ key), 1e-6)
+
+
 def _reference_alpha(
     color: np.ndarray,
     background: np.ndarray,
     distance: np.ndarray,
     cleared: np.ndarray,
     band: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    keyed: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """For each band pixel (row-major order): alpha from colour against the subject colour within reach that best
     explains it as a blend with the background (the least residual, the stronger colour on a tie), whether a subject
     colour standing clear of the background enough to say was within reach, and the pixels' coordinates. A colour of
-    the band itself is never a reference: it is a blend too."""
+    the band itself is never a reference: it is a blend too, and on a key (KEYED, each pixel's keyness) neither is a
+    colour leaning the key's way. Also returns each pixel's reference colour."""
     ys, xs = np.nonzero(band)
     height, width = distance.shape
     pixel = color[ys, xs] - background
     best = np.full(ys.shape, np.inf, dtype=np.float32)
     values = np.zeros(ys.shape, dtype=np.float32)
     valid = np.zeros(ys.shape, dtype=bool)
+    reference = np.zeros((ys.size, 3), dtype=np.float32)
     candidate = ~cleared & ~band & (distance >= _MIN_REFERENCE_CONTRAST)
+    if keyed is not None:
+        candidate &= keyed < _KEY_REFERENCE
     for dy in range(-_REFERENCE_RADIUS, _REFERENCE_RADIUS + 1):
         for dx in range(-_REFERENCE_RADIUS, _REFERENCE_RADIUS + 1):
             if dy * dy + dx * dx > _REFERENCE_RADIUS * _REFERENCE_RADIUS:
@@ -337,8 +355,9 @@ def _reference_alpha(
             better = usable & (residual < best)
             best[better] = residual[better]
             values[better] = a[better]
+            reference[better] = color[y[better], x[better]]
             valid |= usable
-    return values.astype(np.float32), valid, (ys, xs)
+    return values.astype(np.float32), valid, (ys, xs), reference
 
 
 def _unblend(color: np.ndarray, alpha: np.ndarray, background: np.ndarray) -> np.ndarray:
@@ -452,21 +471,32 @@ class _Loop:
         # the background's own light pixels (blended into a narrow gap, or noise) are joined to what was cleared
         # through pixels nearly its colour, never across an outline
         faint = light_subject & (self.distance[t] <= _REACH_FACTOR * self.tolerance)
+        keyed = _keyness(self.color[t], self.backgrounds[t]) if self.borders[t]["key"] else None
+        bleed = np.zeros_like(subject)
+        if keyed is not None:  # a video's bleed of the key into the subject's edge, or into a gap, is the key too
+            leaning = subject & (keyed >= _KEY_SPILL)
+            faint |= leaning
+            bleed = leaning & (self.distance[t] <= self.light_levels)
         count, joined = cv2.connectedComponents((cleared | faint).astype(np.uint8), connectivity=4)
         touching = np.zeros(count, dtype=bool)
         touching[np.unique(joined[cleared])] = True
         touching[0] = False
-        reached = touching[joined] & faint
+        reached = (touching[joined] & faint) | bleed
         ring = cv2.dilate((cleared | reached).astype(np.uint8), _KERNEL3, iterations=_EDGE_RADIUS).astype(bool)
         supported = cv2.dilate((a > _HALF).astype(np.uint8), _KERNEL3).astype(bool)
         band = subject & (reached | ring) & supported
-        values, valid, (ys, xs) = _reference_alpha(
-            self.color[t], self.backgrounds[t], self.distance[t], cleared, band
+        values, valid, (ys, xs), reference = _reference_alpha(
+            self.color[t], self.backgrounds[t], self.distance[t], cleared, band, keyed
         )
         a[ys, xs] = np.where(valid, values, 0.0)
         classes[ys[valid], xs[valid]] = EDGE_FROM_COLOR
         classes[ys[~valid], xs[~valid]] = EDGE_CLEARED
+        ground = bleed & ~band  # bleed with nothing opaque beside it is the ground
+        a[ground] = 0.0
+        classes[ground] = EDGE_CLEARED
         rgb = _unblend(self.color[t], a, self.backgrounds[t])
+        if keyed is not None:  # on a key the soft edge takes its reference's colour: no key in it, no overshoot
+            rgb[ys[valid], xs[valid]] = reference[valid]
         return a, rgb, classes
 
 
