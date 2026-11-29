@@ -354,6 +354,17 @@ def _decide_islands(
 
 # region alpha and colour
 SUBJECT, OUTSIDE, ISLAND_KEPT, ISLAND_CLEARED, EDGE_FROM_COLOR, EDGE_CLEARED, EDGE_OWN_COLOR, HOLE_FILLED = range(8)
+# each class's name, by its value in a class map (clean_loop_cutout's class_maps)
+CLASS_NAMES = (
+    "subject",
+    "outside",
+    "islandKept",
+    "islandCleared",
+    "edgeFromColor",
+    "edgeCleared",
+    "edgeOwnColor",
+    "holeFilled",
+)
 
 
 def _temporal_median(alpha: np.ndarray, t: int, radius: int, loop: bool) -> np.ndarray:
@@ -585,32 +596,44 @@ class _Loop:
         a[ground] = 0.0
         classes[ground] = EDGE_CLEARED
         inside = subject & ~band & ~ground  # past the band the matte's soft values are uncertainty, not transparency
-        filled = self._matte_holes(t, inside & (a <= _HALF), cleared | ground | (band & (a <= _HALF)))
+        filled = self._matte_holes(t, inside & (a <= _HALF), ground | (band & (a <= _HALF)), cleared, keyed is not None)
         a[inside] = (a[inside] > _HALF).astype(np.float32)
         a[filled] = 1.0
         classes[filled] = HOLE_FILLED
         if keyed is None:
             rgb = _unblend(color, a, background)
-        else:  # on a key the soft edge takes its reference's colour, the rest its own despilled
+        else:  # on a key the soft edge takes its reference's colour, the rest (a hole filled too) its own despilled
             rgb = np.where(a[..., None] > 0.0, pure, 0.0).astype(np.float32)
-            rgb[ys[blend], xs[blend]] = reference[blend]
+            shown = blend & ~filled[ys, xs]
+            rgb[ys[shown], xs[shown]] = reference[shown]
         return a, rgb, classes
 
-    def _matte_holes(self, t: int, dropped: np.ndarray, gone: np.ndarray) -> np.ndarray:
+    def _matte_holes(
+        self, t: int, dropped: np.ndarray, soft: np.ndarray, gone: np.ndarray, specks: bool
+    ) -> np.ndarray:
         """The pixels of a hole in the matte, not in the subject: each 4-connected region of DROPPED pixels (inside
-        the subject, past the band, where the matte holds under one half) and the GONE pixels among them (cleared, or
-        clear at the edge) that opens onto fewer than ``_MIN_ISLAND_PIXELS`` gone pixels and holds a colour within
-        ``light_levels`` of the background in under a quarter of its dropped pixels. A hole the ground shows through
-        opens onto what was cleared, or shows the ground's colour over much of it; a colour of the subject's own that
-        a background remover takes for the ground in some frames (an iris leaning the key's way) does neither, and the
-        few specks of it that fall within the key's tolerance are its own too."""
-        if not dropped.any():
+        the subject, past the band, where the matte holds under one half), with the SOFT pixels among them (what the
+        edge band or the key's bleed would leave clear) and the GONE ones (what the outside flood and the island
+        tracks cleared), that opens onto fewer than ``_MIN_ISLAND_PIXELS`` gone pixels and whose ground-like pixels
+        (soft, gone, or dropped within ``light_levels`` of the background) are under a quarter of it. A hole the
+        ground shows through opens onto what was cleared, or shows the ground's colour over much of it; a colour of
+        the subject's own that a background remover takes for the ground in some frames (an iris leaning the key's
+        way) does neither, and the few specks of its shading that read as the key's bleed, or fall within the key's
+        tolerance, are its own too. On a key (SPECKS), so is a speck of SOFT pixels alone, under
+        ``_MIN_ISLAND_PIXELS``, that opens onto nothing cleared: shading a little past the key's tolerance that the
+        band reads as a blend of the key with the outline beside it, where the matte holds the subject."""
+        if not (dropped | soft).any():
             return dropped
-        count, pieces = cv2.connectedComponents((dropped | gone).astype(np.uint8), connectivity=4)
+        count, pieces = cv2.connectedComponents((dropped | soft | gone).astype(np.uint8), connectivity=4)
         gone_pixels = np.bincount(pieces[gone], minlength=count)
-        dropped_pixels = np.bincount(pieces[dropped], minlength=count)
+        own_pixels = np.bincount(pieces[dropped & ~self.light[t]], minlength=count)
         near_pixels = np.bincount(pieces[dropped & self.light[t]], minlength=count)
-        closed = (dropped_pixels > 0) & (gone_pixels < _MIN_ISLAND_PIXELS) & (4 * near_pixels < dropped_pixels)
+        soft_pixels = np.bincount(pieces[soft], minlength=count)
+        ground_like = near_pixels + soft_pixels + gone_pixels
+        hole = (own_pixels > 0) & (gone_pixels < _MIN_ISLAND_PIXELS) & (3 * ground_like < own_pixels)
+        speck = (own_pixels + near_pixels + gone_pixels == 0) & (soft_pixels > 0) & (soft_pixels < _MIN_ISLAND_PIXELS)
+        speck &= specks
+        closed = hole | speck
         closed[0] = False
         return closed[pieces]
 
@@ -652,8 +675,11 @@ def clean_loop_cutout(
     island_hold: float = 0.5,
     loop: bool = True,
     background_color: Any = None,
+    class_maps: list | None = None,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
-    """The cleaned RGBA batch [N,H,W,4] and its receipt; see the module's docstring."""
+    """The cleaned RGBA batch [N,H,W,4] and its receipt; see the module's docstring. A CLASS_MAPS list given receives
+    each frame's class map, [H,W] uint8, each pixel the rule that decided it (named by CLASS_NAMES): which pixel the
+    outside flood, an island track, the edge band or a hole's fill settled, where a receipt counts them only."""
     tolerance = _integer(tolerance, "tolerance", 1, 64)
     light_levels = _integer(light_levels, "light_levels", tolerance, 255)
     temporal_radius = _integer(temporal_radius, "temporal_radius", 0, 12)
@@ -677,6 +703,8 @@ def clean_loop_cutout(
     frame_receipts = []
     for t in range(frames):
         a, rgb, classes = state.clean(t)
+        if class_maps is not None:
+            class_maps.append(classes)
         before, after = alpha[t] > _HALF, a > _HALF
         if not after.any():
             raise ValueError(f"frame {t}: nothing of the subject is left after cleaning: the frame is empty.")

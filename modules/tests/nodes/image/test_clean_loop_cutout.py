@@ -472,6 +472,54 @@ def test_a_colour_of_its_own_the_matte_drops_inside_the_subject_stays_opaque(gro
             assert receipt["frames"][t]["holesFilledPixels"] >= 8 * 10
 
 
+IRIS = (30, 120, 90)
+MID_GREEN = (40, 160, 110)
+WIDE_EYE = (slice(42, 52), slice(24, 38))
+MID = (slice(45, 49), slice(28, 34))
+
+
+def _green_eyed(batch: torch.Tensor) -> torch.Tensor:
+    """The keyed figure with a green iris ringed by the outline, a patch of a lighter green inside it within
+    light_levels of the key and leaning its way (as an iris's own shading does), which the matte drops whole in the
+    last half of the loop's frames."""
+    batch = _keyed(batch)
+    for t in range(FRAMES):
+        batch[t, ..., :3][40:54, 22:40] = torch.tensor(OUTLINE, dtype=torch.float32) / 255.0
+        batch[t, ..., :3][WIDE_EYE] = torch.tensor(IRIS, dtype=torch.float32) / 255.0
+        batch[t, ..., :3][MID] = torch.tensor(MID_GREEN, dtype=torch.float32) / 255.0
+        if t >= FRAMES // 2:
+            batch[t, ..., 3][WIDE_EYE] = 0.1
+    return batch
+
+
+def test_on_a_key_ground_an_iris_whose_shading_leans_the_keys_way_stays_opaque() -> None:
+    maps: list = []
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_green_eyed), class_maps=maps)
+    for t in range(FRAMES):
+        eye = cleaned[t][WIDE_EYE]
+        assert float(eye[..., 3].min()) == 1.0, f"frame {t}: {cleaner_module.CLASS_NAMES[int(maps[t][MID].max())]}"
+
+
+NEAR_KEY = (12, 165, 78)
+GLINT = (slice(46, 49), slice(29, 33))
+
+
+def test_on_a_key_ground_a_speck_of_an_iris_near_the_key_the_matte_holds_stays_opaque() -> None:
+    """A few pixels of an iris's shading a little past the key's tolerance, closed off from the ground: the edge band
+    reads them as a blend of the key with the outline beside it, which would show the ground through for a frame."""
+
+    def glinted(batch: torch.Tensor) -> torch.Tensor:
+        batch = _green_eyed(batch)
+        for t in range(FRAMES):
+            batch[t, ..., :3][GLINT] = torch.tensor(NEAR_KEY, dtype=torch.float32) / 255.0
+            batch[t, ..., 3][WIDE_EYE] = 1.0
+        return batch
+
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=glinted))
+    for t in range(FRAMES):
+        assert float(cleaned[t][WIDE_EYE][..., 3].min()) == 1.0, f"frame {t}"
+
+
 def test_a_hole_the_matte_drops_that_shows_the_ground_stays_clear() -> None:
     def holed(batch: torch.Tensor) -> torch.Tensor:
         batch = _keyed(batch)
@@ -484,6 +532,25 @@ def test_a_hole_the_matte_drops_that_shows_the_ground_stays_clear() -> None:
     cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=holed))
     for t in range(FRAMES):
         assert float(cleaned[t][EYE][..., 3].max()) == 0.0
+
+
+def test_class_maps_name_the_rule_that_decided_each_pixel() -> None:
+    maps: list = []
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop(edit=_eyed), class_maps=maps)
+    assert len(maps) == FRAMES
+    names = cleaner_module.CLASS_NAMES
+    for t, classes in enumerate(maps):
+        assert classes.shape == (SIZE, SIZE) and classes.dtype.name == "uint8"
+        assert names[int(classes[2, 2])] == "outside"
+        assert {names[int(c)] for c in classes[SLOT].ravel()} == {"outside"}
+        assert {names[int(c)] for c in classes[GAP].ravel()} == {"islandCleared"}
+        assert names[int(classes[46, 40])] == "subject"
+        counts = receipt["frames"][t]
+        assert int((classes == names.index("holeFilled")).sum()) == counts["holesFilledPixels"]
+        assert int((classes == names.index("outside")).sum()) == counts["outsidePixels"]
+        if t >= FRAMES // 2:
+            assert {names[int(c)] for c in classes[EYE].ravel()} == {"holeFilled"}
+    assert cleaned.shape[0] == FRAMES
 
 
 def test_inside_the_subject_the_mattes_soft_values_are_opaque() -> None:
