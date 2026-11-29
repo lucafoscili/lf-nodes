@@ -39,7 +39,10 @@ three, frame by frame and across the loop:
   opaque where the matte holds it over one half and clear elsewhere, so the subject never shows the ground through.
 
 A receipt reports per frame the background colour, its spread and whether it is a key, the pixels cleared, restored
-and decided, and the light flicker and halo before and after.
+and decided, and the light flicker and halo before and after; and per island track (the largest) its frames, size,
+hold, opening, decision and box, the share of the subject around it that is light (a light part's shading, against
+an outline's dark), its wall (the fewest pixels between it and the outside) and how far its colour lies from the
+background's.
 """
 
 from __future__ import annotations
@@ -78,6 +81,7 @@ _MAX_BLEND_RESIDUAL = 24.0
 _KEY_LEAD = 24.0
 _MIN_ISLAND_PIXELS = 24
 _TRACK_REPORT_LIMIT = 24
+_RING_RADIUS = 2
 _HALF = 0.5
 FOLD, KEEP, CLEAR = 0, 1, 2
 
@@ -218,11 +222,33 @@ class _Tracks:
             self.parent[max(ra, rb)] = min(ra, rb)
 
 
+def _ring(
+    labels: np.ndarray, count: int, outside: np.ndarray, light: np.ndarray, distance: np.ndarray
+) -> np.ndarray:
+    """Per island label (row 0 the rest): the subject pixels within _RING_RADIUS of it, those of them that are light
+    (within light_levels of the background, past its tolerance: shading of a light part), the island's wall, the
+    least distance in pixels from it to the outside, and the sum of its pixels' distance in levels from the
+    background."""
+    grown = cv2.dilate(labels.astype(np.float32), _KERNEL3, iterations=_RING_RADIUS).astype(np.int64)
+    ring = (labels == 0) & ~outside & (grown > 0)
+    table = np.zeros((count, 4), dtype=np.float64)
+    table[:, 0] = np.bincount(grown[ring], minlength=count)
+    table[:, 1] = np.bincount(grown[ring & light], minlength=count)
+    table[:, 2] = np.inf
+    island = labels > 0
+    if outside.any() and island.any():
+        to_outside = cv2.distanceTransform((~outside).astype(np.uint8), cv2.DIST_L2, 3)
+        np.minimum.at(table[:, 2], labels[island], to_outside[island])
+    table[:, 3] = np.bincount(labels[island], weights=distance[island], minlength=count)
+    return table
+
+
 def _decide_islands(
     labels: list[np.ndarray],
     counts: list[int],
     big: list[np.ndarray],
     boxes: list[np.ndarray],
+    rings: list[np.ndarray],
     outside: np.ndarray,
     alpha: np.ndarray,
     loop: bool,
@@ -233,7 +259,8 @@ def _decide_islands(
     and a track is decided once: kept when the matte held it over the loop and none of its islands opens to the
     outside by a quarter of its area in a neighbouring frame. A smaller island (a speck, a highlight) is read with the light
     pixels around it. BOXES are each frame's islands' x, y, width and height (OpenCV's stats); a summary names the box
-    its track spans over the loop."""
+    its track spans over the loop. RINGS are each frame's _ring tables; a summary names its track's light share of
+    its ring, its thinnest wall and its mean distance in levels from the background."""
     frames = len(labels)
     tracks = _Tracks([count - 1 for count in counts])
     steps = range(frames if loop and frames > 1 else frames - 1)
@@ -253,6 +280,7 @@ def _decide_islands(
     opened = np.zeros(total)
     is_big = np.zeros(total, dtype=bool)
     corner = np.zeros((total, 4), dtype=np.int64)
+    ring = np.zeros((total, 4))
     for t in range(frames):
         if counts[t] <= 1:
             continue
@@ -262,6 +290,7 @@ def _decide_islands(
         node_size = np.bincount(index, minlength=counts[t] - 1).astype(np.float64)
         base, stop = int(tracks.offsets[t]), int(tracks.offsets[t + 1])
         is_big[base:stop] = big[t][1:]
+        ring[base:stop] = rings[t][1:]
         corner[base:stop, :2] = boxes[t][1:, :2]
         corner[base:stop, 2:] = boxes[t][1:, :2] + boxes[t][1:, 2:4]
         size[base:stop] = node_size
@@ -281,6 +310,11 @@ def _decide_islands(
     span = np.stack([np.full(total, np.iinfo(np.int64).max)] * 2 + [np.full(total, -1)] * 2, axis=1)
     for column, reduce in ((0, np.minimum), (1, np.minimum), (2, np.maximum), (3, np.maximum)):
         reduce.at(span[:, column], roots[is_big], corner[is_big, column])
+    ring_pixels = np.bincount(roots, weights=np.where(is_big, ring[:, 0], 0.0), minlength=total)
+    ring_light = np.bincount(roots, weights=np.where(is_big, ring[:, 1], 0.0), minlength=total)
+    apart = np.bincount(roots, weights=np.where(is_big, ring[:, 3], 0.0), minlength=total)
+    wall = np.full(total, np.inf)
+    np.minimum.at(wall, roots[is_big], ring[is_big, 2])
     decided = track_size > 0
     mean_hold = np.where(decided, track_held / np.maximum(track_size, 1.0), 0.0)
     keep_root = decided & (mean_hold >= hold) & (open_peak < _OPEN_PEAK)
@@ -308,6 +342,9 @@ def _decide_islands(
                 "openPeak": round(float(open_peak[root]), 4),
                 "kept": bool(keep_root[root]),
                 "box": [int(v) for v in span[root]],
+                "ringLight": round(float(ring_light[root] / max(ring_pixels[root], 1.0)), 4),
+                "wall": round(float(wall[root]), 2) if np.isfinite(wall[root]) else None,
+                "apart": round(float(apart[root] / max(track_size[root], 1.0)), 2),
             }
         )
     return lookups, summaries, len(frames_of)
@@ -428,7 +465,7 @@ class _Loop:
         self.temporal_radius, self.loop = temporal_radius, loop
         frames = alpha.shape[0]
         self.backgrounds, self.borders, distance, outside, self.labels, self.counts = [], [], [], [], [], []
-        self.big, self.boxes = [], []
+        self.big, self.boxes, self.rings = [], [], []
         for t in range(frames):
             background, border = _background(color[t], t, given, tolerance)
             d = np.abs(color[t] - background).max(axis=2)
@@ -444,6 +481,7 @@ class _Loop:
             count, lab, stats, _ = cv2.connectedComponentsWithStats((near & ~out).astype(np.uint8), connectivity=4)
             self.big.append(stats[:, cv2.CC_STAT_AREA] >= _MIN_ISLAND_PIXELS)
             self.boxes.append(stats[:, :4])
+            self.rings.append(_ring(lab, count, out, d <= light_levels, d))
             self.backgrounds.append(background)
             self.borders.append(border)
             distance.append(d)
@@ -454,7 +492,7 @@ class _Loop:
         self.outside = np.stack(outside)
         self.light = self.distance <= light_levels
         self.state, self.tracks, self.track_count = _decide_islands(
-            self.labels, self.counts, self.big, self.boxes, self.outside, alpha, loop, island_hold
+            self.labels, self.counts, self.big, self.boxes, self.rings, self.outside, alpha, loop, island_hold
         )
         for t, border in enumerate(self.borders):
             if border["key"]:

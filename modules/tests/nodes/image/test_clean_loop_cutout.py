@@ -193,6 +193,23 @@ def test_receipt_names_the_background_and_its_settings() -> None:
     assert given["frames"][0]["background"]["source"] == "given"
 
 
+def test_each_island_track_names_its_ring_its_wall_and_its_colour() -> None:
+    def lit(batch: torch.Tensor) -> torch.Tensor:
+        batch[..., :3][:, 12:18, 30:40] = 1.0  # a white highlight inside the light frill, its shading around it
+        return batch
+
+    _, receipt = cleaner_module.clean_loop_cutout(_loop(edit=lit))
+    tracks = {tuple(track["box"]): track for track in receipt["tracks"]}
+    garment = tracks[(24, 26, 34, 36)]  # ringed by its outline, ten pixels in from the outside at the left
+    assert garment["ringLight"] == 0.0
+    assert 9.0 <= garment["wall"] <= 11.0
+    assert garment["apart"] == 0.0
+    highlight = tracks[(30, 12, 40, 18)]  # ringed by the frill's light fill, under its outline at the top
+    assert highlight["ringLight"] == 1.0
+    assert 4.0 <= highlight["wall"] <= 6.0
+    assert highlight["apart"] == 0.0
+
+
 def test_refuses_a_border_that_is_not_one_plain_colour() -> None:
     def paint(batch: torch.Tensor) -> torch.Tensor:
         batch[2, :, :40, :3] = torch.tensor([0.9, 0.1, 0.1])
