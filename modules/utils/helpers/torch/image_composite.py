@@ -11,6 +11,7 @@ import torch.nn.functional as F
 MAX_COMPOSITE_PIXELS = 64_000_000
 
 _ALPHA_EPSILON = 1e-6
+_ALPHA_SNAP = 1e-4
 _MAX_LABEL_LENGTH = 64
 
 
@@ -76,6 +77,10 @@ def resize_composite_image(
         rgb = channels_first[:, :3]
         alpha = channels_first[:, 3:4]
         resized_alpha = F.interpolate(alpha, **resize_options).clamp(0.0, 1.0)
+        # the filter's rounding leaves an opaque or clear area a hair off 1 or 0, which a truncating save writes a
+        # level short (an opaque figure saved at 254): snap it back
+        resized_alpha = torch.where(resized_alpha > 1.0 - _ALPHA_SNAP, torch.ones_like(resized_alpha), resized_alpha)
+        resized_alpha = torch.where(resized_alpha < _ALPHA_SNAP, torch.zeros_like(resized_alpha), resized_alpha)
         resized_premultiplied = F.interpolate(rgb * alpha, **resize_options).clamp(
             0.0, 1.0
         )

@@ -666,3 +666,22 @@ def test_receipt_and_public_node_contract_are_deterministic_and_generic() -> Non
     assert normalizer_module.NODE_CLASS_MAPPINGS == {
         "LF_NormalizeSpriteBatch": normalizer_module.LF_NormalizeSpriteBatch,
     }
+
+
+def test_an_opaque_figure_scaled_stays_opaque_to_the_last_level() -> None:
+    source = _rgba_batch(1, 1216, 832)
+    _paint(source, 0, left=100, top=100, right=699, bottom=1099, color=(0.8, 0.5, 0.3))
+
+    output, _ = normalizer_module.normalize_sprite_batch(
+        source,
+        canvas_width=1024,
+        canvas_height=1024,
+        target_reference_alpha_height=896,
+        bottom_padding=32,
+        reference_frame_index=0,
+    )
+
+    alpha = output[0, ..., 3]
+    inside = alpha[torch.nonzero(alpha > 0.5, as_tuple=True)]
+    saved = (inside * 255.0).clamp(0, 255).to(torch.uint8)  # as SaveImage writes it, truncating
+    assert float((saved == 255).float().mean()) > 0.99
