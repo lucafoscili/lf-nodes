@@ -88,7 +88,9 @@ every image shares one seed. An image whose sides are multiples of 16 within
 10% of a megapixel runs at its own size; any other is resized to about a
 megapixel and its matte resized back. Its soft values are kept as alpha, and
 it intersects existing source alpha as RMBG-2.0 does. One log line names each
-invocation's phase times and peak VRAM. Implementation:
+invocation's phase times and the most GPU memory in use at the start or a
+phase's end, as the device's driver reads it (torch's own peak statistic misses
+weights a model manager keeps outside its allocator). Implementation:
 `modules/utils/helpers/detection/rmbg3.py`; tests:
 `modules/tests/utils/helpers/test_rmbg3.py` and
 `modules/tests/nodes/filters/test_background_remover_rmbg3.py`.

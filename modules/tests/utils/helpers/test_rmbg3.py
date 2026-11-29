@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sys
 import types
 from types import SimpleNamespace
@@ -126,6 +127,21 @@ def test_a_list_runs_in_phases_with_one_seed_and_returns_each_matte_at_its_own_s
     assert (first[:, :416] == 255).all() and (first[:, 416:] == 0).all()
     second = np.asarray(masks[1])
     assert (second[:, :45] == 255).all() and (second[:, 55:] == 0).all()
+
+
+def test_its_log_line_names_the_devices_memory_in_use_not_torchs_own_peak(host, monkeypatch, caplog):
+    # torch's allocator statistics miss weights a model manager keeps outside it (0.7 GB read against 19 GB in use)
+    readings = iter([(20, 24), (5, 24), (6, 24), (10, 24)])  # GB free of 24: at the start and at each phase's end
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda *_: tuple(v * 2**30 for v in next(readings)))
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda *_: None)
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda *_: int(0.7 * 2**30))
+    caplog.set_level(logging.INFO, logger=rmbg3.__name__)
+    rmbg3.rmbg3_masks([Image.new("RGB", (64, 64))], diffusion_model=_model(host), text_encoder=_TextEncoder(host),
+                      vae=_Vae(host, _stripes))
+    line = caplog.records[-1].getMessage()
+    assert "GPU memory in use 19.0 of 24.0 GB at most" in line, line
+    assert "0.7 GB" not in line
 
 
 def test_an_empty_list_loads_nothing(host):

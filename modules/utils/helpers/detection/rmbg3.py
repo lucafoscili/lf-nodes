@@ -76,6 +76,13 @@ def _check(diffusion_model: Any, text_encoder: Any, vae: Any) -> None:
         )
 
 
+def in_use_gb() -> tuple[float, float]:
+    """The current CUDA device's memory in use and its total, in GB, as its driver reads them: every allocation on it
+    counts, where torch's own peak statistic misses weights a model manager keeps outside its caching allocator."""
+    free, total = torch.cuda.mem_get_info()
+    return (total - free) / 2**30, total / 2**30
+
+
 def _pixels(image: Image.Image, size: tuple[int, int]) -> torch.Tensor:
     """IMAGE (RGB) as a [1, H, W, 3] tensor in 0..1 at SIZE (Lanczos where it differs)."""
     rgb = image.convert("RGB")
@@ -88,7 +95,8 @@ def rmbg3_masks(
     images: Sequence[Image.Image], *, diffusion_model: Any, text_encoder: Any, vae: Any
 ) -> list[Image.Image]:
     """Each image's RMBG-3.0 matte as an L image of its own size, in order, rendered in phases (encode all, sample
-    all, decode all) by the three models ComfyUI loaded; one log line names the phases' seconds and peak VRAM."""
+    all, decode all) by the three models ComfyUI loaded; one log line names the phases' seconds and the GPU memory in
+    use (in_use_gb) at the start or a phase's end, the most of those readings."""
     import node_helpers
     import nodes
     from comfy import model_management
@@ -97,8 +105,7 @@ def rmbg3_masks(
     if not images:
         return []
     cuda = torch.cuda.is_available()
-    if cuda:
-        torch.cuda.reset_peak_memory_stats()
+    readings = [in_use_gb()] if cuda else []
     clock = [time.perf_counter()]
 
     sizes = [matte_size(*image.size) for image in images]
@@ -115,6 +122,7 @@ def rmbg3_masks(
             {"samples": torch.zeros(tuple(reference.shape), device=model_management.intermediate_device())},
         ))
     clock.append(time.perf_counter())
+    readings += [in_use_gb()] if cuda else []
 
     latents = [
         nodes.common_ksampler(
@@ -123,6 +131,7 @@ def rmbg3_masks(
         for positive, negative, latent in jobs
     ]
     clock.append(time.perf_counter())
+    readings += [in_use_gb()] if cuda else []
 
     masks = []
     for image, size, latent in zip(images, sizes, latents):
@@ -141,7 +150,11 @@ def rmbg3_masks(
         masks.append(Image.fromarray(np.rint(alpha.cpu().numpy() * 255.0).astype(np.uint8), "L"))
     clock.append(time.perf_counter())
 
-    peak = f", peak VRAM {torch.cuda.max_memory_allocated() / 2**30:.1f} GB" if cuda else ""
+    peak = ""
+    if cuda:
+        readings += [in_use_gb()]
+        used, total = max(readings)
+        peak = f", GPU memory in use {used:.1f} of {total:.1f} GB at most"
     phases = ", ".join(
         f"{name} {clock[i + 1] - clock[i]:.1f} s" for i, name in enumerate(("encode", "sample", "decode"))
     )
@@ -149,4 +162,4 @@ def rmbg3_masks(
     return masks
 
 
-__all__ = ["INSTRUCTION", "matte_size", "rmbg3_masks"]
+__all__ = ["INSTRUCTION", "in_use_gb", "matte_size", "rmbg3_masks"]
