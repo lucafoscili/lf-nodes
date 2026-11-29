@@ -428,6 +428,47 @@ def test_on_a_key_ground_a_colour_of_its_own_beside_the_key_keeps_its_alpha_and_
         assert float((inside[..., :3] * 255.0 - own).abs().max()) <= 2.0
 
 
+EYE = (slice(44, 52), slice(26, 36))
+
+
+def _eyed(batch: torch.Tensor) -> torch.Tensor:
+    """The figure with a teal iris inside the body, ringed by the outline, which the matte drops in the last half of
+    the loop's frames: a background remover reading a colour that leans the key's way as the ground."""
+    for t in range(FRAMES):
+        batch[t, ..., :3][42:54, 24:38] = torch.tensor(OUTLINE, dtype=torch.float32) / 255.0
+        batch[t, ..., :3][EYE] = torch.tensor(TEAL, dtype=torch.float32) / 255.0
+        if t >= FRAMES // 2:
+            batch[t, ..., 3][EYE] = 0.1
+    return batch
+
+
+@pytest.mark.parametrize("ground", ["white", "key"])
+def test_a_colour_of_its_own_the_matte_drops_inside_the_subject_stays_opaque(ground) -> None:
+    edit = _eyed if ground == "white" else (lambda batch: _eyed(_keyed(batch)))
+    cleaned, receipt = cleaner_module.clean_loop_cutout(_loop(edit=edit))
+    teal = torch.tensor(TEAL, dtype=torch.float32)
+    for t in range(FRAMES):
+        eye = cleaned[t][EYE]
+        assert float(eye[..., 3].min()) == 1.0, f"frame {t}"
+        assert float((eye[..., :3] * 255.0 - teal).abs().max()) <= 2.0, f"frame {t}"
+        if t >= FRAMES // 2:
+            assert receipt["frames"][t]["holesFilledPixels"] >= 8 * 10
+
+
+def test_a_hole_the_matte_drops_that_shows_the_ground_stays_clear() -> None:
+    def holed(batch: torch.Tensor) -> torch.Tensor:
+        batch = _keyed(batch)
+        key = torch.tensor(KEY, dtype=torch.float32) / 255.0
+        for t in range(FRAMES):
+            batch[t, ..., :3][EYE] = key
+            batch[t, ..., 3][EYE] = 0.0
+        return batch
+
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=holed))
+    for t in range(FRAMES):
+        assert float(cleaned[t][EYE][..., 3].max()) == 0.0
+
+
 def test_inside_the_subject_the_mattes_soft_values_are_opaque() -> None:
     def soft(batch: torch.Tensor) -> torch.Tensor:
         batch[..., 3][batch[..., 3] == 1.0] = 0.97

@@ -222,6 +222,7 @@ def _decide_islands(
     labels: list[np.ndarray],
     counts: list[int],
     big: list[np.ndarray],
+    boxes: list[np.ndarray],
     outside: np.ndarray,
     alpha: np.ndarray,
     loop: bool,
@@ -231,7 +232,8 @@ def _decide_islands(
     count of tracks. Islands of at least _MIN_ISLAND_PIXELS are joined into tracks by overlap with the next frame's,
     and a track is decided once: kept when the matte held it over the loop and none of its islands opens to the
     outside by a quarter of its area in a neighbouring frame. A smaller island (a speck, a highlight) is read with the light
-    pixels around it."""
+    pixels around it. BOXES are each frame's islands' x, y, width and height (OpenCV's stats); a summary names the box
+    its track spans over the loop."""
     frames = len(labels)
     tracks = _Tracks([count - 1 for count in counts])
     steps = range(frames if loop and frames > 1 else frames - 1)
@@ -250,6 +252,7 @@ def _decide_islands(
     held = np.zeros(total)
     opened = np.zeros(total)
     is_big = np.zeros(total, dtype=bool)
+    corner = np.zeros((total, 4), dtype=np.int64)
     for t in range(frames):
         if counts[t] <= 1:
             continue
@@ -259,6 +262,8 @@ def _decide_islands(
         node_size = np.bincount(index, minlength=counts[t] - 1).astype(np.float64)
         base, stop = int(tracks.offsets[t]), int(tracks.offsets[t + 1])
         is_big[base:stop] = big[t][1:]
+        corner[base:stop, :2] = boxes[t][1:, :2]
+        corner[base:stop, 2:] = boxes[t][1:, :2] + boxes[t][1:, 2:4]
         size[base:stop] = node_size
         held[base:stop] = np.bincount(index, weights=alpha[t].ravel()[inside], minlength=counts[t] - 1)
         neighbours = [(t - 1) % frames, (t + 1) % frames] if loop else [s for s in (t - 1, t + 1) if 0 <= s < frames]
@@ -273,6 +278,9 @@ def _decide_islands(
     track_held = np.bincount(roots, weights=np.where(is_big, held, 0.0), minlength=total)
     open_peak = np.zeros(total)
     np.maximum.at(open_peak, roots, np.where(is_big, opened, 0.0))
+    span = np.stack([np.full(total, np.iinfo(np.int64).max)] * 2 + [np.full(total, -1)] * 2, axis=1)
+    for column, reduce in ((0, np.minimum), (1, np.minimum), (2, np.maximum), (3, np.maximum)):
+        reduce.at(span[:, column], roots[is_big], corner[is_big, column])
     decided = track_size > 0
     mean_hold = np.where(decided, track_held / np.maximum(track_size, 1.0), 0.0)
     keep_root = decided & (mean_hold >= hold) & (open_peak < _OPEN_PEAK)
@@ -299,6 +307,7 @@ def _decide_islands(
                 "hold": round(float(mean_hold[root]), 4),
                 "openPeak": round(float(open_peak[root]), 4),
                 "kept": bool(keep_root[root]),
+                "box": [int(v) for v in span[root]],
             }
         )
     return lookups, summaries, len(frames_of)
@@ -307,7 +316,7 @@ def _decide_islands(
 # endregion
 
 # region alpha and colour
-SUBJECT, OUTSIDE, ISLAND_KEPT, ISLAND_CLEARED, EDGE_FROM_COLOR, EDGE_CLEARED, EDGE_OWN_COLOR = range(7)
+SUBJECT, OUTSIDE, ISLAND_KEPT, ISLAND_CLEARED, EDGE_FROM_COLOR, EDGE_CLEARED, EDGE_OWN_COLOR, HOLE_FILLED = range(8)
 
 
 def _temporal_median(alpha: np.ndarray, t: int, radius: int, loop: bool) -> np.ndarray:
@@ -419,7 +428,7 @@ class _Loop:
         self.temporal_radius, self.loop = temporal_radius, loop
         frames = alpha.shape[0]
         self.backgrounds, self.borders, distance, outside, self.labels, self.counts = [], [], [], [], [], []
-        self.big = []
+        self.big, self.boxes = [], []
         for t in range(frames):
             background, border = _background(color[t], t, given, tolerance)
             d = np.abs(color[t] - background).max(axis=2)
@@ -434,6 +443,7 @@ class _Loop:
                 )
             count, lab, stats, _ = cv2.connectedComponentsWithStats((near & ~out).astype(np.uint8), connectivity=4)
             self.big.append(stats[:, cv2.CC_STAT_AREA] >= _MIN_ISLAND_PIXELS)
+            self.boxes.append(stats[:, :4])
             self.backgrounds.append(background)
             self.borders.append(border)
             distance.append(d)
@@ -444,7 +454,7 @@ class _Loop:
         self.outside = np.stack(outside)
         self.light = self.distance <= light_levels
         self.state, self.tracks, self.track_count = _decide_islands(
-            self.labels, self.counts, self.big, self.outside, alpha, loop, island_hold
+            self.labels, self.counts, self.big, self.boxes, self.outside, alpha, loop, island_hold
         )
         for t, border in enumerate(self.borders):
             if border["key"]:
@@ -537,13 +547,34 @@ class _Loop:
         a[ground] = 0.0
         classes[ground] = EDGE_CLEARED
         inside = subject & ~band & ~ground  # past the band the matte's soft values are uncertainty, not transparency
+        filled = self._matte_holes(t, inside & (a <= _HALF), cleared | ground | (band & (a <= _HALF)))
         a[inside] = (a[inside] > _HALF).astype(np.float32)
+        a[filled] = 1.0
+        classes[filled] = HOLE_FILLED
         if keyed is None:
             rgb = _unblend(color, a, background)
         else:  # on a key the soft edge takes its reference's colour, the rest its own despilled
             rgb = np.where(a[..., None] > 0.0, pure, 0.0).astype(np.float32)
             rgb[ys[blend], xs[blend]] = reference[blend]
         return a, rgb, classes
+
+    def _matte_holes(self, t: int, dropped: np.ndarray, gone: np.ndarray) -> np.ndarray:
+        """The pixels of a hole in the matte, not in the subject: each 4-connected region of DROPPED pixels (inside
+        the subject, past the band, where the matte holds under one half) and the GONE pixels among them (cleared, or
+        clear at the edge) that opens onto fewer than ``_MIN_ISLAND_PIXELS`` gone pixels and holds a colour within
+        ``light_levels`` of the background in under a quarter of its dropped pixels. A hole the ground shows through
+        opens onto what was cleared, or shows the ground's colour over much of it; a colour of the subject's own that
+        a background remover takes for the ground in some frames (an iris leaning the key's way) does neither, and the
+        few specks of it that fall within the key's tolerance are its own too."""
+        if not dropped.any():
+            return dropped
+        count, pieces = cv2.connectedComponents((dropped | gone).astype(np.uint8), connectivity=4)
+        gone_pixels = np.bincount(pieces[gone], minlength=count)
+        dropped_pixels = np.bincount(pieces[dropped], minlength=count)
+        near_pixels = np.bincount(pieces[dropped & self.light[t]], minlength=count)
+        closed = (dropped_pixels > 0) & (gone_pixels < _MIN_ISLAND_PIXELS) & (4 * near_pixels < dropped_pixels)
+        closed[0] = False
+        return closed[pieces]
 
     @staticmethod
     def _despill(rgb: np.ndarray, a: np.ndarray, background: np.ndarray, gone: np.ndarray) -> np.ndarray:
@@ -628,6 +659,7 @@ def clean_loop_cutout(
                 "edgePixelsFromColor": int((classes == EDGE_FROM_COLOR).sum()),
                 "edgePixelsCleared": int((classes == EDGE_CLEARED).sum()),
                 "edgePixelsOwnColor": int((classes == EDGE_OWN_COLOR).sum()),
+                "holesFilledPixels": int((classes == HOLE_FILLED).sum()),
                 "subjectPixels": int(after.sum()),
                 "haloBefore": _halo(color[t], alpha[t], state.backgrounds[t], light_levels),
                 "haloAfter": _halo(rgb, a, state.backgrounds[t], light_levels),
@@ -677,6 +709,7 @@ def clean_loop_cutout(
             "edgePixelsFromColor": mean("edgePixelsFromColor"),
             "edgePixelsCleared": mean("edgePixelsCleared"),
             "edgePixelsOwnColor": mean("edgePixelsOwnColor"),
+            "holesFilledPixels": mean("holesFilledPixels"),
         },
         "tracks": state.tracks,
         "frames": frame_receipts,
