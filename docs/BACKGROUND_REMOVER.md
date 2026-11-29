@@ -71,6 +71,28 @@ the local safetensors weights. This avoids the observed Transformers 5
 `from_pretrained` failure caused by the package's architecture config lacking
 `model_type`; no model monkeypatch or Transformers downgrade is installed.
 
+## RMBG-3.0
+
+Choose **RMBG-3.0** and connect its three models, loaded by ComfyUI's own
+loaders: **Load Diffusion Model** (`rmbg3_bf16` or `rmbg3_int8_convrot`),
+**Load CLIP** (`qwen3vl_4b_bf16` or its int8 build, type `fibo2`) and
+**Load VAE** (`flux2-vae`), the files of Bria's `briaai/RMBG-3.0-Comfy`
+(CC BY-NC 4.0). A missing one, a model of another kind, or these inputs
+connected while another model is chosen are refused by name.
+
+RMBG-3.0 is a four-step generative matte (Fibo 2.0, no guidance), run with the
+instruction, sampler and seed of ComfyUI's RMBG 3.0 template. The node mattes
+its whole list in phases, every image through the text encoder, then the
+diffusion model, then the decoder, so each model loads once per invocation;
+every image shares one seed. An image whose sides are multiples of 16 within
+10% of a megapixel runs at its own size; any other is resized to about a
+megapixel and its matte resized back. Its soft values are kept as alpha, and
+it intersects existing source alpha as RMBG-2.0 does. One log line names each
+invocation's phase times and peak VRAM. Implementation:
+`modules/utils/helpers/detection/rmbg3.py`; tests:
+`modules/tests/utils/helpers/test_rmbg3.py` and
+`modules/tests/nodes/filters/test_background_remover_rmbg3.py`.
+
 ## Runner and existing workflows
 
 Sprite Loop Cut, cardinal-turnaround assembly, and H3 anchored-sprite/character

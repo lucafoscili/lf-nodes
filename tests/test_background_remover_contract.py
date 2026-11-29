@@ -56,6 +56,9 @@ def _load_node():
         BOOLEAN = "BOOLEAN"
         STRING = "STRING"
         LF_COMPARE = "LF_COMPARE"
+        MODEL = "MODEL"
+        CLIP = "CLIP"
+        VAE = "VAE"
 
     _module(f"{prefix}.utils.constants", FUNCTION="on_exec", Input=Input)
 
@@ -118,12 +121,14 @@ def _load_node():
     )
 
     sessions = []
+    session_inputs = []
     effect_calls = []
     remover = object()
 
     @contextmanager
-    def session(model):
+    def session(model, **kwargs):
         sessions.append(("open", model))
+        session_inputs.append(kwargs)
         try:
             yield remover
         finally:
@@ -146,6 +151,7 @@ def _load_node():
 
     _module(
         f"{prefix}.utils.filters",
+        RMBG3_MODELS=("diffusion_model", "text_encoder", "vae"),
         background_removal_session=session,
         background_remover_effect=apply_filter,
     )
@@ -157,6 +163,7 @@ def _load_node():
     _attach(module_name, module)
     spec.loader.exec_module(module)
     module.session_events = sessions
+    module.session_inputs = session_inputs
     module.effect_calls = effect_calls
     return module, sent, Input
 
@@ -244,10 +251,14 @@ def test_background_remover_only_appends_model_choice_to_published_schema():
     assert schema["required"]["background_color"][0] == Input.STRING
     assert schema["required"]["background_color"][1]["default"] == "#000000"
     assert schema["required"]["model"][0] == [
-        "u2net", "u2netp", "u2net_human_seg", "silueta", "isnet-general-use", "isnet-anime", "RMBG-2.0",
+        "u2net", "u2netp", "u2net_human_seg", "silueta", "isnet-general-use", "isnet-anime", "RMBG-2.0", "RMBG-3.0",
     ]
     assert schema["required"]["model"][1]["default"] == "u2net"
-    assert schema["optional"] == {"ui_widget": (Input.LF_COMPARE, {"default": {}})}
+    assert list(schema["optional"]) == ["ui_widget", "diffusion_model", "text_encoder", "vae"]
+    assert schema["optional"]["ui_widget"] == (Input.LF_COMPARE, {"default": {}})
+    assert [schema["optional"][name][0] for name in ("diffusion_model", "text_encoder", "vae")] == [
+        Input.MODEL, Input.CLIP, Input.VAE,
+    ]
     assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
     assert module.LF_BackgroundRemover.INPUT_IS_LIST is True
 
@@ -279,3 +290,26 @@ def test_rmbg2_releases_session_when_processing_fails():
         module.LF_BackgroundRemover().on_exec(image=[torch.zeros(1, 4, 5, 3)], model=["RMBG-2.0"])
     assert module.session_events == [("open", "RMBG-2.0"), ("close", "RMBG-2.0")]
     assert sent == []
+
+
+def test_rmbg3_session_gets_every_image_and_the_three_models_up_front():
+    module, _, _ = _load_node()
+    images = [torch.full((1, 4, 5, 3), value) for value in (0.2, 0.6)]
+    models = {"diffusion_model": object(), "text_encoder": object(), "vae": object()}
+    module.LF_BackgroundRemover().on_exec(
+        image=images, model=["RMBG-3.0"], **{name: [value] for name, value in models.items()}
+    )
+    assert module.session_events == [("open", "RMBG-3.0"), ("close", "RMBG-3.0")]
+    (given,) = module.session_inputs
+    assert len(given["images"]) == 2
+    assert all(torch.equal(image, source) for image, source in zip(given["images"], images))
+    assert {name: given[name] for name in models} == models
+
+
+def test_unconnected_models_reach_the_session_as_none():
+    module, _, _ = _load_node()
+    module.LF_BackgroundRemover().on_exec(image=[torch.zeros(1, 4, 5, 3)], model=["u2net"])
+    (given,) = module.session_inputs
+    assert {name: given[name] for name in ("diffusion_model", "text_encoder", "vae")} == {
+        "diffusion_model": None, "text_encoder": None, "vae": None,
+    }

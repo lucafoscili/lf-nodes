@@ -6,7 +6,7 @@ import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.filters import background_removal_session, background_remover_effect
+from ...utils.filters import RMBG3_MODELS, background_removal_session, background_remover_effect
 from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.logic import (
     normalize_input_image,
@@ -28,6 +28,7 @@ class LF_BackgroundRemover:
             "isnet-general-use",
             "isnet-anime",
             "RMBG-2.0",
+            "RMBG-3.0",
         ]
         return {
             "required": {
@@ -53,7 +54,7 @@ class LF_BackgroundRemover:
                     models,
                     {
                         "default": "u2net",
-                        "tooltip": "Background removal model. RMBG-2.0 uses the trusted local model package in models/RMBG/RMBG-2.0; no automatic download.",
+                        "tooltip": "Background removal model. RMBG-2.0 uses the trusted local model package in models/RMBG/RMBG-2.0; RMBG-3.0 renders a soft matte with the diffusion_model, text_encoder and vae inputs; no automatic download.",
                     },
                 ),
             },
@@ -61,6 +62,18 @@ class LF_BackgroundRemover:
                 "ui_widget": (
                     Input.LF_COMPARE,
                     {"default": {}},
+                ),
+                "diffusion_model": (
+                    Input.MODEL,
+                    {"tooltip": "RMBG-3.0 only: Load Diffusion Model with rmbg3_bf16 or rmbg3_int8_convrot."},
+                ),
+                "text_encoder": (
+                    Input.CLIP,
+                    {"tooltip": "RMBG-3.0 only: Load CLIP with qwen3vl_4b_bf16 or qwen3vl_4b_int8_convrot, type fibo2."},
+                ),
+                "vae": (
+                    Input.VAE,
+                    {"tooltip": "RMBG-3.0 only: Load VAE with flux2-vae."},
                 ),
             },
             "hidden": {
@@ -121,7 +134,8 @@ class LF_BackgroundRemover:
         mask_images: List[torch.Tensor] = []
         stats_rows: List[dict] = []
 
-        with background_removal_session(model) as remover:
+        models = {name: normalize_list_to_value(kwargs.get(name)) for name in RMBG3_MODELS}
+        with background_removal_session(model, images=images, **models) as remover:
             for index, image in enumerate(images):
                 composite, payload = background_remover_effect(
                     image,

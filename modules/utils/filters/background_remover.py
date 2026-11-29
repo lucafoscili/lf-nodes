@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Any, Callable, Dict, Iterator, Tuple
+from typing import Any, Callable, Dict, Iterator, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -21,26 +22,74 @@ from ...utils.helpers.ui import cache_generated_preview
 
 RemoveImage = Callable[[Image.Image], Image.Image | bytes]
 
+RMBG3_MODELS = ("diffusion_model", "text_encoder", "vae")
+"""The ComfyUI models RMBG-3.0 renders its matte with, by the node's input names."""
+
+
+def _with_mask(image: Image.Image, mask: Image.Image) -> Image.Image:
+    """IMAGE's colours with MASK as alpha, intersected with any alpha IMAGE has (a clear pixel stays clear)."""
+    if "A" in image.getbands():
+        alpha = np.asarray(image.getchannel("A"), dtype=np.float32) / 255.0
+        mask = Image.fromarray(np.rint(np.asarray(mask, dtype=np.float32) * alpha).astype(np.uint8))
+    cutout = image.convert("RGBA")
+    cutout.putalpha(mask)
+    return cutout
+
+
+def _picture_key(picture: Image.Image) -> str:
+    rgb = picture.convert("RGB")
+    return f"{rgb.size}:{hashlib.blake2b(rgb.tobytes(), digest_size=16).hexdigest()}"
+
 
 @contextmanager
-def background_removal_session(model_name: str) -> Iterator[RemoveImage]:
-    """Own one backend for a complete node execution, including mixed image sizes."""
+def background_removal_session(
+    model_name: str, *, images: Sequence[torch.Tensor] = (), **models: Any
+) -> Iterator[RemoveImage]:
+    """Own one backend for a complete node execution, including mixed image sizes.
+
+    RMBG-3.0 renders its matte with the ComfyUI models named in RMBG3_MODELS, every one required; it mattes IMAGES
+    up front in one pass of each model, and an image it was not given there on its own when asked. Models given to
+    any other backend are refused by name, never ignored.
+    """
+    given = sorted(name for name, value in models.items() if value is not None)
+    unknown = sorted(set(models) - set(RMBG3_MODELS))
+    if unknown:
+        raise ValueError(f"background removal takes no {', '.join(unknown)}.")
+    if model_name == "RMBG-3.0":
+        missing = [name for name in RMBG3_MODELS if models.get(name) is None]
+        if missing:
+            raise ValueError(
+                "RMBG-3.0 renders its matte with ComfyUI's own models: connect "
+                f"{', '.join(missing)} (Load Diffusion Model: rmbg3; Load CLIP: qwen3vl_4b, type fibo2; "
+                "Load VAE: flux2-vae)."
+            )
+        from ...utils.helpers.detection.rmbg3 import rmbg3_masks
+
+        backend = {name: models[name] for name in RMBG3_MODELS}
+        pictures = [tensor_to_pil(image).convert("RGB") for image in images]
+        rendered = {
+            _picture_key(picture): mask
+            for picture, mask in zip(pictures, rmbg3_masks(pictures, **backend))
+        }
+
+        def remove_rendered(image: Image.Image) -> Image.Image:
+            mask = rendered.get(_picture_key(image))
+            if mask is None:
+                mask = rmbg3_masks([image.convert("RGB")], **backend)[0]
+            return _with_mask(image, mask)
+
+        yield remove_rendered
+        return
+    if given:
+        raise ValueError(
+            f"{', '.join(given)} feed RMBG-3.0 alone, and the model is {model_name}: choose RMBG-3.0 or "
+            "disconnect them."
+        )
     if model_name == "RMBG-2.0":
         from ...utils.helpers.detection.rmbg2 import rmbg2_session
 
         with rmbg2_session() as predict_mask:
-            def remove_image(image: Image.Image) -> Image.Image:
-                mask = predict_mask(image.convert("RGB"))
-                if "A" in image.getbands():
-                    alpha = np.asarray(image.getchannel("A"), dtype=np.float32) / 255.0
-                    mask = Image.fromarray(
-                        np.rint(np.asarray(mask, dtype=np.float32) * alpha).astype(np.uint8)
-                    )
-                cutout = image.convert("RGBA")
-                cutout.putalpha(mask)
-                return cutout
-
-            yield remove_image
+            yield lambda image: _with_mask(image, predict_mask(image.convert("RGB")))
     else:
         session = get_rembg_session(model_name)
         yield lambda image: remove(image, session=session)
@@ -223,6 +272,7 @@ def background_remover_effect(
 
 __all__ = [
     "BackgroundRemovalResult",
+    "RMBG3_MODELS",
     "background_removal_session",
     "apply_background_removal",
     "background_remover_effect",
