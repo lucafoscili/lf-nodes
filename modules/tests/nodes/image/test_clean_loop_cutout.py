@@ -397,3 +397,45 @@ def test_on_a_key_ground_the_key_bleeding_inside_the_edge_is_taken_out() -> None
         green = rgb[..., 1] - torch.maximum(rgb[..., 0], rgb[..., 2])
         assert float(tint[..., 3].min()) == 1.0
         assert float(green.max()) <= 24.0
+
+
+TEAL = (40, 200, 210)
+LEAF = (60, 220, 90)
+PATCH = (slice(58, 75), slice(44, 72))
+
+
+def _patched(colour: tuple[int, int, int]):
+    """The keyed figure with a garment of COLOUR over the body's lower right, through its outline, so it meets the
+    key directly on its right; the matte holds it, as a background remover does, at a soft 0.97."""
+
+    def edit(batch: torch.Tensor) -> torch.Tensor:
+        batch = _keyed(batch)
+        for t in range(FRAMES):
+            batch[t, ..., :3][PATCH] = torch.tensor(colour, dtype=torch.float32) / 255.0
+            batch[t, ..., 3][PATCH] = 0.97
+        return batch
+
+    return edit
+
+
+@pytest.mark.parametrize("colour", [TEAL, LEAF], ids=["teal", "a-garment-of-the-keys-hue"])
+def test_on_a_key_ground_a_colour_of_its_own_beside_the_key_keeps_its_alpha_and_its_colour(colour) -> None:
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_patched(colour)))
+    own = torch.tensor(colour, dtype=torch.float32)
+    for t in range(FRAMES):
+        inside = cleaned[t][PATCH][:, : -cleaner_module._EDGE_RADIUS - 1]  # past the edge band against the key
+        assert float(inside[..., 3].min()) == 1.0
+        assert float((inside[..., :3] * 255.0 - own).abs().max()) <= 2.0
+
+
+def test_inside_the_subject_the_mattes_soft_values_are_opaque() -> None:
+    def soft(batch: torch.Tensor) -> torch.Tensor:
+        batch[..., 3][batch[..., 3] == 1.0] = 0.97
+        return batch
+
+    for edit in (soft, lambda batch: soft(_keyed(batch))):
+        cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=edit))
+        body = (slice(40, 56), slice(38, 54))
+        for t in range(FRAMES):
+            assert float(cleaned[t][body][..., 3].min()) == 1.0
+            assert torch.allclose(cleaned[t][body][..., :3], torch.tensor(BODY, dtype=torch.float32) / 255.0)

@@ -17,17 +17,26 @@ three, frame by frame and across the loop:
   outside in a neighbouring frame: a gap is out in every frame or in in every frame, never blinking.
 * A key: a background whose channels spread at least ``_KEY_CHROMA`` levels (a saturated green or blue screen) is
   a colour the subject never wears, so every enclosed island of it, of any size, is cleared whatever the matte held;
-  a pixel leaning the key's way by its chroma next to what was cleared, or near the key's colour anywhere (a video's
-  bleed of the key, at an edge or in a gap), is soft edge beside an opaque pixel, its alpha read against a reference
-  that does not lean the key's way and its colour that reference's, and cleared elsewhere; within a few pixels of
-  what was cleared, a colour's lean the key's way is taken out of it (a despill).
+  a colour within ``light_levels`` of the key leaning its way (a video's bleed of the key, at an edge or in a gap)
+  is soft edge beside an opaque pixel, its colour its reference's, and cleared elsewhere. A colour of the subject's
+  own that only leans the key's way (teal beside a green key, green eyes) is not the key: it is never joined to the
+  ground through others of its kind, and is a reference wherever the key's strongest channel leads its other two by
+  at most ``_KEY_LEAD`` levels (teal, greys, darks; a tint of the key's bleed is no reference). Within a few pixels
+  of what was cleared, a colour's lead in the key's channel beyond the lead of the subject's own colour at the
+  nearest pixel further inside is taken out of it (a despill), so the bleed goes and a garment of the key's hue
+  keeps its own.
 * Light pixels of the subject (within ``light_levels`` of the background colour) take the matte's median over the
   neighbouring loop frames, so a light garment edge the matte drops for a frame or two comes back and a speck it
   holds for a frame or two goes.
-* The soft edge against what was cleared takes its alpha from colour, against the subject colour beside it that
-  best explains it as a blend with the background (a dark outline, not the brighter fill behind it), wherever such a
-  colour stands clear of the background; its colour is then unblended from the background, F = (C - (1 - a) B) / a,
-  clamped, so no background colour stays in it.
+* The soft edge is the band against what was cleared, ``_EDGE_RADIUS`` pixels wide. Each of its pixels takes its
+  alpha from colour, against the subject colour beside it that best explains it as a blend with the background (a
+  dark outline, not the brighter fill behind it), wherever such a colour stands clear of the background; its colour
+  is then unblended from the background, F = (C - (1 - a) B) / a, clamped, so no background colour stays in it. A
+  band pixel that no such blend explains within ``_MAX_BLEND_RESIDUAL`` levels, or that has no reference in reach
+  and stands over ``light_levels`` from the background, is the subject's own colour: it keeps that colour, is opaque
+  where the matte holds it, and is itself a reference for the rest of the band.
+* Inside the subject, past the band, the matte's soft values are its uncertainty, not transparency: a pixel is
+  opaque where the matte holds it over one half and clear elsewhere, so the subject never shows the ground through.
 
 A receipt reports per frame the background colour, its spread and whether it is a key, the pixels cleared, restored
 and decided, and the light flicker and halo before and after.
@@ -65,7 +74,8 @@ _MAX_OUTSIDE_HELD_SHARE = 0.05
 _OPEN_PEAK = 0.25
 _KEY_CHROMA = 96
 _KEY_SPILL = 0.5
-_KEY_REFERENCE = 0.25
+_MAX_BLEND_RESIDUAL = 24.0
+_KEY_LEAD = 24.0
 _MIN_ISLAND_PIXELS = 24
 _TRACK_REPORT_LIMIT = 24
 _HALF = 0.5
@@ -297,7 +307,7 @@ def _decide_islands(
 # endregion
 
 # region alpha and colour
-SUBJECT, OUTSIDE, ISLAND_KEPT, ISLAND_CLEARED, EDGE_FROM_COLOR, EDGE_CLEARED = range(6)
+SUBJECT, OUTSIDE, ISLAND_KEPT, ISLAND_CLEARED, EDGE_FROM_COLOR, EDGE_CLEARED, EDGE_OWN_COLOR = range(7)
 
 
 def _temporal_median(alpha: np.ndarray, t: int, radius: int, loop: bool) -> np.ndarray:
@@ -321,27 +331,23 @@ def _keyness(color: np.ndarray, background: np.ndarray) -> np.ndarray:
 
 def _reference_alpha(
     color: np.ndarray,
+    references: np.ndarray,
     background: np.ndarray,
-    distance: np.ndarray,
-    cleared: np.ndarray,
+    candidate: np.ndarray,
     band: np.ndarray,
-    keyed: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """For each band pixel (row-major order): alpha from colour against the subject colour within reach that best
-    explains it as a blend with the background (the least residual, the stronger colour on a tie), whether a subject
-    colour standing clear of the background enough to say was within reach, and the pixels' coordinates. A colour of
-    the band itself is never a reference: it is a blend too, and on a key (KEYED, each pixel's keyness) neither is a
-    colour leaning the key's way. Also returns each pixel's reference colour."""
+) -> tuple[np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray], np.ndarray, np.ndarray]:
+    """For each BAND pixel of COLOR (row-major order): alpha from colour against the CANDIDATE pixel's colour in
+    REFERENCES within reach that best explains it as a blend with the background (the least residual, the stronger
+    colour on a tie), whether any candidate was within reach, the pixels' coordinates, each pixel's reference colour,
+    and how far, in levels, the pixel stands from that blend."""
     ys, xs = np.nonzero(band)
-    height, width = distance.shape
+    height, width = band.shape
     pixel = color[ys, xs] - background
     best = np.full(ys.shape, np.inf, dtype=np.float32)
     values = np.zeros(ys.shape, dtype=np.float32)
     valid = np.zeros(ys.shape, dtype=bool)
     reference = np.zeros((ys.size, 3), dtype=np.float32)
-    candidate = ~cleared & ~band & (distance >= _MIN_REFERENCE_CONTRAST)
-    if keyed is not None:
-        candidate &= keyed < _KEY_REFERENCE
+    apart = np.full(ys.shape, np.inf, dtype=np.float32)
     for dy in range(-_REFERENCE_RADIUS, _REFERENCE_RADIUS + 1):
         for dx in range(-_REFERENCE_RADIUS, _REFERENCE_RADIUS + 1):
             if dy * dy + dx * dx > _REFERENCE_RADIUS * _REFERENCE_RADIUS:
@@ -349,16 +355,18 @@ def _reference_alpha(
             y = np.clip(ys + dy, 0, height - 1)
             x = np.clip(xs + dx, 0, width - 1)
             usable = candidate[y, x]
-            direction = color[y, x] - background
+            direction = references[y, x] - background
             norm = np.maximum((direction * direction).sum(axis=1), 1e-6)
             a = np.clip((pixel * direction).sum(axis=1) / norm, 0.0, 1.0)
-            residual = ((pixel - a[:, None] * direction) ** 2).sum(axis=1) - 1e-3 * distance[y, x]
+            squared = ((pixel - a[:, None] * direction) ** 2).sum(axis=1)
+            residual = squared - 1e-3 * np.abs(direction).max(axis=1)
             better = usable & (residual < best)
             best[better] = residual[better]
             values[better] = a[better]
-            reference[better] = color[y[better], x[better]]
+            reference[better] = references[y[better], x[better]]
+            apart[better] = np.sqrt(squared[better])
             valid |= usable
-    return values.astype(np.float32), valid, (ys, xs), reference
+    return values.astype(np.float32), valid, (ys, xs), reference, apart
 
 
 def _unblend(color: np.ndarray, alpha: np.ndarray, background: np.ndarray) -> np.ndarray:
@@ -474,10 +482,11 @@ class _Loop:
         faint = light_subject & (self.distance[t] <= _REACH_FACTOR * self.tolerance)
         keyed = _keyness(self.color[t], self.backgrounds[t]) if self.borders[t]["key"] else None
         bleed = np.zeros_like(subject)
-        if keyed is not None:  # a video's bleed of the key into the subject's edge, or into a gap, is the key too
-            leaning = subject & (keyed >= _KEY_SPILL)
-            faint |= leaning
-            bleed = leaning & (self.distance[t] <= self.light_levels)
+        if keyed is not None:
+            # a video's bleed of the key into the subject's edge, or into a gap, is a colour near the key leaning its
+            # way; a colour that only leans the key's way (teal beside green) is the subject's own and joins nothing
+            bleed = subject & (keyed >= _KEY_SPILL) & (self.distance[t] <= self.light_levels)
+            faint |= bleed
         count, joined = cv2.connectedComponents((cleared | faint).astype(np.uint8), connectivity=4)
         touching = np.zeros(count, dtype=bool)
         touching[np.unique(joined[cleared])] = True
@@ -486,26 +495,81 @@ class _Loop:
         ring = cv2.dilate((cleared | reached).astype(np.uint8), _KERNEL3, iterations=_EDGE_RADIUS).astype(bool)
         supported = cv2.dilate((a > _HALF).astype(np.uint8), _KERNEL3).astype(bool)
         band = subject & (reached | ring) & supported
-        values, valid, (ys, xs), reference = _reference_alpha(
-            self.color[t], self.backgrounds[t], self.distance[t], cleared, band, keyed
-        )
-        a[ys, xs] = np.where(valid, values, 0.0)
-        classes[ys[valid], xs[valid]] = EDGE_FROM_COLOR
+
+        # a reference stands clear of the background and outside the band (a colour of the band is a blend too); on a
+        # key, away from the key's colour and untinted by it (its key channel leading the other two by at most
+        # _KEY_LEAD: teal, grey and dark are references, the key's bleed is not), its colour read despilled; a band
+        # colour that no blend of the background with a reference explains is the subject's own, opaque where the
+        # matte holds it, and a reference for the rest
+        color, background = self.color[t], self.backgrounds[t]
+        untinted = np.ones_like(subject)
+        pure = color
+        if keyed is not None:
+            channel = int(np.argmax(background))
+            others = [c for c in range(3) if c != channel]
+            untinted = color[..., channel] - color[..., others].max(axis=-1) <= _KEY_LEAD
+            untinted &= self.distance[t] > self.light_levels
+            pure = self._despill(color.copy(), a, background, cleared | reached)
+        candidate = ~cleared & ~band & (self.distance[t] >= _MIN_REFERENCE_CONTRAST) & untinted
+        values, valid, (ys, xs), reference, apart = _reference_alpha(color, pure, background, candidate, band)
+        # a band colour with no reference in reach stands on its own where it is no near blend of the background
+        alone = ~valid & (self.distance[t][ys, xs] > self.light_levels)
+        own = (valid & (apart > _MAX_BLEND_RESIDUAL)) | alone
+        valid |= alone
+        if own.any():
+            candidate[ys[own], xs[own]] = untinted[ys[own], xs[own]]
+            rest = np.zeros_like(band)
+            rest[ys[~own], xs[~own]] = True
+            again, valid_again, _, reference_again, apart_again = _reference_alpha(
+                color, pure, background, candidate, rest
+            )
+            redo = ~own
+            values[redo], valid[redo], reference[redo] = again, valid_again, reference_again
+            own[redo] = valid_again & (apart_again > _MAX_BLEND_RESIDUAL)
+        blend = valid & ~own
+        a[ys[blend], xs[blend]] = values[blend]
+        a[ys[own], xs[own]] = (a[ys[own], xs[own]] > _HALF).astype(np.float32)
+        a[ys[~valid], xs[~valid]] = 0.0
+        classes[ys[blend], xs[blend]] = EDGE_FROM_COLOR
+        classes[ys[own], xs[own]] = EDGE_OWN_COLOR
         classes[ys[~valid], xs[~valid]] = EDGE_CLEARED
         ground = bleed & ~band  # bleed with nothing opaque beside it is the ground
         a[ground] = 0.0
         classes[ground] = EDGE_CLEARED
-        rgb = _unblend(self.color[t], a, self.backgrounds[t])
-        if keyed is not None:  # on a key the soft edge takes its reference's colour: no key in it, no overshoot
-            rgb[ys[valid], xs[valid]] = reference[valid]
-            # and the key's bleed a few pixels inside the edge loses its lean the key's way (a despill)
-            near = cv2.dilate((cleared | reached).astype(np.uint8), _KERNEL3, iterations=_REFERENCE_RADIUS)
-            tinted = near.astype(bool) & (a > 0.0)
-            lean = np.clip(_keyness(rgb[tinted], self.backgrounds[t]), 0.0, None)
-            key = self.backgrounds[t] - self.backgrounds[t].mean()
-            rgb[tinted] = np.clip(rgb[tinted] - lean[:, None] * key, 0.0, 255.0)
+        inside = subject & ~band & ~ground  # past the band the matte's soft values are uncertainty, not transparency
+        a[inside] = (a[inside] > _HALF).astype(np.float32)
+        if keyed is None:
+            rgb = _unblend(color, a, background)
+        else:  # on a key the soft edge takes its reference's colour, the rest its own despilled
+            rgb = np.where(a[..., None] > 0.0, pure, 0.0).astype(np.float32)
+            rgb[ys[blend], xs[blend]] = reference[blend]
         return a, rgb, classes
 
+    @staticmethod
+    def _despill(rgb: np.ndarray, a: np.ndarray, background: np.ndarray, gone: np.ndarray) -> np.ndarray:
+        """Within _REFERENCE_RADIUS of what is GONE, each shown colour's key channel (the key's strongest) leads its
+        other two by no more than the subject's own colour does at the nearest pixel past that reach: the key's bleed
+        just inside an outline goes; a colour whose key channel does not lead (teal beside green) is untouched, and a
+        garment of the key's own hue keeps its lead."""
+        mask = gone.astype(np.uint8)
+        near = cv2.dilate(mask, _KERNEL3, iterations=_REFERENCE_RADIUS).astype(bool) & (a > 0.0)
+        if not near.any():
+            return rgb
+        channel = int(np.argmax(background))
+        others = [c for c in range(3) if c != channel]
+        lead = rgb[..., channel] - rgb[..., others].max(axis=-1)
+        inner = (a > _HALF) & ~cv2.dilate(mask, _KERNEL3, iterations=_REFERENCE_RADIUS + 1).astype(bool)
+        own_lead = np.zeros_like(lead)
+        if inner.any():  # each pixel's nearest inner pixel, by its own label (OpenCV labels each zero pixel apart)
+            _, labels = cv2.distanceTransformWithLabels(
+                (~inner).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL
+            )
+            table = np.zeros(int(labels.max()) + 1, dtype=np.float32)
+            table[labels[inner]] = np.clip(lead[inner], 0.0, None)
+            own_lead = table[labels]
+        ceiling = rgb[..., others].max(axis=-1) + own_lead
+        rgb[..., channel] = np.where(near, np.minimum(rgb[..., channel], ceiling), rgb[..., channel])
+        return rgb
 
 # endregion
 
@@ -563,6 +627,7 @@ def clean_loop_cutout(
                 "islandPixelsCleared": int((classes == ISLAND_CLEARED).sum()),
                 "edgePixelsFromColor": int((classes == EDGE_FROM_COLOR).sum()),
                 "edgePixelsCleared": int((classes == EDGE_CLEARED).sum()),
+                "edgePixelsOwnColor": int((classes == EDGE_OWN_COLOR).sum()),
                 "subjectPixels": int(after.sum()),
                 "haloBefore": _halo(color[t], alpha[t], state.backgrounds[t], light_levels),
                 "haloAfter": _halo(rgb, a, state.backgrounds[t], light_levels),
@@ -594,6 +659,7 @@ def clean_loop_cutout(
             "reachLevels": _REACH_FACTOR * tolerance,
             "referenceRadius": _REFERENCE_RADIUS,
             "minimumReferenceContrast": _MIN_REFERENCE_CONTRAST,
+            "maxBlendResidual": _MAX_BLEND_RESIDUAL,
             "openPeak": _OPEN_PEAK,
             "minimumIslandPixels": _MIN_ISLAND_PIXELS,
         },
@@ -610,6 +676,7 @@ def clean_loop_cutout(
             "islandPixelsCleared": mean("islandPixelsCleared"),
             "edgePixelsFromColor": mean("edgePixelsFromColor"),
             "edgePixelsCleared": mean("edgePixelsCleared"),
+            "edgePixelsOwnColor": mean("edgePixelsOwnColor"),
         },
         "tracks": state.tracks,
         "frames": frame_receipts,
