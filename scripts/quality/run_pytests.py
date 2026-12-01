@@ -118,9 +118,19 @@ def _install_host_stubs() -> None:
     sys.modules["folder_paths"] = folder_paths
 
 
+def _keep_out_the_machines_configuration() -> None:
+    """The suite runs on its own configuration: a checkout's ``.env`` names a workstation's run gate, extra workflow
+    roots and secrets, which would hold every submission test's run and load another project's workflows."""
+
+    from modules.utils import env
+
+    env.maybe_load_dotenv = lambda _path: None
+
+
 def main() -> int:
     sys.path.insert(0, str(ROOT))
     _install_host_stubs()
+    _keep_out_the_machines_configuration()
 
     import pytest
 
