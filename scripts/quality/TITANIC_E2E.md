@@ -390,6 +390,23 @@ them (`--check`), and `modules/tests/test_titanic_sprite_fixture.py` proves
 offline that the ground is cleared to the figure's own pixels in every frame and
 that the sprites use the palette's colours alone.
 
+### Speech transcribe
+
+```powershell
+corepack yarn test:titanic -- --full --case model.speech-transcribe --allow-gpu --allow-models --accept-warm-cache --reset-cache
+```
+
+Speech transcribe (node 721) reads the two pinned
+[generated lines](fixtures/titanic-speech/README.md); its
+`fixtureSpeechSourceNodeIds` binding replaces the checked-in relative folder
+with the checkout's absolute one at run time. Whisper loads from Hugging Face's
+cache at its pinned revision. The case asserts the receipt's schema, a tree of
+both recordings and the first line's transcript word for word; JSON display 722
+shows the receipt. `update_titanic_transcribe_coverage.py` appended them and
+pins the two recordings in the manifest (`--check`), and
+`modules/tests/test_titanic_transcribe_fixture.py` runs the node's settings
+offline with Whisper stood in for.
+
 Every `update_titanic_*_coverage.py` builds on `titanic_append.py`: the nodes
 and links after the graph's last IDs, the drift check of an appended specimen
 (narrowing each output's links to the specimen's own, since a later case may

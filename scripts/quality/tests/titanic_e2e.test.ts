@@ -374,6 +374,26 @@ describe('Titanic E2E pure contracts', () => {
       ...prompt['673'], class_type: 'LF_LoadFileOnce',
     } }, bindings, '/checkout')).toThrow('face fixture binding node 673 drifted');
   });
+  it('binds the speech transcriber to the pinned recordings folder by absolute path', () => {
+    const prompt = { '721': { class_type: 'LF_SpeechTranscribe', inputs: {
+      dir: 'scripts/quality/fixtures/titanic-speech', subdir: false,
+    } } };
+    const original = structuredClone(prompt);
+    const bindings = { fixtureSpeechSourceNodeIds: [721] };
+    expect(buildCpuFixturePromptBindings(prompt, bindings, 'C:\\checkout\\lf-nodes\\')).toEqual([
+      { nodeId: '721', classType: 'LF_SpeechTranscribe', input: 'dir',
+        value: 'C:\\checkout\\lf-nodes/scripts/quality/fixtures/titanic-speech' },
+    ]);
+    expect(prompt).toEqual(original);
+    for (const inputs of [{ dir: '/private' }, { subdir: true }]) {
+      expect(() => buildCpuFixturePromptBindings({ '721': {
+        ...prompt['721'], inputs: { ...prompt['721'].inputs, ...inputs },
+      } }, bindings, '/checkout')).toThrow('speech fixture binding node 721 drifted');
+    }
+    expect(() => buildCpuFixturePromptBindings({ '721': {
+      ...prompt['721'], class_type: 'LF_LoadImages',
+    } }, bindings, '/checkout')).toThrow('speech fixture binding node 721 drifted');
+  });
   it('requires cross-image face identity from the direct two-image receipt', () => {
     const identity = {
       schema: 'lf.face-identity.v1', metric: 'arcface_cosine', reference_index: 0,

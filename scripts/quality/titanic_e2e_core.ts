@@ -35,6 +35,7 @@ export interface ManifestCase {
     fixtureImageSourceNodeIds?: number[];
     fixtureFaceSourceNodeIds?: number[];
     fixturePngSourceNodeIds?: number[];
+    fixtureSpeechSourceNodeIds?: number[];
   };
   expect?: Record<
     string,
@@ -184,6 +185,15 @@ export const buildCpuFixturePromptBindings = (
     }
     result.push({ nodeId: String(id), classType: node.class_type,
       input: 'dir', value: `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-face` });
+  }
+  for (const id of bindings?.fixtureSpeechSourceNodeIds ?? []) {
+    const node = prompt[String(id)];
+    if (node?.class_type !== 'LF_SpeechTranscribe' ||
+        node.inputs?.dir !== 'scripts/quality/fixtures/titanic-speech' || node.inputs?.subdir !== false) {
+      throw new Error(`speech fixture binding node ${id} drifted`);
+    }
+    result.push({ nodeId: String(id), classType: node.class_type,
+      input: 'dir', value: `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-speech` });
   }
   return result;
 };

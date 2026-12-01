@@ -2,9 +2,9 @@
   "schema": "lf.titanic-e2e.manifest.v1",
   "workflow": {
     "id": "61984e36-9817-42a4-b535-93ed671940a3",
-    "expectedSha256": "97a6d7539a085427cd6026953e61b36bcc628592886213151a5be84b4c2a8d4d",
-    "expectedNodeCount": 481,
-    "expectedLinkCount": 643
+    "expectedSha256": "ede11c8b4937a09c73db0f2a1505262bdb43b116a53e5e43c8208b5d1e0c90a3",
+    "expectedNodeCount": 483,
+    "expectedLinkCount": 644
   },
   "fixtures": [
     {
@@ -42,6 +42,14 @@
     {
       "path": "scripts/quality/fixtures/titanic-motion/bone-map.json",
       "expectedSha256": "75791f7d4782fd8973fe81f432d3e41cb75ed66590e441feed2da272a4945f1c"
+    },
+    {
+      "path": "scripts/quality/fixtures/titanic-speech/line-1.wav",
+      "expectedSha256": "348698864502ae9d9f56d0c8d75a3a9980a959f8bb7ceac1f91ba3cdb95598a1"
+    },
+    {
+      "path": "scripts/quality/fixtures/titanic-speech/line-2.wav",
+      "expectedSha256": "b371a558d1312c9fef703b3d872dbb8d95be0118ba9b2c9a4116f2868333e9d5"
     }
   ],
   "smokeCases": [
@@ -95,6 +103,37 @@
     }
   ],
   "coverageCases": [
+    {
+      "id": "model.speech-transcribe",
+      "title": "Speech transcribe hears both pinned lines, the first word for word",
+      "resourceClass": "gpu",
+      "targets": [
+        722
+      ],
+      "timeoutSeconds": 900,
+      "bindings": {
+        "fixtureSpeechSourceNodeIds": [
+          721
+        ]
+      },
+      "execution": {
+        "requiredNodeIds": [
+          721
+        ],
+        "forbiddenCachedNodeIds": [
+          721
+        ]
+      },
+      "expect": {
+        "721": {
+          "minimumLivePreviewCount": 2,
+          "requiredNamedValues": {
+            "schema": "lf.speech_transcribe.receipt.v1",
+            "transcript": "The morning train was late, so we walked along the river instead."
+          }
+        }
+      }
+    },
     {
       "id": "cpu.sprite-loop",
       "title": "Clean loop cutout, PixelOE pixelize and Palette map on a drawn key-ground loop",
