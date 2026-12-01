@@ -63,6 +63,7 @@ export enum NodeName {
   voiceCloneSpeech = 'LF_VoiceCloneSpeech',
   voiceConvert = 'LF_VoiceConvert',
   speechMatch = 'LF_SpeechMatch',
+  speechTranscribe = 'LF_SpeechTranscribe',
   applyTextureToGLB = 'LF_ApplyTextureToGLB',
   scaleGLBNodes = 'LF_ScaleGLBNodes',
   composeImageLayers = 'LF_ComposeImageLayers',

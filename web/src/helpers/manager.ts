@@ -29,6 +29,7 @@ export const NODE_WIDGET_MAP: NodeWidgetMap = {
   LF_VoiceCloneSpeech: [CustomWidgetName.masonry],
   LF_VoiceConvert: [CustomWidgetName.masonry],
   LF_SpeechMatch: [CustomWidgetName.tree],
+  LF_SpeechTranscribe: [CustomWidgetName.tree],
   LF_ApplyTextureToGLB: [],
   LF_ScaleGLBNodes: [],
   LF_ComposeImageLayers: [],

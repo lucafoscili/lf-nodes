@@ -210,22 +210,31 @@ def speaker_similarity(audio: torch.Tensor, audio_rate: int, reference: torch.Te
 
 def transcribe(audio: torch.Tensor, audio_rate: int, *, repo: str, revision: str, language: str) -> tuple[str, dict]:
     """What Whisper hears in the recording."""
+    heard, timing = transcribe_many([(audio, audio_rate)], repo=repo, revision=revision, language=language)
+    return heard[0], timing
+
+
+def transcribe_many(recordings, *, repo: str, revision: str, language: str) -> tuple[list[str], dict]:
+    """What Whisper hears in each of `recordings` (waveform and rate pairs, read as they are iterated), its model
+    loaded once for them all."""
     from .audio import resampled
 
     folder = snapshot(repo, revision)
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
     started = time.perf_counter()
+    heard = []
     with running(repo) as where:
         processor = WhisperProcessor.from_pretrained(str(folder))
         dtype = torch.float16 if where.type == "cuda" else torch.float32
         model = WhisperForConditionalGeneration.from_pretrained(str(folder), torch_dtype=dtype).to(where).eval()
         try:
-            features = processor(resampled(audio, audio_rate, WHISPER_RATE).numpy(), sampling_rate=WHISPER_RATE,
-                                 return_tensors="pt").input_features.to(where, dtype)
-            with torch.inference_mode():
-                tokens = model.generate(features, language=language or None, task="transcribe")
-            heard = processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()
+            for audio, audio_rate in recordings:
+                features = processor(resampled(audio, audio_rate, WHISPER_RATE).numpy(), sampling_rate=WHISPER_RATE,
+                                     return_tensors="pt").input_features.to(where, dtype)
+                with torch.inference_mode():
+                    tokens = model.generate(features, language=language or None, task="transcribe")
+                heard.append(processor.batch_decode(tokens, skip_special_tokens=True)[0].strip())
         finally:
             let_go(model)
             del model

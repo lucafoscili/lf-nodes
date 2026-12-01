@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import torch
 
-from modules.nodes.speech import speech_match, voice_clone_speech, voice_convert
+from modules.nodes.speech import speech_match, speech_transcribe, voice_clone_speech, voice_convert
 from modules.utils.helpers.ui import generated_preview
 from modules.utils.helpers.speech import models, prosody
 from modules.utils.helpers.speech.text import word_error_rate, words
@@ -273,3 +273,49 @@ def test_a_run_clears_the_method_caches_that_keep_its_model() -> None:
     del model
     gc.collect()
     assert gone() is None, "the cache let go of the model's tokenizer"
+
+
+def write_tone(path, seconds, hertz, rate=16000):
+    import soundfile
+
+    samples = np.arange(int(seconds * rate), dtype=np.float32)
+    soundfile.write(str(path), 0.3 * np.sin(2 * math.pi * hertz * samples / rate), rate)
+
+
+def test_transcribe_reads_a_folder_with_one_model_load(monkeypatch, tmp_path):
+    transcribe = speech_transcribe.LF_SpeechTranscribe
+    assert list(transcribe.INPUT_TYPES()["required"]) == [
+        "dir", "subdir", "language", "with_prosody", "asr_model", "asr_revision"]
+    assert transcribe.RETURN_NAMES == ("transcripts", "receipt")
+    assert len(transcribe.RETURN_TYPES) == len(transcribe.OUTPUT_TOOLTIPS)
+    write_tone(tmp_path / "b.wav", 1.0, 220)
+    write_tone(tmp_path / "a.wav", 0.5, 330)
+    (tmp_path / "notes.txt").write_text("not a recording")
+    (tmp_path / "deeper").mkdir()
+    write_tone(tmp_path / "deeper" / "c.wav", 0.5, 220)
+    loads = []
+
+    def many(recordings, **options):
+        loads.append(options)
+        return [f"line {index}" for index, _ in enumerate(recordings)], {"seconds": 1.5}
+
+    monkeypatch.setattr(models, "transcribe_many", many)
+    out = transcribe().on_exec(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
+    text, receipt = out["result"]
+    assert len(loads) == 1 and loads[0]["revision"] == "r2" and loads[0]["language"] == "english"
+    assert [each["file"] for each in receipt["recordings"]] == ["a.wav", "b.wav"], "name order, its folder alone"
+    assert text.splitlines() == ["line 0", "line 1"] and receipt["recordings"][1]["seconds"] == 1.0
+    assert receipt["recordings"][1]["prosody"]["pitch_median_hz"] == pytest.approx(220, abs=3)
+    deep = transcribe().on_exec(str(tmp_path), True, "", False, "openai/whisper-large-v3-turbo", "r2")
+    assert [each["file"] for each in deep["result"][1]["recordings"]] == ["a.wav", "b.wav", "deeper/c.wav"]
+    assert deep["result"][1]["recordings"][0]["prosody"] is None and deep["result"][1]["language"] is None
+
+
+def test_transcribe_refuses_a_folder_it_cannot_read(tmp_path):
+    node = speech_transcribe.LF_SpeechTranscribe()
+    with pytest.raises(ValueError, match="needs a revision"):
+        node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", " ")
+    with pytest.raises(ValueError, match="not an absolute path"):
+        node.on_exec("relative/folder", False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+    with pytest.raises(ValueError, match="holds no recording"):
+        node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
