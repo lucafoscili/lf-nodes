@@ -17,26 +17,41 @@ def emit(kind, **value):
     print(PREFIX + json.dumps(dict(type=kind, **value), ensure_ascii=False), flush=True)
 
 
-def prepare_exmr_assets(job):
-    """Prepare app-defined weight aliases under the output job, across drives."""
-    import shutil
+def link_alias(source, target):
+    """Hardlink a registered model file under the path a backend reads it by; never copy it.
+
+    A hardlink costs no bytes; a copy of each weight in each capture filled the output drive.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if target.samefile(source):
+            return
+        target.unlink()
+    try:
+        os.link(source, target)
+    except OSError as error:
+        raise RuntimeError(f"Cannot hardlink RGB MoCap model {source} to {target}: keep the alias on the "
+                           "model's drive; no copy is made.") from error
+
+
+def route_exmr_assets(root):
+    """Keep ExMR's weight aliases at the app's installed home, beside its models.
+
+    The app hardlinks each weight into <home>/cache/exmr/assets and refuses where it cannot link. Its
+    home stays the installation, not the capture's output folder, so a capture keeps only its own output.
+    """
     from mocap import exmr_backend as backend
     from mocap.models import BY_KEY, ready
-    assets = job / "runtime_data/cache/exmr/assets"
-    for key, relative in backend.LINKS.items():
+    for key in backend.LINKS:
         model = BY_KEY[key]
         if not ready(model):
             raise RuntimeError(f"Prepare required RGB MoCap model {model.name}: {model.path}")
-        target = assets / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        emit("progress", message="Prepare local ExMR asset: " + model.name)
-        try:
-            os.link(model.path, target)
-        except OSError:
-            shutil.copy2(model.path, target)
-    # Suppress duplicate alias preparation: otherwise the app replaces copies
-    # at every phase because a cross-drive copy cannot compare as samefile.
-    backend.LINKS = {}
+    backend.HOME = Path(root)
+
+
+def evaluator_home(root):
+    """The shared SMPL-X evaluator's root: its body model hardlinked beside the app's models."""
+    return Path(root) / "cache/lf_motion/export"
 
 
 def prepare_export_parameters(project, include_shape):
@@ -214,7 +229,7 @@ def main():
             raise RuntimeError(stage_errors[-1] if stage_errors else "Actor tracking failed; check the visible full body and model readiness.")
         return dict(project_dir=str(project))
     if action == "capture":
-        prepare_exmr_assets(job)
+        route_exmr_assets(root)
         from mocap.batch_worker import main as capture
         batch_path = job / "exmr_batch.json"
         batch_path.write_text(json.dumps(dict(version=1, root=str(job), phase="all",
@@ -259,22 +274,16 @@ def main():
                           grounded=grounded)
         return dict(motion=motion, frame_count=len(motion["world"]["body_pose"]), correction=correction)
     if action == "export":
-        import shutil
         from mocap import engines
         kind = request["result"]
         prepare_export_parameters(project, request["include_shape"])
-        # Route GVHMR's shared SMPL-X evaluator to job-local model aliases.
+        # Route GVHMR's shared SMPL-X evaluator to its own alias of the registered body model.
         # Its normal link_models helper writes into the application checkout.
         engines.activate("GVHMR")
         from hmr4d.utils import smplx_utils
-        evaluator_root = job / "runtime_data/export"
-        body_target = evaluator_root / "inputs/checkpoints/body_models/smplx/SMPLX_NEUTRAL.npz"
-        body_target.parent.mkdir(parents=True, exist_ok=True)
-        body_source = job / "runtime_data/cache/exmr/assets/body_models/smplx/SMPLX_NEUTRAL.npz"
-        try:
-            os.link(body_source, body_target)
-        except OSError:
-            shutil.copy2(body_source, body_target)
+        evaluator_root = evaluator_home(root)
+        link_alias(models.BY_KEY["smplx"].path,
+                   evaluator_root / "inputs/checkpoints/body_models/smplx/SMPLX_NEUTRAL.npz")
         smplx_utils.PROJ_ROOT = evaluator_root
         engines.link_models = lambda upstream: None
         from mocap.export import export_project

@@ -326,35 +326,67 @@ def test_worker_streams_progress_and_result_while_retaining_log(tmp_path, bridge
     assert "plain diagnostic" in (tmp_path / "capture.log").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("model_ready", [True, False])
-def test_cross_drive_model_aliases_copy_only_into_job(tmp_path, monkeypatch, model_ready):
+def fake_app_models(monkeypatch, source, model_ready=True):
+    """Stand-ins for the app's model registry and ExMR backend, with one registered weight."""
     import sys
-    source = tmp_path / "registered-weight.bin"
-    source.write_bytes(b"synthetic weight")
     backend = types.ModuleType("mocap.exmr_backend")
     backend.LINKS = {"model": "body/model.bin"}
+    backend.HOME = Path("job-local-home")
     models = types.ModuleType("mocap.models")
-    models.BY_KEY = {"model": SimpleNamespace(path=source, name="Synthetic model")}
+    models.BY_KEY = {"model": SimpleNamespace(path=source, name="Synthetic model"),
+                     "smplx": SimpleNamespace(path=source, name="Synthetic body")}
     models.ready = lambda _model: model_ready
     mocap = types.ModuleType("mocap")
-    mocap.exmr_backend = backend
+    mocap.exmr_backend, mocap.models = backend, models
     monkeypatch.setitem(sys.modules, "mocap", mocap)
     monkeypatch.setitem(sys.modules, "mocap.exmr_backend", backend)
     monkeypatch.setitem(sys.modules, "mocap.models", models)
+    return backend
+
+
+@pytest.mark.parametrize("model_ready", [True, False])
+def test_capture_reads_its_weights_beside_the_store_and_keeps_none(tmp_path, monkeypatch, model_ready):
+    """ExMR's weight aliases live at the app's installed home, never in the capture's own folder."""
+    source = tmp_path / "app/models/registered-weight.bin"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"synthetic weight")
+    backend = fake_app_models(monkeypatch, source, model_ready)
+    root, job = tmp_path / "app", tmp_path / "output/capture_job"
+    if not model_ready:
+        with pytest.raises(RuntimeError, match="Prepare required RGB MoCap model Synthetic model:") as failure:
+            bridge_module.route_exmr_assets(root)
+        assert str(source) in str(failure.value)
+        assert backend.HOME == Path("job-local-home")
+        return
+    bridge_module.route_exmr_assets(root)
+    assert backend.HOME == root
+    assert backend.LINKS == {"model": "body/model.bin"}
+    assert not job.exists()
+
+
+def test_alias_links_the_store_file_and_never_copies_it(tmp_path, monkeypatch):
+    source = tmp_path / "models/body.npz"
+    source.parent.mkdir()
+    source.write_bytes(b"synthetic body")
+    target = tmp_path / "home/alias/body.npz"
+    bridge_module.link_alias(source, target)
+    assert target.samefile(source)
+    bridge_module.link_alias(source, target)
+    assert target.samefile(source)
+    other = tmp_path / "home/alias/other.npz"
     def cross_drive(*args):
         raise OSError("cross-drive hardlink")
     monkeypatch.setattr(bridge_module.os, "link", cross_drive)
-    job = tmp_path / "job"
-    target = job / "runtime_data/cache/exmr/assets/body/model.bin"
-    if not model_ready:
-        with pytest.raises(RuntimeError, match="Prepare required RGB MoCap model Synthetic model:") as failure:
-            bridge_module.prepare_exmr_assets(job)
-        assert str(source) in str(failure.value)
-        assert not target.exists()
-        return
-    bridge_module.prepare_exmr_assets(job)
-    assert target.read_bytes() == source.read_bytes() == b"synthetic weight"
-    assert backend.LINKS == {}
+    with pytest.raises(RuntimeError, match="no copy is made") as failure:
+        bridge_module.link_alias(source, other)
+    assert str(source) in str(failure.value) and str(other) in str(failure.value)
+    assert not other.exists()
+
+
+def test_export_evaluator_body_lives_beside_the_store(tmp_path):
+    root = tmp_path / "app"
+    assert bridge_module.evaluator_home(root).is_relative_to(root)
+    assert "runtime_data" not in bridge_module.evaluator_home(root).parts
 
 
 @pytest.mark.parametrize("include_shape", [False, True])

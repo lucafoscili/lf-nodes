@@ -28,9 +28,13 @@ runtime with that ordering and checks the requested index. Missing CUDA or an
 unavailable index reports the index and discovered devices. This does not import
 PyTorch into the ComfyUI host for device discovery.
 Projects, previews, stage logs and writable runtime caches remain under
-ComfyUI output's `LF_Nodes/Motion/` folder. Model aliases are hardlinked when possible and copied on different
-drives, so a capture may need several GB of output space. The adapter does not
-change the application's tracked files.
+ComfyUI output's `LF_Nodes/Motion/` folder; a capture keeps only its own output
+there, tens of MB. The models stay in the application's installation: ExMR reads
+its weights through the application's own hardlinked aliases in its `cache/exmr`
+folder, and the export's SMPL-X evaluator through one hardlink in
+`cache/lf_motion/export`. A model that cannot be hardlinked there stops the run
+with both paths named; nothing is copied. The adapter does not change the
+application's tracked files.
 
 Rendering requires the separately licensed [SMPL-X](https://smpl-x.is.tue.mpg.de/)
 v1.1 model files in ComfyUI's
