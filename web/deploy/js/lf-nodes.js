@@ -1288,6 +1288,7 @@ var NodeName;
   NodeName2["voiceCloneSpeech"] = "LF_VoiceCloneSpeech";
   NodeName2["voiceConvert"] = "LF_VoiceConvert";
   NodeName2["speechMatch"] = "LF_SpeechMatch";
+  NodeName2["speechTranscribe"] = "LF_SpeechTranscribe";
   NodeName2["applyTextureToGLB"] = "LF_ApplyTextureToGLB";
   NodeName2["scaleGLBNodes"] = "LF_ScaleGLBNodes";
   NodeName2["composeImageLayers"] = "LF_ComposeImageLayers";
@@ -1778,6 +1779,7 @@ const NODE_WIDGET_MAP = {
   LF_VoiceCloneSpeech: [CustomWidgetName.masonry],
   LF_VoiceConvert: [CustomWidgetName.masonry],
   LF_SpeechMatch: [CustomWidgetName.tree],
+  LF_SpeechTranscribe: [CustomWidgetName.tree],
   LF_ApplyTextureToGLB: [],
   LF_ScaleGLBNodes: [],
   LF_ComposeImageLayers: [],
@@ -10939,7 +10941,8 @@ class LFWidgets {
         ...READING_RESULT_NODES,
         ...CHART_RESULT_NODES,
         NodeName.toneProfile,
-        NodeName.speechMatch
+        NodeName.speechMatch,
+        NodeName.speechTranscribe
       ].includes(nodeName);
       const rendered = __classPrivateFieldGet$1(this, _LFWidgets_FACTORIES, "f")[name].render(node, ...args);
       if (regionResult) {
