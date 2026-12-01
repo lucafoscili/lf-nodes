@@ -32,7 +32,7 @@ CASE = {
     "id": "cpu.sprite-loop",
     "title": "Clean loop cutout, PixelOE pixelize and Palette map on a drawn key-ground loop",
     "resourceClass": "cpu",
-    "targets": [720],
+    "targets": [715, 716, 720],
     "timeoutSeconds": 300,
     "execution": {"requiredNodeIds": [715, 716, 720], "forbiddenCachedNodeIds": [715, 716, 720]},
     "expect": {

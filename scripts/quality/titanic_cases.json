@@ -139,6 +139,8 @@
       "title": "Clean loop cutout, PixelOE pixelize and Palette map on a drawn key-ground loop",
       "resourceClass": "cpu",
       "targets": [
+        715,
+        716,
         720
       ],
       "timeoutSeconds": 300,

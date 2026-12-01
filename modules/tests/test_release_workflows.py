@@ -18,6 +18,41 @@ def test_canonical_titanic_reaches_or_explicitly_exempts_every_published_lf_node
     assert validate_lf_node_coverage(workflow, manifest) == []
 
 
+def _lf_output_node_types():
+    """The published LF node types whose class declares ``OUTPUT_NODE = True``, read from source like the metadata
+    contract reads them."""
+    import ast
+
+    from modules.tests.nodes.test_output_metadata_contract import (NODES_ROOT, _assignment_value,
+                                                                   _class_scope_statements, _published_classes)
+
+    found = set()
+    for path in sorted(NODES_ROOT.rglob("*.py")):
+        if path.name == "__init__.py" or "tests" in path.parts or path.name.startswith("test_"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+        for public_name, node_class in _published_classes(tree, path):
+            if any(isinstance(value := _assignment_value(statement, "OUTPUT_NODE"), ast.Constant)
+                   and value.value is True for statement in _class_scope_statements(node_class.body)):
+                found.add(public_name)
+    return found
+
+
+def test_every_active_lf_output_node_is_a_coverage_target():
+    # Titanic's hydration refuses an active output no case targets ("active output N is unclassified"): a specimen
+    # targeting only its last node fails live although every node is reachable.
+    workflow = json.loads((REPO_ROOT / "scripts/quality/fixtures/E2E.json").read_text(encoding="utf-8"))
+    manifest = json.loads((REPO_ROOT / "scripts/quality/titanic_cases.json").read_text(encoding="utf-8"))
+    outputs = _lf_output_node_types()
+    assert "LF_CleanLoopCutout" in outputs
+    targets = {target for case in manifest["coverageCases"] for target in case["targets"]}
+    dormant = set(manifest["dormantNodeIds"])
+    unclassified = [(node["id"], node["type"]) for node in workflow["nodes"]
+                    if node["type"] in outputs and node.get("mode", 0) == 0
+                    and node["id"] not in targets and node["id"] not in dormant]
+    assert unclassified == []
+
+
 def _coverage(workflow, *, exemptions=None, disabled=None):
     from modules.workflow_runner.scripts.workflow_preflight import validate_lf_node_coverage
 
