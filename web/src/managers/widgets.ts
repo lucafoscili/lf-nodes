@@ -80,6 +80,7 @@ export class LFWidgets {
       ...CHART_RESULT_NODES,
       NodeName.toneProfile,
       NodeName.speechMatch,
+      NodeName.speechTranscribe,
     ].includes(nodeName);
     const rendered = this.#FACTORIES[name].render(node, ...args);
     if (regionResult) {

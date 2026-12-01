@@ -55,6 +55,8 @@ describe('region comparison result views', () => {
     [NodeName.maskedLabGrade, CustomWidgetName.compare],
     [NodeName.detailTransfer, CustomWidgetName.compare],
     [NodeName.normalMapRepack, CustomWidgetName.compare],
+    [NodeName.speechMatch, CustomWidgetName.tree],
+    [NodeName.speechTranscribe, CustomWidgetName.tree],
   ])('hydrates %s live and from cached history in %s', (name, widget) => {
     const previous = vi.fn((_output: unknown) => 'previous result');
     const node = { comfyClass: name, id: 641, onExecuted: previous };
