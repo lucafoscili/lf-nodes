@@ -198,10 +198,6 @@ def main():
     workflow = add_specimen(titanic.read_workflow(), assets)
     workflow_bytes = titanic.canonical_bytes(workflow)
     manifest_source = titanic.MANIFEST_PATH.read_text(encoding="utf-8")
-    other_fixtures = [row for row in json.loads(manifest_source).get("fixtures", [])
-                      if not row["path"].startswith("scripts/quality/fixtures/titanic-cpu/")]
-    fixtures = [{"path": f"scripts/quality/fixtures/titanic-cpu/{name}",
-        "expectedSha256": hashlib.sha256(data).hexdigest()} for name, data in assets.items()] + other_fixtures
     cases = [
         {"id": "cpu.glb-texture-scale", "title": "Pinned animated GLB texture replacement and joint scale",
          "resourceClass": "cpu", "targets": [613, 615], "timeoutSeconds": 120,
@@ -217,7 +213,8 @@ def main():
                     for identifier, count in ((621, 1), (626, 1), (627, 2), (628, 6))}},
     ]
     manifest_source = titanic.set_counts(manifest_source, workflow, workflow_bytes)
-    manifest_source = titanic.upsert_cases(titanic.replace_fixtures(manifest_source, fixtures), cases[::-1])
+    manifest_source = titanic.pin_fixtures(manifest_source, "scripts/quality/fixtures/titanic-cpu", assets)
+    manifest_source = titanic.upsert_cases(manifest_source, cases[::-1])
     outputs = {ASSETS / name: data for name, data in assets.items()}
     outputs.update({titanic.WORKFLOW_PATH: workflow_bytes, titanic.MANIFEST_PATH: manifest_source.encode()})
     titanic.check_or_write(outputs, options.check, "CPU")

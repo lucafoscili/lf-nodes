@@ -189,6 +189,18 @@ def replace_fixtures(source: str, fixtures: list[dict]) -> str:
     return source.replace('  "smokeCases": [', block + '  "smokeCases": [', 1)
 
 
+def pin_fixtures(source: str, folder: str, assets: dict[str, bytes]) -> str:
+    """The manifest with ``folder``'s pinned files set to ``assets`` (name to bytes) where that folder's rows stood,
+    or after every other row when it had none: each script's rows keep their place among the others'."""
+    rows = json.loads(source).get("fixtures", [])
+    pinned = [{"path": f"{folder}/{name}", "expectedSha256": hashlib.sha256(data).hexdigest()}
+              for name, data in assets.items()]
+    own = [index for index, row in enumerate(rows) if row["path"].startswith(folder + "/")]
+    at = own[0] if own else len(rows)
+    others = [row for row in rows if not row["path"].startswith(folder + "/")]
+    return replace_fixtures(source, others[:at] + pinned + others[at:])
+
+
 def check_or_write(outputs: dict[Path, bytes], check: bool, label: str) -> None:
     """With ``check``, refuse when any output differs from its file; otherwise write them all."""
     if check:

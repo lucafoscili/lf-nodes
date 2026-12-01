@@ -1,6 +1,7 @@
 """The Titanic append scripts reproduce the canonical workflow and manifest, each after the specimens appended later."""
 import copy
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -59,3 +60,17 @@ def test_a_changed_specimen_or_a_moved_boundary_refuses():
         changed.append(copy.deepcopy(graph))
     with pytest.raises(ValueError, match="boundary"):
         _specimen(helper, 5, 11, 1).append(graph)
+
+
+def test_a_scripts_pinned_fixtures_keep_their_place_among_anothers():
+    helper = _helper()
+    source = ('{\n  "fixtures": [\n    {"path": "f/a/1", "expectedSha256": "x"},\n'
+              '    {"path": "f/b/1", "expectedSha256": "y"}\n  ],\n  "smokeCases": []\n}\n')
+    def paths(text):
+        return [row["path"] for row in json.loads(text)["fixtures"]]
+
+    added = helper.pin_fixtures(source, "f/c", {"1": b"c"})
+    assert paths(added) == ["f/a/1", "f/b/1", "f/c/1"]
+    assert paths(helper.pin_fixtures(added, "f/a", {"1": b"new", "2": b"two"})) == [
+        "f/a/1", "f/a/2", "f/b/1", "f/c/1"]
+    assert helper.pin_fixtures(added, "f/c", {"1": b"c"}) == added

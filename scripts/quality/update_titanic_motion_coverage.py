@@ -128,11 +128,8 @@ def main():
     workflow_bytes = titanic.canonical_bytes(workflow)
     assets = synthetic_assets()
     source = titanic.MANIFEST_PATH.read_text(encoding="utf-8")
-    fixtures = [row for row in json.loads(source)["fixtures"]
-                if not row["path"].startswith("scripts/quality/fixtures/titanic-motion/")]
-    fixtures.extend({"path": f"scripts/quality/fixtures/titanic-motion/{name}",
-                     "expectedSha256": hashlib.sha256(data).hexdigest()} for name, data in assets.items())
-    source = titanic.replace_fixtures(titanic.set_counts(source, workflow, workflow_bytes), fixtures)
+    source = titanic.pin_fixtures(titanic.set_counts(source, workflow, workflow_bytes),
+                                  "scripts/quality/fixtures/titanic-motion", assets)
     source = titanic.upsert_disabled(source, [{"id": NODE_ID, "type": "LF_RetargetMotion", "reason": REASON}])
     outputs = {ASSETS / name: data for name, data in assets.items()}
     outputs.update({titanic.WORKFLOW_PATH: workflow_bytes, titanic.MANIFEST_PATH: source.encode("utf-8")})
