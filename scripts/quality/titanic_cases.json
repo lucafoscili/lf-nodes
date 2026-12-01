@@ -2,9 +2,9 @@
   "schema": "lf.titanic-e2e.manifest.v1",
   "workflow": {
     "id": "61984e36-9817-42a4-b535-93ed671940a3",
-    "expectedSha256": "52fe5c0073e60b7b218fd34c95e4712c67fe12a4b38f8f96f2e90418271e6e98",
-    "expectedNodeCount": 468,
-    "expectedLinkCount": 631
+    "expectedSha256": "97a6d7539a085427cd6026953e61b36bcc628592886213151a5be84b4c2a8d4d",
+    "expectedNodeCount": 481,
+    "expectedLinkCount": 643
   },
   "fixtures": [
     {
@@ -95,6 +95,56 @@
     }
   ],
   "coverageCases": [
+    {
+      "id": "cpu.sprite-loop",
+      "title": "Clean loop cutout, PixelOE pixelize and Palette map on a drawn key-ground loop",
+      "resourceClass": "cpu",
+      "targets": [
+        720
+      ],
+      "timeoutSeconds": 300,
+      "execution": {
+        "requiredNodeIds": [
+          715,
+          716,
+          720
+        ],
+        "forbiddenCachedNodeIds": [
+          715,
+          716,
+          720
+        ]
+      },
+      "expect": {
+        "715": {
+          "minimumPreviewCount": 1,
+          "minimumLivePreviewCount": 1,
+          "previewStorageType": "input",
+          "requiredNamedValues": {
+            "schema": "lf.clean_loop_cutout.receipt.v1",
+            "frameCount": 4
+          }
+        },
+        "716": {
+          "minimumPreviewCount": 1,
+          "minimumLivePreviewCount": 1,
+          "previewStorageType": "input",
+          "requiredNamedValues": {
+            "schema": "lf.pixeloe_pixelize.receipt.v1",
+            "targetHeight": 20
+          }
+        },
+        "720": {
+          "minimumPreviewCount": 1,
+          "minimumLivePreviewCount": 1,
+          "previewStorageType": "input",
+          "requiredNamedValues": {
+            "schema": "lf.palette_map.receipt.v1",
+            "paletteColours": 2
+          }
+        }
+      }
+    },
     {
       "id": "cpu.inspection",
       "title": "Image diff, grade split, luma ratio, region measure and plot chart of the stock example's grade",

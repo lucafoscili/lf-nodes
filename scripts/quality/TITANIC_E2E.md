@@ -372,6 +372,24 @@ live Masonry renders. Trees count their records with `minimumLivePreviewCount`.
 and `modules/tests/test_titanic_readers_fixture.py` runs the two CPU cases'
 settings through the real nodes offline.
 
+### Sprite loop
+
+```powershell
+corepack yarn test:titanic -- --full --case cpu.sprite-loop --accept-warm-cache --reset-cache
+```
+
+Stock nodes alone draw a plain-background loop (708 to 714): four 128 × 128
+frames of a key-green ground with a red 48 × 80 figure laid on them, and the
+figure's matte joined beside it, as a background remover leaves a cutout.
+Clean loop cutout (715) clears the ground, PixelOE pixelize (716) makes each
+cleaned frame a 20-pixel-tall sprite, and Palette map (720) maps the sprites
+onto a two-colour strip (717 to 719). The case requires actual execution of the
+three nodes and asserts their schemas, the loop's frame count, the sprites'
+height and the palette's colours. `update_titanic_sprite_coverage.py` appended
+them (`--check`), and `modules/tests/test_titanic_sprite_fixture.py` proves
+offline that the ground is cleared to the figure's own pixels in every frame and
+that the sprites use the palette's colours alone.
+
 Every `update_titanic_*_coverage.py` builds on `titanic_append.py`: the nodes
 and links after the graph's last IDs, the drift check of an appended specimen
 (narrowing each output's links to the specimen's own, since a later case may
