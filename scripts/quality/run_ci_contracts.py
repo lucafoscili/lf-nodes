@@ -21,6 +21,7 @@ QUALITY_ROOT = ROOT / "scripts" / "quality"
 BEHAVIOR_TESTS: tuple[str, ...] = (
     # Prove the isolated runner did not import the parent Comfy/GPU host.
     "scripts/quality/fixtures/host_boundary_probe.py",
+    "tests/test_host_configuration_boundary.py",
     # Cross-cutting normalization, VAE/list, event, and durable-preview seams.
     "tests/test_normalization_contracts.py",
     "tests/test_vae_list_contracts.py",
@@ -30,7 +31,9 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "tests/test_blend_contracts.py",
     "tests/test_background_remover_contract.py",
     "modules/tests/nodes/filters/test_background_remover_rmbg2.py",
+    "modules/tests/nodes/filters/test_background_remover_rmbg3.py",
     "modules/tests/utils/helpers/test_rmbg2.py",
+    "modules/tests/utils/helpers/test_rmbg3.py",
     "modules/tests/helpers/test_generated_preview.py",
     "modules/tests/helpers/test_chart_dataset.py",
     "modules/tests/helpers/test_process_and_save_image_contract.py",
