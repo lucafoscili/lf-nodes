@@ -168,6 +168,31 @@ def test_a_soft_edge_on_a_dark_ground_is_no_lighter_than_the_outline() -> None:
         assert receipt["frames"][t]["edgePixelsFromColor"] >= 60
 
 
+PALE = (250, 230, 230)
+FRINGE = (slice(26, 37), 72)
+
+
+def _with_pale_rim(batch: torch.Tensor) -> torch.Tensor:
+    """A pale highlight just inside the body's right outline (within light_levels of the white ground) and, past the
+    outline, the light fringe a video draws there: a blend of the white with that highlight, which the matte drops."""
+    for t in range(FRAMES):
+        pixels = batch[t, ..., :3] * 255.0
+        _box(pixels, slice(26, 37), slice(66, 70), PALE)
+        pixels[FRINGE] = 0.4 * 255.0 + 0.6 * torch.tensor(PALE, dtype=torch.float32)
+        batch[t, ..., :3] = pixels / 255.0
+    return batch
+
+
+def test_a_light_fringe_past_the_outline_is_no_blend_of_a_colour_near_the_ground() -> None:
+    """The cloth visitor's walk on white (2 December 2026): a fringe just past her hair's outline came out opaque and
+    near-white, its alpha read from colour against a pale highlight a few pixels in, within light_levels of the white;
+    a colour that near the ground explains anything near it as opaque. Its blend with the outline is what it is."""
+    cleaned, _ = cleaner_module.clean_loop_cutout(_loop(edit=_with_pale_rim))
+    for t in range(FRAMES):
+        assert float(cleaned[t][FRINGE][..., 3].max()) < 0.2
+        assert float(cleaned[t][26:37, 66:70][..., 3].min()) == 1.0
+
+
 def test_leaves_the_subject_itself_as_it_was() -> None:
     source = _loop()
     cleaned, _ = cleaner_module.clean_loop_cutout(source)

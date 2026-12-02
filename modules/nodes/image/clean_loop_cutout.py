@@ -30,7 +30,8 @@ three, frame by frame and across the loop:
   holds for a frame or two goes.
 * The soft edge is the band against what was cleared, ``_EDGE_RADIUS`` pixels wide. Each of its pixels takes its
   alpha from colour, against the subject colour beside it that best explains it as a blend with the background (a
-  dark outline, not the brighter fill behind it), wherever such a colour stands clear of the background; its colour
+  dark outline, not the brighter fill behind it), wherever such a colour stands past ``light_levels`` from the
+  background (a pale highlight nearer the ground would explain a light fringe as opaque, a speck); its colour
   is then unblended from the background, F = (C - (1 - a) B) / a, clamped, so no background colour stays in it. A
   band pixel that no such blend explains within ``_MAX_BLEND_RESIDUAL`` levels, or that has no reference in reach
   and stands over ``light_levels`` from the background, is the subject's own colour: it keeps that colour, is opaque
@@ -555,8 +556,8 @@ class _Loop:
         supported = cv2.dilate((a > _HALF).astype(np.uint8), _KERNEL3).astype(bool)
         band = subject & (reached | ring) & supported
 
-        # a reference stands clear of the background and outside the band (a colour of the band is a blend too); on a
-        # key, away from the key's colour and untinted by it (its key channel leading the other two by at most
+        # a reference stands clear of the background, past light_levels, and outside the band (a colour of the band is
+        # a blend too); on a key, untinted by it (its key channel leading the other two by at most
         # _KEY_LEAD: teal, grey and dark are references, the key's bleed is not), its colour read despilled; a band
         # colour that no blend of the background with a reference explains is the subject's own, opaque where the
         # matte holds it, and a reference for the rest
@@ -567,9 +568,11 @@ class _Loop:
             channel = int(np.argmax(background))
             others = [c for c in range(3) if c != channel]
             untinted = color[..., channel] - color[..., others].max(axis=-1) <= _KEY_LEAD
-            untinted &= self.distance[t] > self.light_levels
             pure = self._despill(color.copy(), a, background, cleared | reached)
-        candidate = ~cleared & ~band & (self.distance[t] >= _MIN_REFERENCE_CONTRAST) & untinted
+        # on any ground a reference stands past light_levels: a colour that near the ground (a pale highlight on white)
+        # would explain a light fringe beside it as nearly opaque, and its colour would stay as a speck
+        clear_of_ground = (self.distance[t] >= _MIN_REFERENCE_CONTRAST) & (self.distance[t] > self.light_levels)
+        candidate = ~cleared & ~band & clear_of_ground & untinted
         values, valid, (ys, xs), reference, apart = _reference_alpha(color, pure, background, candidate, band)
         # a band colour with no reference in reach stands on its own where it is no near blend of the background
         alone = ~valid & (self.distance[t][ys, xs] > self.light_levels)
