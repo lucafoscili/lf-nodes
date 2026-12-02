@@ -70,9 +70,13 @@ def _number(inputs: Dict[str, Any], field_id: str, default: float, minimum: floa
 
 
 def settings(inputs: Dict[str, Any]) -> dict[str, Any]:
-    frame_count = _integer(inputs, "frame_count", _DEFAULT_FRAME_COUNT, 1, _MAX_FRAME_COUNT)
-    columns = _integer(inputs, "columns", _DEFAULT_COLUMNS, 1, _MAX_FRAME_COUNT)
-    if columns > frame_count or frame_count % columns != 0:
+    # frame_count 0 keeps every frame of the chosen cycle, a count only the run knows, so it packs no atlas
+    # (columns 0); columns 0 drops the atlas for any count
+    frame_count = _integer(inputs, "frame_count", _DEFAULT_FRAME_COUNT, 0, _MAX_FRAME_COUNT)
+    columns = _integer(inputs, "columns", _DEFAULT_COLUMNS, 0, _MAX_FRAME_COUNT)
+    if columns and (columns > frame_count or frame_count % columns != 0):
+        raise InputValidationError("columns")
+    if frame_count == 0 and columns:
         raise InputValidationError("columns")
     min_period = _integer(inputs, "min_period_frames", _DEFAULT_MIN_PERIOD, 2, 4096)
     max_period = _integer(inputs, "max_period_frames", _DEFAULT_MAX_PERIOD, 2, 4096)
@@ -86,7 +90,7 @@ def settings(inputs: Dict[str, Any]) -> dict[str, Any]:
     return {
         "frame_count": frame_count,
         "columns": columns,
-        "rows": frame_count // columns,
+        "rows": frame_count // columns if columns else 0,
         "min_period_frames": min_period,
         "max_period_frames": max_period,
         "motion_floor": _number(inputs, "motion_floor", _DEFAULT_MOTION_FLOOR, 0.0, 4.0),
@@ -114,6 +118,16 @@ def apply_settings(prompt: Dict[str, Any], values: dict[str, Any]) -> None:
             "bottom_padding": values["bottom_padding"],
         }
     )
+    prefix = (
+        "LF_Nodes/SpriteLoopCut/"
+        f"{values['canvas_size']}px-content-{values['content_height']}px-"
+        f"bottom-{values['bottom_padding']}px-f{values['frame_count'] or 'every'}"
+    )
+    prompt["save_frames"]["inputs"]["filename_prefix"] = f"{prefix}/frames"
+    if not values["columns"]:
+        prompt.pop("sprite_grid")
+        prompt.pop("save_atlas")
+        return
     prompt["sprite_grid"]["inputs"].update(
         {
             "cell_width": values["canvas_size"],
@@ -130,12 +144,6 @@ def apply_settings(prompt: Dict[str, Any], values: dict[str, Any]) -> None:
             },
         }
     )
-    prefix = (
-        "LF_Nodes/SpriteLoopCut/"
-        f"{values['canvas_size']}px-content-{values['content_height']}px-"
-        f"bottom-{values['bottom_padding']}px-f{values['frame_count']}"
-    )
-    prompt["save_frames"]["inputs"]["filename_prefix"] = f"{prefix}/frames"
     prompt["save_atlas"]["inputs"]["filename_prefix"] = (
         f"{prefix}/atlas-{values['columns']}x{values['rows']}"
     )
@@ -204,12 +212,13 @@ inputs = [
         },
     ),
     _number_cell(
-        "select_loop", "frame_count", "Loop frames", _DEFAULT_FRAME_COUNT, 1, _MAX_FRAME_COUNT, 1,
-        "Frames in the finished loop. The chosen cycle is resampled to exactly this count.",
+        "select_loop", "frame_count", "Loop frames", _DEFAULT_FRAME_COUNT, 0, _MAX_FRAME_COUNT, 1,
+        "Frames in the finished loop. The chosen cycle is resampled to exactly this count; 0 keeps every "
+        "frame of it, at the shot's own rate (with no atlas: Atlas columns 0).",
     ),
     _number_cell(
-        "sprite_grid", "columns", "Atlas columns", _DEFAULT_COLUMNS, 1, _MAX_FRAME_COUNT, 1,
-        "Cells per atlas row; must divide the loop frame count.",
+        "sprite_grid", "columns", "Atlas columns", _DEFAULT_COLUMNS, 0, _MAX_FRAME_COUNT, 1,
+        "Cells per atlas row; must divide the loop frame count. 0 packs no atlas.",
     ),
     _number_cell(
         "select_loop", "min_period_frames", "Shortest cycle", _DEFAULT_MIN_PERIOD, 2, 4096, 1,
@@ -283,11 +292,11 @@ WORKFLOW = WorkflowNode(
     value="Sprite Loop Cut",
     description=(
         "Turn one action shot into a registered sprite loop: the best self-closing "
-        "segment is chosen by seam versus motion, resampled to a fixed frame count, "
+        "segment is chosen by seam versus motion, resampled to a fixed frame count or kept whole, "
         "cut out with RMBG-2.0, cleaned as a loop (background left in gaps cleared, "
         "light edges steadied across frames, the soft edge unblended), registered on "
         "one transparent canvas, and packed into a zero-gap atlas with receipts the "
-        "runtime can trust."
+        "runtime can trust (or the frames alone, with no atlas)."
     ),
     category="Image Processing",
     card=WorkflowCardPresentation(

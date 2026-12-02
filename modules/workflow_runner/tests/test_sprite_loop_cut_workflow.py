@@ -128,6 +128,30 @@ def test_download_keeps_the_placeholder_upload() -> None:
     assert len(prompt["sprite_grid"]["inputs"]["dataset"]["nodes"]) == 4
 
 
+def test_every_frame_with_no_atlas_drops_the_grid(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        workflow_module, "resolve_load_image_reference", lambda inputs, name: "lf/shot.mp4 [input]"
+    )
+    prompt = WORKFLOW.load_prompt()
+    WORKFLOW.configure_prompt(prompt, _inputs(frame_count="0", columns="0"))
+    assert prompt["select_loop"]["inputs"]["target_count"] == 0
+    assert "sprite_grid" not in prompt and "save_atlas" not in prompt
+    assert prompt["save_frames"]["inputs"]["filename_prefix"].endswith("-fevery/frames")
+    assert all(
+        link[0] in prompt
+        for node in prompt.values()
+        for link in node["inputs"].values()
+        if isinstance(link, list) and len(link) == 2 and isinstance(link[0], str)
+    ), "no node reads a dropped one"
+
+
+def test_a_counted_loop_may_drop_its_atlas() -> None:
+    prompt = WORKFLOW.load_prompt()
+    WORKFLOW.configure_download(prompt, {"frame_count": "24", "columns": "0"})
+    assert "sprite_grid" not in prompt and "save_atlas" not in prompt
+    assert prompt["select_loop"]["inputs"]["target_count"] == 24
+
+
 def test_model_readiness_requires_the_local_rmbg2_package() -> None:
     assert len(WORKFLOW.required_model_assets) == 1
     asset = WORKFLOW.required_model_assets[0]
@@ -144,7 +168,9 @@ def test_model_readiness_requires_the_local_rmbg2_package() -> None:
     "overrides, field",
     [
         ({"columns": "5"}, "columns"),
-        ({"columns": "0"}, "columns"),
+        ({"columns": "-1"}, "columns"),
+        ({"frame_count": "0"}, "columns"),
+        ({"frame_count": "-1"}, "frame_count"),
         ({"frame_count": "x"}, "frame_count"),
         ({"max_period_frames": "6"}, "max_period_frames"),
         ({"content_height": "250"}, "content_height"),

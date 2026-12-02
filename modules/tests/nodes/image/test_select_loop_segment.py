@@ -46,6 +46,37 @@ def test_finds_the_planted_period_and_samples_a_closed_cycle() -> None:
     assert receipt["topCandidates"][0]["periodFrames"] == 20
 
 
+def test_target_count_zero_keeps_every_frame_of_the_cycle() -> None:
+    shot = _orbit_shot(120, 20)
+    sampled, receipt = module.select_loop_segment(
+        shot,
+        source_fps=24.0,
+        target_count=0,
+        min_period_frames=12,
+        max_period_frames=96,
+    )
+    selected = receipt["selected"]
+    assert selected["periodFrames"] == 20
+    start = selected["start"]
+    assert receipt["sampledSourceIndices"] == list(range(start, start + 20))
+    assert receipt["everyFrame"] is True
+    assert receipt["targetCount"] == 20, "the frames kept"
+    assert receipt["intendedFps"] == pytest.approx(24.0), "every frame plays at the source's rate"
+    assert torch.equal(sampled, shot[start : start + 20])
+
+
+def test_every_frame_chooses_as_a_count_at_the_shortest_period_does() -> None:
+    shot = _orbit_shot(120, 20)
+    _sampled, counted = module.select_loop_segment(
+        shot, source_fps=24.0, target_count=16, min_period_frames=16, max_period_frames=96
+    )
+    _sampled, every = module.select_loop_segment(
+        shot, source_fps=24.0, target_count=0, min_period_frames=16, max_period_frames=96
+    )
+    assert every["selected"] == counted["selected"]
+    assert counted["everyFrame"] is False
+
+
 def test_prefers_the_shortest_cycle_on_exact_ties() -> None:
     _sampled, receipt = module.select_loop_segment(
         _orbit_shot(120, 20),
@@ -97,7 +128,7 @@ def test_target_count_longer_than_any_period_is_refused() -> None:
     "kwargs",
     [
         {"source_fps": 0.0},
-        {"target_count": 0},
+        {"target_count": -1},
         {"min_period_frames": 1},
         {"max_period_frames": 4},
         {"motion_floor": 9.0},

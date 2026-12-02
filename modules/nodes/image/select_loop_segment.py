@@ -116,7 +116,7 @@ def select_loop_segment(
     analysis_max_edge: int = _DEFAULT_ANALYSIS_MAX_EDGE,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
     source_fps = _positive_float(source_fps, "source_fps")
-    target_count = _integer(target_count, "target_count", minimum=1)
+    target_count = _integer(target_count, "target_count", minimum=0)
     min_period_frames = _integer(min_period_frames, "min_period_frames", minimum=2)
     max_period_frames = _integer(max_period_frames, "max_period_frames", minimum=min_period_frames)
     analysis_max_edge = _integer(analysis_max_edge, "analysis_max_edge", minimum=8)
@@ -144,7 +144,13 @@ def select_loop_segment(
     best = usable[0]
     start = int(best["start"])
     period = int(best["period"])
-    offsets = periodic_sample_indices(period + 1, target_count, "exclude_final_endpoint")
+    # a target of 0 keeps every source frame of the cycle, played at the source's own rate
+    every_frame = target_count == 0
+    offsets = (
+        list(range(period))
+        if every_frame
+        else periodic_sample_indices(period + 1, target_count, "exclude_final_endpoint")
+    )
     indices = [start + offset for offset in offsets]
     sampled = image[indices].contiguous()
     cycle_seconds = float(period) / source_fps
@@ -176,8 +182,9 @@ def select_loop_segment(
             }
             for item in usable[:_TOP_CANDIDATES]
         ],
-        "targetCount": target_count,
-        "intendedFps": float(target_count) / cycle_seconds,
+        "targetCount": len(indices),
+        "everyFrame": every_frame,
+        "intendedFps": float(len(indices)) / cycle_seconds,
         "sampledSourceIndices": indices,
     }
     return sampled, receipt
@@ -218,10 +225,13 @@ class LF_SelectLoopSegment:
                     Input.INTEGER,
                     {
                         "default": 24,
-                        "min": 1,
+                        "min": 0,
                         "max": 4096,
                         "step": 1,
-                        "tooltip": "Frames in the output loop. Periods shorter than this are ignored.",
+                        "tooltip": (
+                            "Frames in the output loop. Periods shorter than this are ignored. "
+                            "0 keeps every source frame of the chosen cycle, at the source's own rate."
+                        ),
                     },
                 ),
                 "min_period_frames": (
@@ -277,7 +287,7 @@ class LF_SelectLoopSegment:
     CATEGORY = CATEGORY
     DESCRIPTION = (
         "Pick the best self-closing loop out of a shot by seam versus motion, then "
-        "resample it to a fixed frame count for a sprite atlas."
+        "resample it to a fixed frame count for a sprite atlas, or keep every frame of it."
     )
     FUNCTION = FUNCTION
     OUTPUT_IS_LIST = (False, False, True)
