@@ -165,6 +165,9 @@ class CpuContractGateTests(unittest.TestCase):
         # Plot chart draws with matplotlib; Speech match reads prosody with librosa.
         self.assertIn("matplotlib==3.10.9", requirements)
         self.assertIn("librosa==0.11.0", requirements)
+        # Speech transcribe resamples with torchaudio; PixelOE reads Lab through kornia when it is installed.
+        self.assertIn("torchaudio==2.7.0+cpu", requirements)
+        self.assertIn("kornia==0.8.3", requirements)
         self.assertNotIn("opencv-python==4.8.0.76", requirements)
 
     def test_release_workflows_reuse_the_same_cpu_gate(self) -> None:
@@ -175,6 +178,12 @@ class CpuContractGateTests(unittest.TestCase):
                 self.assertEqual(
                     workflow.count("scripts/quality/requirements-ci-cpu.txt"),
                     2,
+                )
+                # PixelOE comes from its own pin without its dependencies: its opencv-python would
+                # shadow the headless build, and its slang backend is optional (the torch one runs).
+                self.assertEqual(
+                    workflow.count("python -m pip install --disable-pip-version-check --no-deps -r requirements-pixeloe.txt"),
+                    1,
                 )
                 self.assertEqual(
                     workflow.count("python -I scripts/quality/run_ci_contracts.py"),

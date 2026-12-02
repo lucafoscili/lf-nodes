@@ -2,11 +2,14 @@
 
 # CI-only direct dependency lock for production-importing CPU contracts.
 # Headless OpenCV is API-compatible for these tests and avoids libGL leakage.
+# PixelOE installs from requirements-pixeloe.txt with --no-deps (see the workflows); kornia is its Lab path.
 aiohttp==3.13.0
 aiosqlite==0.22.1
 anyio==4.14.2
 av==17.0.1
 huggingface-hub==1.13.0
+kornia==0.8.3
+kornia_rs==0.1.14
 librosa==0.11.0
 matplotlib==3.10.9
 numpy==1.26.4
@@ -21,6 +24,7 @@ rembg==2.0.55
 requests==2.32.5
 svgwrite==1.4.3
 torch==2.7.0+cpu
+torchaudio==2.7.0+cpu
 torchvision==0.22.0+cpu
 transformers==5.7.0
 vtracer==0.6.15

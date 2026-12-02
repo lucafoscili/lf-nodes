@@ -25,10 +25,15 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: scripts/quality/requirements-ci-cpu.txt
+          cache-dependency-path: |
+            scripts/quality/requirements-ci-cpu.txt
+            requirements-pixeloe.txt
 
       - name: Install pinned CPU contract dependencies
         run: python -m pip install --disable-pip-version-check -r scripts/quality/requirements-ci-cpu.txt
+
+      - name: Install PixelOE without its opencv-python and slangpy
+        run: python -m pip install --disable-pip-version-check --no-deps -r requirements-pixeloe.txt
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

@@ -25,8 +25,10 @@ alone is insufficient. Declare the changed nodes in the case's
    on every push and pull request, and again before publishing; it does not
    establish live hydration or execution. The contracts' manifest lists every
    test file under `modules/tests` and `tests` (its own test refuses one left
-   out), on the pinned `requirements-ci-cpu.txt`, with Node set up first for
-   the Titanic append checks.
+   out), on the pinned `requirements-ci-cpu.txt` and PixelOE from
+   `requirements-pixeloe.txt` installed with `--no-deps` (its opencv-python
+   would shadow the headless build; its torch backend runs without slangpy),
+   with Node set up first for the Titanic append checks.
 2. With Comfy already running, idle and coordinated, run the hydration command
    below and the affected named cases with `--full --case <id>`. Use only the
    resource flags those cases require. `--accept-warm-cache` permits a warm
