@@ -137,6 +137,8 @@ def test_every_frame_with_no_atlas_drops_the_grid(monkeypatch: pytest.MonkeyPatc
     assert prompt["select_loop"]["inputs"]["target_count"] == 0
     assert "sprite_grid" not in prompt and "save_atlas" not in prompt
     assert prompt["save_frames"]["inputs"]["filename_prefix"].endswith("-fevery/frames")
+    required = {cell.node_id for cell in WORKFLOW.outputs if cell.required}
+    assert "save_atlas" not in required and required <= set(prompt), "the Runner asks no output the prompt dropped"
     assert all(
         link[0] in prompt
         for node in prompt.values()

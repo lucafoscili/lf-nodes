@@ -258,7 +258,8 @@ outputs = [
         node_id="save_atlas",
         id="atlas",
         shape="masonry",
-        description="The zero-gap row-major atlas the runtime reads.",
+        description="The zero-gap row-major atlas the runtime reads; none with Atlas columns 0.",
+        required=False,
     ),
     WorkflowCell(
         node_id="display_loop_receipt",
