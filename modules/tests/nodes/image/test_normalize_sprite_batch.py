@@ -371,7 +371,7 @@ def test_heterogeneous_source_pixel_budget_is_summed_before_canvas_work(
     second = _rgba_batch(1, 7, 7)
     _paint(first, 0, left=2, top=2, right=5, bottom=5)
     _paint(second, 0, left=2, top=2, right=4, bottom=4)
-    monkeypatch.setattr(normalizer_module, "MAX_COMPOSITE_PIXELS", 100)
+    monkeypatch.setattr(normalizer_module, "MAX_BATCH_PIXELS", 100)
 
     with pytest.raises(ValueError, match="source image frames"):
         normalizer_module.normalize_sprite_batch(
@@ -480,7 +480,7 @@ def test_pixel_budgets_fail_before_large_allocations(
     source = _rgba_batch(2, 8, 8)
     _paint(source, 0, left=3, top=3, right=4, bottom=4)
     _paint(source, 1, left=3, top=3, right=4, bottom=4)
-    monkeypatch.setattr(normalizer_module, "MAX_COMPOSITE_PIXELS", 300)
+    monkeypatch.setattr(normalizer_module, "MAX_BATCH_PIXELS", 300)
 
     with pytest.raises(ValueError, match="output batch"):
         normalizer_module.normalize_sprite_batch(
@@ -492,7 +492,7 @@ def test_pixel_budgets_fail_before_large_allocations(
             bottom_padding=2,
         )
 
-    monkeypatch.setattr(normalizer_module, "MAX_COMPOSITE_PIXELS", 1_000)
+    monkeypatch.setattr(normalizer_module, "MAX_BATCH_PIXELS", 1_000)
     with pytest.raises(ValueError, match="resized intermediate batch"):
         normalizer_module.normalize_sprite_batch(
             source,
@@ -685,3 +685,11 @@ def test_an_opaque_figure_scaled_stays_opaque_to_the_last_level() -> None:
     inside = alpha[torch.nonzero(alpha > 0.5, as_tuple=True)]
     saved = (inside * 255.0).clamp(0, 255).to(torch.uint8)  # as SaveImage writes it, truncating
     assert float((saved == 255).float().mean()) > 0.99
+
+
+def test_a_loop_of_every_frame_of_a_five_second_cycle_fits_the_batch_budget() -> None:
+    # 120 frames of an 832 x 1216 shot (a five-second cycle at 24 fps, every frame kept) and their 1024 px canvases
+    normalizer_module._validate_total_pixel_budget(120 * 832 * 1216, "source image frames")
+    normalizer_module._validate_pixel_budget(120, 1024, 1024, "normalized sprite frames")
+    with pytest.raises(ValueError, match="safety limit"):
+        normalizer_module._validate_pixel_budget(1000, 1024, 1024, "normalized sprite frames")

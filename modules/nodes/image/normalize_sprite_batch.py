@@ -94,22 +94,27 @@ def _alpha_bounds(alpha: torch.Tensor, frame_index: int) -> _AlphaBounds:
     return _AlphaBounds(left, top, right, bottom)
 
 
+# A batch's own budget: a loop of every frame of a five-second cycle at 24 fps on 1024 px canvases is 126 megapixels,
+# twice the one-picture composite limit; four of it bounds a batch's float32 RGBA copies to about 4 GB each.
+MAX_BATCH_PIXELS = 4 * MAX_COMPOSITE_PIXELS
+
+
 def _validate_pixel_budget(
     batch_size: int,
     height: int,
     width: int,
     label: str,
 ) -> None:
-    if batch_size * height * width > MAX_COMPOSITE_PIXELS:
+    if batch_size * height * width > MAX_BATCH_PIXELS:
         raise ValueError(
-            f"{label} exceeds the {MAX_COMPOSITE_PIXELS:,}-pixel safety limit."
+            f"{label} exceeds the {MAX_BATCH_PIXELS:,}-pixel safety limit."
         )
 
 
 def _validate_total_pixel_budget(total_pixels: int, label: str) -> None:
-    if total_pixels > MAX_COMPOSITE_PIXELS:
+    if total_pixels > MAX_BATCH_PIXELS:
         raise ValueError(
-            f"{label} exceeds the {MAX_COMPOSITE_PIXELS:,}-pixel safety limit."
+            f"{label} exceeds the {MAX_BATCH_PIXELS:,}-pixel safety limit."
         )
 
 
