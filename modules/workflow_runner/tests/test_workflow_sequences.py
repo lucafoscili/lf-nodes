@@ -164,7 +164,7 @@ def test_packaged_registration_is_independent_of_custom_orchestra_order(
     monkeypatch.setattr(
         workflows_module,
         "iter_workflow_definitions",
-        lambda: iter((orchestra, *blocks)),
+        lambda **_: iter((orchestra, *blocks)),
     )
 
     registry_module._register_packaged_workflows()
@@ -191,7 +191,7 @@ def test_packaged_custom_definition_replaces_a_shipped_id(
     monkeypatch.setattr(
         workflows_module,
         "iter_workflow_definitions",
-        lambda: iter((shipped, custom)),
+        lambda **_: iter((shipped, custom)),
     )
 
     with caplog.at_level("WARNING"):
@@ -226,7 +226,7 @@ def test_custom_orchestra_validates_against_final_custom_block_override(
         "iter_workflow_definitions",
         # The orchestra is deliberately discovered first. The block pass must
         # still apply the custom replacement before validating its `image` wire.
-        lambda: iter((orchestra, shipped_cleanup, restage, custom_cleanup)),
+        lambda **_: iter((orchestra, shipped_cleanup, restage, custom_cleanup)),
     )
 
     registry_module._register_packaged_workflows()

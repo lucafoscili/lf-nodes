@@ -3,8 +3,10 @@ import logging
 import os
 from pathlib import Path
 from types import ModuleType
-from typing import Iterable, Iterator, Sequence
+from typing import Callable, Iterable, Iterator, Sequence
 import pkgutil
+
+from ..utils.errors import failure_text
 
 _LOG = logging.getLogger(__name__)
 
@@ -14,6 +16,10 @@ _CUSTOM_ORIGIN = "custom"
 _CUSTOM_COLLECTION = "Custom"
 _ORIGIN_ATTR = "__lf_workflow_origin__"
 _COLLECTION_ATTR = "__lf_workflow_collection__"
+
+# Told each workflow module that cannot be imported or read: its short name and its refusal, a line naming its
+# file and error. The registry keeps them, so the lookup of a workflow that could not be built names its cause.
+RefusalCallback = Callable[[str, str], None]
 
 
 class _WorkflowDefinitionWithProvenance:
@@ -237,9 +243,32 @@ def _discover_custom_module_names(custom_pkg: ModuleType) -> tuple[str, ...]:
     return tuple(sorted(discovered))
 
 
+def _refuse(
+    on_refusal: RefusalCallback | None,
+    name: str,
+    path: object,
+    what: str,
+    exc: BaseException,
+) -> None:
+    """Log one module's failure with its file and traceback in the message, and tell ``on_refusal``."""
+    refusal = f"{path or name}: {what}: {type(exc).__name__}: {exc}"
+    _LOG.error("Workflow Runner module %s refused - %s\n%s", name, refusal, failure_text(exc))
+    if on_refusal is not None:
+        on_refusal(name, refusal)
+
+
+def _custom_module_path(custom_pkg: ModuleType, name: str) -> str:
+    for package_path in custom_pkg.__path__:
+        candidate = Path(package_path) / f"{name}.py"
+        if candidate.is_file():
+            return os.fspath(candidate)
+    return ""
+
+
 def iter_workflow_modules(
     extra_workflow_roots: Iterable[str | Path] | None = None,
     extra_workflow_groups: Iterable[str] | None = None,
+    on_refusal: RefusalCallback | None = None,
 ) -> Iterator[ModuleType]:
     for module_name in _WORKFLOW_MODULES:
         yield _mark_module(
@@ -274,13 +303,21 @@ def iter_workflow_modules(
                     _CUSTOM_ORIGIN,
                     _module_collection(module, resolved_roots, resolved_groups),
                 )
-            except Exception:
-                _LOG.exception("Failed to import Workflow Runner module %s", module_name)
+            except Exception as exc:
+                # One module that cannot be imported is its own failure: the others stay served.
+                _refuse(
+                    on_refusal,
+                    name,
+                    _custom_module_path(custom_pkg, name),
+                    f"failed to import Workflow Runner module {module_name}",
+                    exc,
+                )
                 continue
 
 def iter_workflow_definitions(
     extra_workflow_roots: Iterable[str | Path] | None = None,
     extra_workflow_groups: Iterable[str] | None = None,
+    on_refusal: RefusalCallback | None = None,
 ) -> Iterable[object]:
     """
     Yield each workflow definition exported by the configured workflow modules.
@@ -293,14 +330,30 @@ def iter_workflow_definitions(
     Definition order is only discovery order. The packaged registry resolves
     dependencies in two passes, so custom orchestras may live before or after
     the block modules they compose.
+
+    A module whose definitions raise when read (a lazy ``WORKFLOW`` whose build
+    needs a missing file) is refused alone, logged and told to ``on_refusal``
+    with its file and error; the modules after it are still read.
     """
-    for module in iter_workflow_modules(extra_workflow_roots, extra_workflow_groups):
+    for module in iter_workflow_modules(
+        extra_workflow_roots, extra_workflow_groups, on_refusal
+    ):
         origin = getattr(module, _ORIGIN_ATTR, _SHIPPED_ORIGIN)
         collection = getattr(module, _COLLECTION_ATTR, _SHIPPED_COLLECTION)
-        definitions = getattr(module, "WORKFLOWS", None)
-        if definitions is None:
-            single_definition = getattr(module, "WORKFLOW", None)
-            definitions = () if single_definition is None else (single_definition,)
+        try:
+            definitions = getattr(module, "WORKFLOWS", None)
+            if definitions is None:
+                single_definition = getattr(module, "WORKFLOW", None)
+                definitions = () if single_definition is None else (single_definition,)
+        except Exception as exc:
+            _refuse(
+                on_refusal,
+                module.__name__.rpartition(".")[2],
+                getattr(module, "__file__", None),
+                "its workflow definition could not be built",
+                exc,
+            )
+            continue
 
         if isinstance(definitions, (list, tuple, set)):
             for definition in definitions:

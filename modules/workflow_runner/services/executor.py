@@ -19,7 +19,9 @@ from .registry import (
     WorkflowNode,
     WorkflowSequenceNode,
     get_workflow,
+    unknown_workflow_detail,
 )
+from ..utils.errors import failure_place, failure_text
 from .readiness import (
     READINESS_SETUP_REQUIRED,
     evaluate_declared_model_assets,
@@ -338,7 +340,10 @@ def _prepare_workflow_execution(
     workflow_id = payload.get("workflowId")
     definition = get_workflow(workflow_id or "")
     if definition is None:
-        response = _make_run_payload(detail=f"No workflow found for id '{workflow_id}'.", error_message="unknown_workflow")
+        response = _make_run_payload(
+            detail=unknown_workflow_detail(str(workflow_id or "")),
+            error_message="unknown_workflow",
+        )
         raise WorkflowPreparationError(response, 404)
 
     # Assemblies deliberately own no Comfy graph. Their durable runtime will
@@ -362,8 +367,18 @@ def _prepare_workflow_execution(
         response = _make_run_payload(detail=str(exc), error_message="invalid_input")
         raise WorkflowPreparationError(response, 400) from exc
     except Exception as exc:
-        logging.exception("Failed to prepare workflow '%s': %s", workflow_id, exc)
-        response = _make_run_payload(detail=str(exc), error_message="configuration_failed")
+        # The message carries the place and the traceback itself: a handler writing only the message (ComfyUI-Manager's
+        # user/comfyui.log) drops exc_info, and an OSError from a read or a write names no file of its own.
+        place = failure_place(exc)
+        logging.error(
+            "Failed to prepare workflow '%s' (%s): %s\n%s",
+            workflow_id,
+            getattr(definition, "workflow_path", None) or type(definition).__module__,
+            exc,
+            failure_text(exc),
+        )
+        detail = f"{exc} (at {place})" if place else str(exc)
+        response = _make_run_payload(detail=detail, error_message="configuration_failed")
         raise WorkflowPreparationError(response, 500) from exc
 
     refuse_unloaded_node_types(prompt)

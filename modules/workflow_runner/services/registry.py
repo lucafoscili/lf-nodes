@@ -20,6 +20,7 @@ from .readiness import (
     normalize_model_relative_path,
     selected_input_option_requirements,
 )
+from ..utils.errors import failure_text
 from ..utils.prompt import json_safe, workflow_to_prompt as _workflow_to_prompt
 
 _LOG = logging.getLogger(__name__)
@@ -612,6 +613,15 @@ class WorkflowRegistry:
     def __init__(self) -> None:
         self._definitions: Dict[str, WorkflowNode | WorkflowSequenceNode] = {}
         self._provenance: Dict[str, tuple[str, str]] = {}
+        # Each workflow module or definition that could not be built, by its name: one line naming its file and error.
+        self._refusals: Dict[str, str] = {}
+
+    def refuse(self, name: str, refusal: str) -> None:
+        """Keep what could not be built under ``name``, so a lookup of it says why it is missing."""
+        self._refusals[name] = refusal
+
+    def refusals(self) -> Dict[str, str]:
+        return dict(self._refusals)
 
     @staticmethod
     def _ports(
@@ -1180,7 +1190,7 @@ def _register_packaged_workflows() -> None:
     from ..workflows import iter_workflow_definitions
 
     definitions: list[tuple[object, str, str]] = []
-    for definition in iter_workflow_definitions():
+    for definition in iter_workflow_definitions(on_refusal=REGISTRY.refuse):
         origin = getattr(definition, "origin", "custom")
         collection = getattr(definition, "collection", "Custom")
         definitions.append((definition, origin, collection))
@@ -1189,9 +1199,12 @@ def _register_packaged_workflows() -> None:
     orchestras: list[tuple[object, str, str]] = []
     for definition, origin, collection in definitions:
         if not _is_workflow_definition(definition):
-            raise TypeError(
-                f"Workflow definition '{definition!r}' is not compatible with WorkflowNode."
-            )
+            # One definition of no workflow's shape is its own failure, never the registry's.
+            name = str(getattr(definition, "id", None) or repr(definition))
+            refusal = f"Workflow definition '{definition!r}' is not compatible with WorkflowNode."
+            _LOG.error("Workflow %s refused - %s", name, refusal)
+            REGISTRY.refuse(name, refusal)
+            continue
 
         wrapped_definition = getattr(definition, "_definition", None)
         payload = (
@@ -1209,11 +1222,18 @@ def _register_packaged_workflows() -> None:
     # last-registration-wins extension contract. This also ensures an orchestra
     # validates against the final block override rather than an earlier authority.
     for definition, origin, collection in (*blocks, *orchestras):
-        REGISTRY.register(  # type: ignore[arg-type]
-            definition,
-            origin=origin,
-            collection=collection,
-        )
+        try:
+            REGISTRY.register(  # type: ignore[arg-type]
+                definition,
+                origin=origin,
+                collection=collection,
+            )
+        except Exception as exc:
+            # An orchestra that fails validation (a block it names was refused) is refused alone.
+            name = str(getattr(definition, "id", None) or repr(definition))
+            refusal = f"its registration failed: {type(exc).__name__}: {exc}"
+            _LOG.error("Workflow %s refused - %s\n%s", name, refusal, failure_text(exc))
+            REGISTRY.refuse(name, refusal)
 
 _registered = False
 
@@ -1230,5 +1250,23 @@ def list_workflows() -> List[Dict[str, Any]]:
 def get_workflow(id: str) -> WorkflowNode | WorkflowSequenceNode | None:
     _ensure_registered()
     return REGISTRY.get(id)
+
+def workflow_refusals() -> Dict[str, str]:
+    """Each workflow module or definition that could not be built, by name: one line naming its file and error.
+
+    Read after a lookup (``get_workflow`` or ``list_workflows`` loads the registry); asking it alone loads nothing.
+    """
+    return REGISTRY.refusals()
+
+def unknown_workflow_detail(id: str) -> str:
+    """Why no workflow answers ``id``: the one that could not be built under that name, or every refusal."""
+    refusals = workflow_refusals()
+    if id in refusals:
+        return f"Workflow '{id}' could not be built: {refusals[id]}"
+    detail = f"No workflow found for id '{id}'."
+    if refusals:
+        named = "; ".join(f"{name} ({refusal})" for name, refusal in sorted(refusals.items()))
+        detail += f" {len(refusals)} workflow(s) could not be built: {named}"
+    return detail
 
 # endregion
