@@ -73,6 +73,16 @@ def _install_host_stubs() -> None:
     sd = types.ModuleType("comfy.sd")
     utils = types.ModuleType("comfy.utils")
     model_management = types.ModuleType("comfy.model_management")
+    # A long node's run steps ComfyUI's progress bar and hears its interrupt (ProgressSteps): an inert bar and a run
+    # never interrupted, which a test replaces to watch either.
+    utils.ProgressBar = type("ProgressBar", (), {
+        "__init__": lambda self, total, node_id=None: setattr(self, "total", total),
+        "update": lambda self, value: None,
+        "update_absolute": lambda self, value, total=None, preview=None: None,
+    })
+    model_management.InterruptProcessingException = type("InterruptProcessingException", (BaseException,), {})
+    model_management.processing_interrupted = lambda: False
+    model_management.throw_exception_if_processing_interrupted = lambda: None
     cli_args = types.ModuleType("comfy.cli_args")
     cli_args.args = SimpleNamespace(
         base_directory=None,

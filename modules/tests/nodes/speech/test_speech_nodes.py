@@ -319,3 +319,84 @@ def test_transcribe_refuses_a_folder_it_cannot_read(tmp_path):
         node.on_exec("relative/folder", False, "english", False, "openai/whisper-large-v3-turbo", "r2")
     with pytest.raises(ValueError, match="holds no recording"):
         node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+
+
+class Interrupted(BaseException):
+    """ComfyUI's interrupt, raised as model_management raises it: past any `except Exception`."""
+
+
+@pytest.fixture
+def comfy_run(monkeypatch):
+    """ComfyUI's side of a node's run: the progress bars it is given, the steps each takes, and an interrupt asked
+    once `stop_after` checks have passed."""
+    from types import SimpleNamespace
+
+    from comfy import model_management, utils
+
+    run = SimpleNamespace(bars=[], checks=0, stop_after=None)
+
+    class Bar:
+        def __init__(self, total, node_id=None):
+            self.total, self.steps = total, 0
+            run.bars.append(self)
+
+        def update(self, value):
+            self.steps += value
+
+    def check():
+        run.checks += 1
+        if run.stop_after is not None and run.checks > run.stop_after:
+            raise Interrupted()
+
+    monkeypatch.setattr(utils, "ProgressBar", Bar, raising=False)
+    monkeypatch.setattr(model_management, "throw_exception_if_processing_interrupted", check, raising=False)
+    return run
+
+
+def three_recordings(folder):
+    for name, hertz in (("a.wav", 220), ("b.wav", 330), ("c.wav", 440)):
+        write_tone(folder / name, 0.5, hertz)
+
+
+def test_transcribe_steps_its_progress_bar_per_recording(monkeypatch, tmp_path, comfy_run):
+    """4 December 2026: 2,237 recordings ran 85 minutes with no bar; a step per recording heard, and another per
+    recording's prosody read, the slower half."""
+    three_recordings(tmp_path)
+    seen = []
+
+    def many(recordings, **_options):
+        heard = []
+        for _ in recordings:
+            seen.append(comfy_run.bars[0].steps)
+            heard.append("line")
+        return heard, {"seconds": 0.1}
+
+    monkeypatch.setattr(models, "transcribe_many", many)
+    node = speech_transcribe.LF_SpeechTranscribe()
+    node.on_exec(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
+    assert [(bar.total, bar.steps) for bar in comfy_run.bars] == [(6, 6)], "heard and read, three each"
+    assert seen == [0, 1, 2], "each recording is stepped once heard, before the next is read"
+    node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+    assert [(bar.total, bar.steps) for bar in comfy_run.bars][1:] == [(3, 3)], "heard alone"
+
+
+@pytest.mark.parametrize("stop_after, heard_count, read_count", [(1, 1, 0), (4, 3, 1)])
+def test_transcribe_stops_when_comfy_is_interrupted(monkeypatch, tmp_path, comfy_run, stop_after, heard_count,
+                                                    read_count):
+    """4 December 2026: an 85-minute run was deaf to ComfyUI's interrupt; it is heard before each recording, while
+    Whisper hears them and while their prosody is read."""
+    three_recordings(tmp_path)
+    heard, read = [], []
+
+    def many(recordings, **_options):
+        for _ in recordings:
+            heard.append("line")
+        return list(heard), {"seconds": 0.1}
+
+    monkeypatch.setattr(models, "transcribe_many", many)
+    monkeypatch.setattr(prosody, "prosody", lambda *_args: read.append(1) or {})
+    comfy_run.stop_after = stop_after
+    with pytest.raises(Interrupted):
+        speech_transcribe.LF_SpeechTranscribe().on_exec(str(tmp_path), False, "english", True,
+                                                        "openai/whisper-large-v3-turbo", "r2")
+    assert (len(heard), len(read)) == (heard_count, read_count)

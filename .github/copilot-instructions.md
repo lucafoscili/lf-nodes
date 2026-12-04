@@ -28,6 +28,10 @@
   `safe_send_sync("foobar", payload, node_id)`;
   `LF_FooBar` maps to `lf-foobar`. Do not call `PromptServer` directly from a
   published node for UI feedback.
+- A node that loops over many items (files, lines, frames) walks them through
+  `ProgressSteps(total).each(items)` (`modules/utils/helpers/comfy`): it hears
+  ComfyUI's interrupt before each item and steps the node's progress bar after
+  it. A run of several passes shares one instance, its total counting each.
 - Live events are transient. Return final history/Runner state through
   `ui.lf_output` and reuse the final live payload. Nodes with no useful final
   observational state need neither an event nor a history payload.

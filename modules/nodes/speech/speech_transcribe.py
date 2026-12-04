@@ -8,7 +8,7 @@ import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import ProgressSteps, safe_send_sync
 from ...utils.helpers.speech import models, prosody
 
 RECEIPT_SCHEMA = "lf.speech_transcribe.receipt.v1"
@@ -71,10 +71,13 @@ class LF_SpeechTranscribe:
             prosody.require()
         asr_revision = models.revision_of(models.RECOGNIZERS, asr_model, asr_revision)
         root, files = recordings_in(dir, bool(subdir))
+        # One step per recording heard, and one more per recording's prosody read (librosa's pyin on the CPU, the
+        # slower half: 4 December 2026, 71 of 85 minutes for 2,237 lines); ComfyUI's interrupt is heard before each.
+        steps = ProgressSteps(len(files) * (2 if with_prosody else 1))
         read_back = []
 
         def each():
-            for path in files:
+            for path in steps.each(files):
                 waveform, rate = read(path)
                 read_back.append((path, waveform, rate))
                 yield waveform, rate
@@ -82,7 +85,8 @@ class LF_SpeechTranscribe:
         heard, timing = models.transcribe_many(each(), repo=asr_model, revision=asr_revision,
                                                language=(language or "").strip())
         recordings = []
-        for (path, waveform, rate), transcript in zip(read_back, heard):
+        pairs = zip(read_back, heard)
+        for (path, waveform, rate), transcript in (steps.each(pairs) if with_prosody else pairs):
             recordings.append({"file": path.relative_to(root).as_posix(), "seconds": round(waveform.numel() / rate, 3),
                                "transcript": transcript,
                                "prosody": prosody.prosody(waveform, rate) if with_prosody else None})
