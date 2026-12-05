@@ -343,7 +343,8 @@ inputs:
   `lf_nodes.workflow_id` into it last.
 - `gatePass` (optional) reaches the run gate's command as
   `WORKFLOW_RUNNER_GATE_PASS`, so a caller inside the scheduler's own allocation
-  passes it; it is not part of the submission's identity.
+  passes it; it is not part of the submission's identity. An orchestra hands it
+  to each of its stages.
 
 A queued run answers `202`. Without a `submissionId` the body is
 `{"run_id": "<ComfyUI prompt id>"}`; with one it is:

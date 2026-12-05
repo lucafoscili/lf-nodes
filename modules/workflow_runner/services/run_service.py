@@ -358,6 +358,7 @@ async def _run_sequence_workflow(
             inputs,
             owner_id=owner_id,
             parent_run_id=parent_run_id,
+            gate_pass=_gate_pass(payload),
         )
     except BaseException as exc:
         error = str(exc) or type(exc).__name__

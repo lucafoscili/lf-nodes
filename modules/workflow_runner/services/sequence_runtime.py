@@ -41,6 +41,9 @@ WorkflowResolver = Callable[[str], Any]
 
 _locks: dict[str, asyncio.Lock] = {}
 _supervisors: dict[str, asyncio.Task[dict[str, Any]]] = {}
+# The gate pass a sequence's caller sent (run_gate's gatePass), handed to each of its stages so the gate lets them
+# through as it let the caller; it names a live allocation, so it is kept in memory only, never in the sequence's state.
+_gate_passes: dict[str, str] = {}
 LOG = logging.getLogger(__name__)
 
 
@@ -1310,6 +1313,7 @@ async def advance_sequence_execution(
                 "workflowId": stage["workflow_id"],
                 "inputs": stage_inputs,
                 "submissionId": stage["child_submission_id"],
+                **({"gatePass": _gate_passes[parent_run_id]} if parent_run_id in _gate_passes else {}),
             }
             try:
                 response = await _invoke_runner(runner, child_payload, record.owner_id)
@@ -1552,6 +1556,7 @@ def schedule_sequence_execution(
             completed.exception()
         if _supervisors.get(parent_run_id) is completed:
             _supervisors.pop(parent_run_id, None)
+            _gate_passes.pop(parent_run_id, None)
 
     task.add_done_callback(forget)
     return task
@@ -1568,6 +1573,7 @@ async def start_sequence_execution(
     child_runner: ChildRunner | None = None,
     child_canceller: ChildCanceller | None = None,
     poll_interval: float = 0.25,
+    gate_pass: str | None = None,
 ) -> dict[str, Any]:
     snapshot = await create_sequence_execution(
         definition,
@@ -1578,6 +1584,8 @@ async def start_sequence_execution(
         workflow_resolver=workflow_resolver,
     )
     if snapshot["status"] not in _TERMINAL_STATUSES:
+        if gate_pass:
+            _gate_passes[snapshot["parent_run_id"]] = gate_pass
         schedule_sequence_execution(
             snapshot["parent_run_id"],
             child_runner=child_runner,
@@ -1938,6 +1946,7 @@ async def stop_sequence_supervisors() -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
     _supervisors.clear()
     _locks.clear()
+    _gate_passes.clear()
 
 
 __all__ = [

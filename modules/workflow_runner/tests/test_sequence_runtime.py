@@ -836,6 +836,42 @@ async def test_an_optional_final_output_the_last_stage_drops_leaves_the_parent_g
     assert parent is not None and set(parent.result["body"]["payload"]["history"]["outputs"]) == {"save"}
 
 
+async def test_a_callers_gate_pass_reaches_every_stage() -> None:
+    """The 5.3.0 review (5 December 2026): an orchestra sent with gatePass from inside the scheduler's own allocation
+    submitted its stages without it, so the gate held each stage until that allocation ended, while its caller waited
+    inside it for the result."""
+    definition = _declared_sequence(
+        _stage("prepare", "prepare_block", _literal("mode", "prepare")),
+        _stage("finish", "finish_block", _literal("mode", "finish")),
+    )
+    payloads = []
+
+    async def run_child(payload, *, owner_id):
+        payloads.append(payload)
+        run_id = f"gate-pass-child-{len(payloads)}"
+        await _create_bound_child(payload, run_id, owner_id)
+        await job_store.set_job_status(
+            run_id, job_store.JobStatus.SUCCEEDED, result=_result(payload["workflowId"])
+        )
+        return {"run_id": run_id}
+
+    parent_id = "lf-sequence:gate-pass"
+    await sequence_runtime.start_sequence_execution(
+        definition,
+        {},
+        parent_run_id=parent_id,
+        output_node_resolver=lambda _workflow_id, _output_id: "save",
+        workflow_resolver=_empty_block,
+        child_runner=run_child,
+        poll_interval=0,
+        gate_pass="4242",
+    )
+    terminal = await sequence_runtime._supervisors[parent_id]
+
+    assert terminal["status"] == "succeeded", terminal.get("error")
+    assert [payload.get("gatePass") for payload in payloads] == ["4242", "4242"]
+
+
 async def test_unbound_block_controls_receive_frozen_semantic_defaults() -> None:
     from modules.workflow_runner.services.registry import WorkflowCell
 
