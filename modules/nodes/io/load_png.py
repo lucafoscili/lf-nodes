@@ -57,10 +57,14 @@ class LF_LoadPNG:
             },
             "optional": {
                 "ui_widget": (Input.LF_MASONRY, {"default": {}}),
+                # A socket, not a widget: a widget here would take an older workflow's saved ui_widget value, since
+                # LF's widget comes after a node's own widgets in its saved values.
                 "preview": (Input.BOOLEAN, {
                     "default": True,
-                    "tooltip": ("Show the PNG in the node and keep it in the run's output history. Turn it off where "
-                                "a workflow loads many pictures, so its outputs hold only what it makes."),
+                    "forceInput": True,
+                    "tooltip": ("Show the PNG in the node and keep it in the run's output history (on when "
+                                "unconnected). Connect False where a workflow loads many pictures, so its outputs "
+                                "hold only what it makes."),
                 }),
             },
             "hidden": {"node_id": "UNIQUE_ID"},

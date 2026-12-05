@@ -21,6 +21,10 @@
 - Published input type/key/default/required placement and output
   index/type/name/list flag are API. Snapshot the prior schema, append missing
   outputs, and never reorder, prepend, or silently retag existing sockets.
+- An input added to a published node that has an LF `ui_widget` is a socket
+  (`forceInput`), not a widget: LF's widget follows a node's own widgets in its
+  saved `widgets_values`, so a new widget takes an older workflow's ui_widget
+  value (Load PNG's `preview` read 5.2.0's `{}` as off).
 
 ## UI, previews, and headless behavior
 

@@ -138,6 +138,10 @@ def test_published_schemas():
     assert load.INPUT_TYPES()["optional"]["ui_widget"][0] == "LF_MASONRY"
     assert load.INPUT_TYPES()["optional"]["preview"][0] == "BOOLEAN"
     assert load.INPUT_TYPES()["optional"]["preview"][1]["default"] is True
+    # A socket, never a widget: LF's widget is added after a node's own widgets, so a widget appended to a published
+    # node takes the ui_widget's saved value from an older workflow (5 December 2026, Titanic's cpu.png-stored-values:
+    # 5.2.0's saved {} became preview=False, and the node lost its preview without a word).
+    assert load.INPUT_TYPES()["optional"]["preview"][1].get("forceInput") is True
     assert load.RETURN_NAMES == ("image", "alpha", "bit_depth", "receipt", "image_list")
     assert load.RETURN_TYPES == ("IMAGE", "MASK", "INT", "JSON", "IMAGE")
     assert load.OUTPUT_IS_LIST == (False, False, False, False, True)
