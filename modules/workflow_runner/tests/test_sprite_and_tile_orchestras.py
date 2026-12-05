@@ -108,7 +108,7 @@ def test_sprite_loop_plan_hands_the_saved_video_to_the_cut() -> None:
     assert source["output_node_id"] == "save"
     assert plan["final_outputs"] == [
         {"output_id": "frames", "output_node_id": "save_frames"},
-        {"output_id": "atlas", "output_node_id": "save_atlas"},
+        {"output_id": "atlas", "output_node_id": "save_atlas", "required": False},
         {"output_id": "loop_receipt", "output_node_id": "display_loop_receipt"},
         {"output_id": "clean_receipt", "output_node_id": "display_clean_receipt"},
         {

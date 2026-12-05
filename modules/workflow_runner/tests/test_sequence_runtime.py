@@ -764,6 +764,78 @@ async def test_missing_declared_final_output_fails_the_parent() -> None:
     assert parent.result is None
 
 
+async def test_an_optional_final_output_the_last_stage_drops_leaves_the_parent_green() -> None:
+    # Sprite Loop from One Still with Atlas columns 0: Sprite Loop Cut drops its atlas save, an optional output, and
+    # the orchestra still declares it among its final outputs; only a required one missing fails the parent.
+    from modules.workflow_runner.services.registry import (
+        WorkflowSequenceLiteralBinding,
+        WorkflowSequenceNode,
+        WorkflowSequenceStage,
+    )
+
+    definition = WorkflowSequenceNode(
+        id="optional_output",
+        value="Optional output",
+        description="An optional declared output may be absent.",
+        category="Tests",
+        inputs=(),
+        stages=(
+            WorkflowSequenceStage(
+                id="prepare",
+                workflow_id="prepare_block",
+                bindings=(WorkflowSequenceLiteralBinding("mode", "prepare"),),
+            ),
+            WorkflowSequenceStage(
+                id="cut",
+                workflow_id="cut_block",
+                bindings=(WorkflowSequenceLiteralBinding("mode", "cut"),),
+            ),
+        ),
+        final_output_ids=("frames", "atlas"),
+    )
+    blocks = {
+        "prepare_block": SimpleNamespace(inputs=()),
+        "cut_block": SimpleNamespace(
+            inputs=(),
+            outputs=(
+                SimpleNamespace(id="frames", node_id="save", required=True),
+                SimpleNamespace(id="atlas", node_id="save_atlas", required=False),
+            ),
+        ),
+    }
+    calls = 0
+
+    async def run_child(payload, *, owner_id):
+        nonlocal calls
+        calls += 1
+        run_id = f"optional-output-child-{calls}"
+        await _create_bound_child(payload, run_id, owner_id)
+        await job_store.set_job_status(
+            run_id,
+            job_store.JobStatus.SUCCEEDED,
+            result=_result(payload["workflowId"]),
+        )
+        return {"run_id": run_id}
+
+    parent_id = "lf-sequence:optional-final-output"
+    await sequence_runtime.create_sequence_execution(
+        definition,
+        {},
+        parent_run_id=parent_id,
+        output_node_resolver=lambda _workflow_id, output_id: {"frames": "save", "atlas": "save_atlas"}[output_id],
+        workflow_resolver=blocks.__getitem__,
+    )
+    terminal = await sequence_runtime.drive_sequence_execution(
+        parent_id,
+        child_runner=run_child,
+        poll_interval=0,
+    )
+
+    assert terminal["status"] == "succeeded", terminal.get("error")
+    parent = await job_store.get_job(parent_id)
+    assert parent is not None and set(parent.result["body"]["payload"]["history"]["outputs"]) == {"save"}
+
+
 async def test_unbound_block_controls_receive_frozen_semantic_defaults() -> None:
     from modules.workflow_runner.services.registry import WorkflowCell
 

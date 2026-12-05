@@ -493,6 +493,13 @@ def normalize_sequence_definition(
         if isinstance(raw_final_output_ids, (str, bytes)):
             raise TypeError("sequence final output ids must be a sequence")
         final_outputs = []
+        # An output the final block declares optional (required=False) may be absent from its run, as Sprite Loop
+        # Cut's atlas is with Atlas columns 0; it is marked so, and only a required one missing fails the parent.
+        optional_ids = {
+            str(getattr(cell, "id", ""))
+            for cell in getattr(resolve_workflow(normalized_stages[-1]["workflow_id"]), "outputs", ()) or ()
+            if getattr(cell, "required", True) is False
+        }
         for raw_output_id in raw_final_output_ids:
             output_id = _bounded_id(raw_output_id, "sequence final output id")
             output_node_id = resolve_output(
@@ -501,7 +508,11 @@ def normalize_sequence_definition(
             if not isinstance(output_node_id, str) or not output_node_id:
                 raise ValueError("final output resolver returned an invalid node id")
             final_outputs.append(
-                {"output_id": output_id, "output_node_id": output_node_id}
+                {
+                    "output_id": output_id,
+                    "output_node_id": output_node_id,
+                    **({"required": False} if output_id in optional_ids else {}),
+                }
             )
     plan_authority = {
         "sequence_id": sequence_id,
@@ -682,13 +693,17 @@ def _project_final_child_result(state: Mapping[str, Any], result: Any) -> Any:
             "sequence_output_missing",
             "the final stage returned no output map",
         )
-    missing = [node_id for node_id in node_ids if node_id not in outputs]
+    required_ids = {
+        str(item.get("output_node_id") or "") for item in final_outputs if item.get("required", True) is not False
+    }
+    missing = [node_id for node_id in node_ids if node_id not in outputs and node_id in required_ids]
     if missing:
         raise SequenceExecutionError(
             "sequence_output_missing",
             "the final stage did not produce declared output node(s): "
             + ", ".join(missing),
         )
+    node_ids = [node_id for node_id in node_ids if node_id in outputs]
     history["outputs"] = {node_id: deepcopy(outputs[node_id]) for node_id in node_ids}
     preferred_output = payload.get("preferred_output")
     if preferred_output is not None and str(preferred_output) not in node_ids:
