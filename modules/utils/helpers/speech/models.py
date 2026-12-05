@@ -214,6 +214,17 @@ def transcribe(audio: torch.Tensor, audio_rate: int, *, repo: str, revision: str
     return heard[0], timing
 
 
+def _whisper_features(processor, samples: np.ndarray):
+    """Whisper's features for the whole recording, and what its generation needs beside them: a recording past its
+    30-second window goes whole, with its attention mask, through long-form generation (which needs its timestamps);
+    a shorter one is padded to the window. The extractor's default truncation would cut every recording at 30 s."""
+    features = processor(samples, sampling_rate=WHISPER_RATE, return_tensors="pt", truncation=False,
+                         padding="longest", return_attention_mask=True)
+    if features.input_features.shape[-1] <= processor.feature_extractor.nb_max_frames:
+        return processor(samples, sampling_rate=WHISPER_RATE, return_tensors="pt"), {}
+    return features, {"attention_mask": features.attention_mask, "return_timestamps": True}
+
+
 def transcribe_many(recordings, *, repo: str, revision: str, language: str) -> tuple[list[str], dict]:
     """What Whisper hears in each of `recordings` (waveform and rate pairs, read as they are iterated), its model
     loaded once for them all."""
@@ -230,10 +241,12 @@ def transcribe_many(recordings, *, repo: str, revision: str, language: str) -> t
         model = WhisperForConditionalGeneration.from_pretrained(str(folder), torch_dtype=dtype).to(where).eval()
         try:
             for audio, audio_rate in recordings:
-                features = processor(resampled(audio, audio_rate, WHISPER_RATE).numpy(), sampling_rate=WHISPER_RATE,
-                                     return_tensors="pt").input_features.to(where, dtype)
+                features, long_form = _whisper_features(processor, resampled(audio, audio_rate, WHISPER_RATE).numpy())
+                long_form = {name: value.to(where) if torch.is_tensor(value) else value
+                             for name, value in long_form.items()}
                 with torch.inference_mode():
-                    tokens = model.generate(features, language=language or None, task="transcribe")
+                    tokens = model.generate(features.input_features.to(where, dtype), language=language or None,
+                                            task="transcribe", **long_form)
                 heard.append(processor.batch_decode(tokens, skip_special_tokens=True)[0].strip())
         finally:
             let_go(model)

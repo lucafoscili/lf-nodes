@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import sys
+from contextlib import nullcontext
 
 import numpy as np
 import pytest
@@ -400,3 +401,48 @@ def test_transcribe_stops_when_comfy_is_interrupted(monkeypatch, tmp_path, comfy
         speech_transcribe.LF_SpeechTranscribe().on_exec(str(tmp_path), False, "english", True,
                                                         "openai/whisper-large-v3-turbo", "r2")
     assert (len(heard), len(read)) == (heard_count, read_count)
+
+
+@pytest.mark.parametrize("seconds, frames, long_form", [(5.0, 3000, False), (45.0, 4500, True)])
+def test_whisper_hears_a_recording_past_thirty_seconds_whole(monkeypatch, seconds, frames, long_form):
+    """5 December 2026, the 5.3.0 review: Whisper's feature extractor cut every recording at 30 seconds (its default
+    truncation), so a 45-second line's transcript stopped at 30 with its receipt saying 45. A longer one goes whole,
+    with its attention mask, through Whisper's long-form generation; a shorter one keeps the 30-second window."""
+    transformers = pytest.importorskip("transformers")
+    extractor = transformers.WhisperFeatureExtractor()
+    seen = {}
+
+    class Processor:
+        feature_extractor = extractor
+
+        def __call__(self, *args, **kwargs):
+            return extractor(*args, **kwargs)
+
+        @staticmethod
+        def batch_decode(tokens, skip_special_tokens):
+            return ["every word"]
+
+    class Model:
+        def to(self, *_args):
+            return self
+
+        def eval(self):
+            return self
+
+        def generate(self, features, **kwargs):
+            seen["frames"] = features.shape[-1]
+            seen["kwargs"] = kwargs
+            return torch.zeros((1, 2), dtype=torch.long)
+
+    monkeypatch.setattr(models, "snapshot", lambda *_args, **_kwargs: "whisper")
+    monkeypatch.setattr(transformers.WhisperProcessor, "from_pretrained", lambda *_args, **_kwargs: Processor())
+    monkeypatch.setattr(transformers.WhisperForConditionalGeneration, "from_pretrained",
+                        lambda *_args, **_kwargs: Model())
+    monkeypatch.setattr(models, "running", lambda _repo: nullcontext(torch.device("cpu")))
+    clip = tone(seconds)
+    heard, _timing = models.transcribe_many([(clip["waveform"][0], clip["sample_rate"])],
+                                            repo="openai/whisper-large-v3-turbo", revision="r", language="english")
+    assert heard == ["every word"]
+    assert seen["frames"] == frames, "the whole recording reaches Whisper"
+    assert seen["kwargs"].get("return_timestamps", False) is long_form
+    assert ("attention_mask" in seen["kwargs"]) is long_form
