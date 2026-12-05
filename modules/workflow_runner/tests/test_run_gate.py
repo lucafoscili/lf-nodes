@@ -215,6 +215,26 @@ async def test_a_held_run_gets_its_card_at_once_and_reaches_comfyui_only_when_th
     assert run_gate.held_runs() == []
 
 
+async def test_a_released_run_stays_held_until_comfyui_has_it(monkeypatch):
+    """The 5.3.0 review (5 December 2026): drain let go of a run before posting it, so a reconciler pass during the
+    post saw a pending run neither held nor in Core's queue or history, and could mark it lost while Core ran it."""
+    from modules.workflow_runner.services import run_gate, run_service
+
+    runner = Runner(monkeypatch, [run_gate.GateVerdict(True, "the card is taken until 05:42"), run_gate.GateVerdict(False)])
+    post, held_while_posting = run_service.post_workflow_submission, []
+
+    async def posting(submission):
+        held_while_posting.append([run.prompt_id for run in run_gate.held_runs()])
+        return await post(submission)
+
+    monkeypatch.setattr(run_service, "post_workflow_submission", posting)
+    run_id = (await runner.submit("still"))["run_id"]
+    await runner.drain()
+
+    assert held_while_posting == [[run_id]]
+    assert run_gate.held_runs() == []
+
+
 async def test_held_runs_go_in_order_and_a_new_run_waits_behind_them(monkeypatch):
     from modules.workflow_runner.services import run_gate
 

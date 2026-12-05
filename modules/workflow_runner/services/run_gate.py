@@ -53,6 +53,9 @@ class HeldRun:
 
 
 _HELD: list[HeldRun] = []
+# The run drain is posting to Core: still held (the reconciler leaves it alone until Core has it), and past
+# cancelling here, since Core may already have it; Stop then reaches it through Core.
+_RELEASING: Optional[HeldRun] = None
 _DRAIN: Optional[asyncio.Task] = None
 _LAST_FAILURE = ""
 
@@ -147,26 +150,31 @@ def cancel_held(prompt_id: str) -> bool:
     """Drop a held run before it reaches ComfyUI; False when it is not held."""
 
     for index, run in enumerate(_HELD):
-        if run.prompt_id == prompt_id:
+        if run.prompt_id == prompt_id and run is not _RELEASING:
             del _HELD[index]
             return True
     return False
 
 
 async def drain(sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep) -> None:
-    """Release held runs in order while the gate lets the first through; otherwise keep each one's reason current."""
+    """Release held runs in order while the gate lets the first through; otherwise keep each one's reason current.
+    A released run stays held until its post returns, so the reconciler never finds it in neither place."""
 
+    global _RELEASING
     while _HELD:
         head = _HELD[0]
         verdict = await read_gate(head.gate_pass)
         if not _HELD or _HELD[0] is not head:
             continue  # cancelled meanwhile
         if verdict is None or not verdict.hold:
-            _HELD.pop(0)
+            _RELEASING = head
             try:
                 await head.release(head)
             except Exception:
                 LOG.exception("Workflow Runner gate: held run %s could not be released", head.prompt_id)
+            finally:
+                _RELEASING = None
+                _HELD[:] = [run for run in _HELD if run is not head]
             continue
         for run in list(_HELD):
             if run.reason != verdict.reason:
@@ -179,8 +187,9 @@ async def drain(sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep) -> Non
 
 
 def reset_for_tests() -> None:
-    global _DRAIN, _LAST_FAILURE
+    global _DRAIN, _LAST_FAILURE, _RELEASING
     _HELD.clear()
+    _RELEASING = None
     if _DRAIN is not None and not _DRAIN.done():
         _DRAIN.cancel()
     _DRAIN, _LAST_FAILURE = None, ""
