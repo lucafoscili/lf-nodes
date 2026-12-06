@@ -184,8 +184,8 @@ def _store_generated(data: bytes, extension: str) -> tuple[str, str, str, str]:
                 delete=False,
             ) as temporary:
                 temporary.write(data)
-                # No os.fsync: the preview is a disposable cache whose bytes are compared on every read and rewritten
-                # when they differ, and an external input volume waking from idle refuses the flush (EBADF on Windows).
+                # No os.fsync: the preview is a disposable cache whose bytes are compared and rewritten whenever its node
+                # stores it again, and an external input volume waking from idle refuses the flush (EBADF on Windows).
                 temporary_path = temporary.name
             os.replace(temporary_path, destination)
         finally:
