@@ -156,6 +156,37 @@ async def test_prepare_preserves_ordinary_extra_data_but_seals_lf_provenance(
     assert request.queue_body["client_id"] == request.client_id
 
 
+async def test_front_puts_the_run_at_the_front_of_comfys_queue(monkeypatch):
+    # A short run asks to go ahead of a long one already queued: ComfyUI's /prompt
+    # takes "front" for that, and the envelope carries it only when asked.
+    from modules.workflow_runner.services import executor
+    from modules.workflow_runner.services.executor import WorkflowPreparationError
+
+    async def validate(*args, **kwargs):
+        return True, "", ("save",), ()
+
+    prompt = {"save": {"class_type": "SaveImage", "inputs": {}}}
+    monkeypatch.setattr(
+        executor,
+        "get_settings",
+        lambda: SimpleNamespace(COMFY_BACKEND_URL="http://127.0.0.1:8188"),
+    )
+    monkeypatch.setattr(executor.execution, "validate_prompt", validate)
+
+    async def body(**extra):
+        payload = {"workflowId": "wf-front", "inputs": {}, **extra}
+        request = await executor.prepare_workflow_submission(payload, (SimpleNamespace(), prompt))
+        assert json.loads(request.queue_body_json) == request.queue_body
+        return request.queue_body
+
+    assert (await body(front=True))["front"] is True
+    assert "front" not in await body()
+    assert "front" not in await body(front=False)
+    with pytest.raises(WorkflowPreparationError) as refused:
+        await body(front="yes")
+    assert refused.value.response_body["payload"]["error"]["message"] == "invalid_front"
+
+
 async def test_unexpected_finalize_error_drains_before_recording_failure(monkeypatch):
     from modules.workflow_runner.services import run_service
     from modules.workflow_runner.services.job_store import JobStatus

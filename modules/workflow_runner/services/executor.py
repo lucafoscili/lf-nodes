@@ -932,11 +932,23 @@ async def prepare_workflow_submission(
         )
         raise WorkflowPreparationError(response, 400)
 
+    # ``front`` asks ComfyUI to run the prompt ahead of those already queued,
+    # as its /prompt does: a short run need not wait behind a long batch.
+    front = payload.get("front", False)
+    if not isinstance(front, bool):
+        response = _make_run_payload(
+            detail="front must be true or false",
+            error_message="invalid_front",
+        )
+        raise WorkflowPreparationError(response, 400)
+
     # Caller metadata stays available, but trusted LF provenance is written
     # last so the request cannot replace it.
     extra_data = dict(raw_extra_data)
     extra_data["lf_nodes"] = {"workflow_id": workflow_id}
     body = {"prompt": prompt, "client_id": client_id, "extra_data": extra_data}
+    if front:
+        body["front"] = True
     return WorkflowSubmissionRequest(
         workflow_id=workflow_id,
         owner_id=owner_id,
