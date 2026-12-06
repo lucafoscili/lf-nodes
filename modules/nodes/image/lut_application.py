@@ -5,6 +5,7 @@ import numpy as np
 import torch
 
 from . import CATEGORY
+from ...utils.core import colour
 from ...utils.constants import BLUE_CHANNEL_ID, FUNCTION, GREEN_CHANNEL_ID, Input, RED_CHANNEL_ID
 from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.conversion import numpy_to_tensor, tensor_to_numpy
@@ -199,7 +200,7 @@ class LF_LUTApplication:
 
             if preserve_neutral_highlights and neutral_strength > 0:
                 # Luma estimate (Rec.709)
-                luma = 0.2126 * adjusted_np_float[:, :, 0] + 0.7152 * adjusted_np_float[:, :, 1] + 0.0722 * adjusted_np_float[:, :, 2]
+                luma = colour.luma(adjusted_np_float)
                 # Near-neutral chroma check
                 delta = (np.max(adjusted_np_float, axis=2) - np.min(adjusted_np_float, axis=2))
                 mask = (luma >= 230.0) & (delta <= 12.0)

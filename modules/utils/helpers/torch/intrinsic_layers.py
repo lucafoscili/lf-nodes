@@ -19,6 +19,7 @@ import numpy as np
 import torch
 
 from ...allowed_path import is_safe_name
+from ...core.colour import encoded
 
 LOG = logging.getLogger(__name__)
 SCHEMA = 'lf.intrinsic-layers.v1'
@@ -99,8 +100,8 @@ def _no_console_prompts():
 
 
 def to_display(linear: np.ndarray) -> np.ndarray:
-    linear = np.clip(linear, 0, None)
-    return np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * np.power(linear, 1 / 2.4) - 0.055)
+    """Linear light as sRGB-encoded values, clipped below at 0 and not above."""
+    return encoded(np.clip(linear, 0, None), clamp=False)
 
 
 def decompose(image: torch.Tensor, release: str, *, resize_conf: float | None = 0.0, base_size: int = 384,

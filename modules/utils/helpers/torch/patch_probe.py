@@ -14,6 +14,8 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
+from ...core.colour import luma
+
 SCHEMA = 'lf.patch-probe.v1'
 CROPS = ('none', 'center')
 PATCH_SIZE = 16
@@ -228,7 +230,7 @@ def probability_map(logits, grid, size, crop):
 def paint(image, probability, covered):
     """The frame's grey luma, orange where it reads as label 1 and blue as label 0, by how sure the probe is."""
     rgb = image[..., :3].detach().to(device='cpu', dtype=torch.float32).clamp(0.0, 1.0)
-    grey = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]) * 0.8 + 0.1
+    grey = luma(rgb) * 0.8 + 0.1
     base = grey[..., None].expand(*grey.shape, 3)
     colour = torch.where(probability[..., None] >= 0.5, torch.tensor(POSITIVE), torch.tensor(NEGATIVE))
     alpha = ((probability - 0.5).abs() * 2.0 * covered * PAINT_STRENGTH)[..., None]

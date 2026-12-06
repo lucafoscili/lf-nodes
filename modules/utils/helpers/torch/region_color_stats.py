@@ -5,23 +5,13 @@ import math
 
 import torch
 
+from ...core import colour
+
 
 def srgb_to_lab(rgb: torch.Tensor) -> torch.Tensor:
-    """Decode IEC sRGB and convert to CIE Lab with the D65 2-degree white."""
+    """Decode IEC sRGB and convert to CIE Lab with the D65 2-degree white (float64, on the CPU)."""
     rgb = rgb.detach().to(device="cpu", dtype=torch.float64)
-    linear = torch.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    matrix = rgb.new_tensor([
-        [0.4124564, 0.3575761, 0.1804375],
-        [0.2126729, 0.7151522, 0.0721750],
-        [0.0193339, 0.1191920, 0.9503041],
-    ])
-    xyz = (linear @ matrix.T) / rgb.new_tensor([0.95047, 1.0, 1.08883])
-    delta = 6 / 29
-    f = torch.where(xyz > delta ** 3, xyz.clamp_min(0).pow(1 / 3),
-                    xyz / (3 * delta ** 2) + 4 / 29)
-    return torch.stack((116 * f[..., 1] - 16,
-                        500 * (f[..., 0] - f[..., 1]),
-                        200 * (f[..., 1] - f[..., 2])), dim=-1)
+    return torch.from_numpy(colour.lab(colour.linear_light(rgb.numpy())))
 
 
 def lab_to_srgb(lab: torch.Tensor) -> torch.Tensor:
@@ -31,18 +21,7 @@ def lab_to_srgb(lab: torch.Tensor) -> torch.Tensor:
     caller decides how to clip and report them.
     """
     lab = lab.detach().to(device="cpu", dtype=torch.float64)
-    fy = (lab[..., 0] + 16) / 116
-    f = torch.stack((fy + lab[..., 1] / 500, fy, fy - lab[..., 2] / 200), dim=-1)
-    delta = 6 / 29
-    xyz = torch.where(f > delta, f ** 3, 3 * delta ** 2 * (f - 4 / 29)) * lab.new_tensor([0.95047, 1.0, 1.08883])
-    matrix = lab.new_tensor([
-        [0.4124564, 0.3575761, 0.1804375],
-        [0.2126729, 0.7151522, 0.0721750],
-        [0.0193339, 0.1191920, 0.9503041],
-    ])
-    linear = xyz @ torch.linalg.inv(matrix).T
-    return torch.where(linear <= 0.0031308, linear * 12.92,
-                       1.055 * linear.clamp_min(0.0031308) ** (1 / 2.4) - 0.055)
+    return torch.from_numpy(colour.encoded(colour.linear_from_lab(lab.numpy()), clamp=False))
 
 
 def ciede2000(lab_a: torch.Tensor, lab_b: torch.Tensor) -> torch.Tensor:

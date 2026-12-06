@@ -13,6 +13,8 @@ from typing import Any
 import numpy as np
 import torch
 
+from ...core.colour import linear_light
+
 PALETTE_MAP_RECEIPT_SCHEMA = "lf.palette_map.receipt.v1"
 MAX_PALETTE_COLOURS = 4096
 _CHUNK = 16384
@@ -27,9 +29,7 @@ _M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468],
 
 def oklab(rgb: np.ndarray) -> np.ndarray:
     """OKLab of sRGB colours in 0..255 (any leading shape, last axis RGB)."""
-    value = np.asarray(rgb, dtype=np.float64) / 255.0
-    linear = np.where(value <= 0.04045, value / 12.92, ((value + 0.055) / 1.055) ** 2.4)
-    return np.cbrt(linear @ _M1.T) @ _M2.T
+    return np.cbrt(linear_light(np.asarray(rgb, dtype=np.float64) / 255.0) @ _M1.T) @ _M2.T
 
 
 def _bytes(image: torch.Tensor) -> np.ndarray:

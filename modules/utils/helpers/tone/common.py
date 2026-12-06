@@ -4,7 +4,11 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+from ...core import colour
+from ...core.colour import luma
+
+# the core's Rec. 709 weights as float32, for a picture's matrix product
+LUMA = np.asarray(colour.LUMA, dtype=np.float32)
 
 
 def as_rgb(image, name: str) -> np.ndarray:
@@ -32,11 +36,6 @@ def one_image(value, name: str) -> torch.Tensor:
     if len(images) != 1:
         raise ValueError(f'{name} requires exactly one image, not {len(images)}.')
     return images[0]
-
-
-def luma(rgb: np.ndarray) -> np.ndarray:
-    """Rec. 709 luma of display values."""
-    return 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
 
 
 def saturation(rgb: np.ndarray, floor: float = 1e-3) -> np.ndarray:
