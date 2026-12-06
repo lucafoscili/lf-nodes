@@ -27,12 +27,34 @@ class _Request:
         return self._form
 
 
+class _PromptQueue:
+    """ComfyUI's prompt queue as process-image reads it: the prompts running and those waiting."""
+
+    def __init__(self) -> None:
+        self.running: list = []
+        self.pending: list = []
+
+    def get_current_queue_volatile(self):
+        return list(self.running), list(self.pending)
+
+
 @pytest.fixture
 def image_api(monkeypatch: pytest.MonkeyPatch):
     server = types.ModuleType("server")
-    server.PromptServer = SimpleNamespace(instance=SimpleNamespace(routes=_Routes()))
+    on_prompt_handlers: list = []
+    server.PromptServer = SimpleNamespace(
+        instance=SimpleNamespace(
+            routes=_Routes(),
+            prompt_queue=_PromptQueue(),
+            on_prompt_handlers=on_prompt_handlers,
+            add_on_prompt_handler=on_prompt_handlers.append,
+        )
+    )
     monkeypatch.setitem(sys.modules, "server", server)
 
+    # A prompt let through in an earlier test would count as on its way to the queue.
+    context_module = importlib.import_module("modules.utils.helpers.editing.context")
+    monkeypatch.setattr(context_module, "_LAST_SUBMISSION", None)
     previous = sys.modules.pop("modules.api.image", None)
     try:
         yield importlib.import_module("modules.api.image")
@@ -345,3 +367,225 @@ def test_process_image_refuses_a_context_whose_graph_has_resumed(
     assert late.status == 409
     assert "resumed" in late.text.lower()
     assert calls == []
+
+
+# region a model filter beside a running prompt
+def _configure_model_filter(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    holds_graph: bool,
+) -> tuple[str, list[tuple[str, tuple[int, ...]]]]:
+    """A context registered as the node registers it: ``holds_graph`` is the breakpoint's, not Load and edit's."""
+    context_id, calls = _configure_success_path(
+        image_api,
+        tmp_path,
+        monkeypatch,
+        owner_client_id=None,
+    )
+    monkeypatch.setattr(
+        image_api,
+        "get_editing_context",
+        lambda candidate: (
+            {"owner_client_id": None, "holds_graph": holds_graph}
+            if candidate == context_id
+            else None
+        ),
+    )
+    return context_id, calls
+
+
+def _filter_form(context_id: str, filter_type: str) -> dict[str, str]:
+    form = _process_form(context_id, caller_client_id=None)
+    form["type"] = filter_type
+    return form
+
+
+def _queue(image_api) -> _PromptQueue:
+    return image_api.PromptServer.instance.prompt_queue
+
+
+@pytest.mark.parametrize("filter_type", ["inpaint", "outpaint"])
+@pytest.mark.parametrize("running, pending", [(1, 0), (0, 2)])
+def test_a_model_filter_on_load_and_edit_is_refused_by_name_while_a_prompt_runs(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filter_type: str,
+    running: int,
+    pending: int,
+) -> None:
+    """Load and edit images returns at once: its editor's inpaint would sample beside a later prompt.
+
+    ComfyUI 0.46 resets shared model and GPU state after every node, so a model call on another
+    thread loses its buffers at the next node's end: a GPU fault, then a hung server (the 12:45 hang).
+    """
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    _queue(image_api).running = ["prompt"] * running
+    _queue(image_api).pending = ["prompt"] * pending
+
+    refused = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, filter_type))))
+
+    assert refused.status == 409
+    assert filter_type in refused.text
+    assert "Load and edit images" in refused.text
+    assert f"{running} running and {pending} queued" in refused.text
+    assert "Images editing breakpoint" in refused.text
+    assert calls == []
+
+
+def test_a_model_filter_on_load_and_edit_runs_once_the_queue_is_empty(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+
+    response = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+
+    assert response.status == 200
+    assert calls == [("inpaint", (1, 2, 3, 4))]
+
+
+def test_a_breakpoint_holding_its_graph_runs_its_model_filter_while_its_prompt_runs(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=True)
+    _queue(image_api).running = ["its own prompt"]
+    _queue(image_api).pending = ["the next"]
+
+    response = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+
+    assert response.status == 200
+    assert calls == [("inpaint", (1, 2, 3, 4))]
+
+
+def test_a_filter_without_a_model_on_load_and_edit_runs_while_a_prompt_runs(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    _queue(image_api).running = ["prompt"]
+
+    response = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "brightness"))))
+
+    assert response.status == 200
+    assert calls == [("brightness", (1, 2, 3, 4))]
+
+
+def test_a_model_filter_on_load_and_edit_is_refused_when_the_queue_cannot_be_read(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    monkeypatch.delattr(image_api.PromptServer.instance, "prompt_queue")
+
+    refused = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+
+    assert refused.status == 503
+    assert "prompt queue" in refused.text
+    assert calls == []
+
+
+def test_a_prompt_submitted_beside_a_running_load_and_edit_model_filter_is_refused_and_said_by_name(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A prompt queued while the inpaint samples would hang it: ComfyUI's on-prompt handler takes its prompt away, so
+    ComfyUI answers 400 and queues nothing, and the log names the filter and its session."""
+    context_id, _calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    filter_started = threading.Event()
+    release_filter = threading.Event()
+
+    def slow_filter(_filter_type, image, _settings):
+        filter_started.set()
+        assert release_filter.wait(10), "the test never released the filter"
+        return image, {}
+
+    monkeypatch.setattr(image_api, "process_filter", slow_filter)
+    responses: list = []
+    request = threading.Thread(
+        target=lambda: responses.append(
+            asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+        ),
+        daemon=True,
+    )
+    request.start()
+    assert filter_started.wait(10)
+    handlers = image_api.PromptServer.instance.on_prompt_handlers
+    assert handlers, "process-image registers no on-prompt handler"
+
+    def submit() -> dict:
+        submitted = {"prompt": {"1": {}}, "client_id": "a"}
+        for handler in handlers:
+            submitted = handler(submitted)
+        return submitted
+
+    with caplog.at_level("WARNING"):
+        try:
+            refused = submit()
+        finally:
+            release_filter.set()
+    request.join(10)
+    assert "prompt" not in refused
+    warned = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert any("inpaint" in message and context_id in message and "refused" in message for message in warned), warned
+
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        assert "prompt" in submit()
+    assert not [record for record in caplog.records if record.levelname == "WARNING"]
+    assert responses and responses[0].status == 200
+
+
+def test_a_model_filter_on_load_and_edit_is_refused_while_a_submitted_prompt_is_on_its_way_to_the_queue(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ComfyUI validates a prompt between its on-prompt handlers and its queue: a prompt in that gap is in no queue
+    yet, and still runs beside the filter."""
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    for handler in image_api.PromptServer.instance.on_prompt_handlers:
+        handler({"prompt": {"1": {}}})
+
+    refused = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+
+    assert refused.status == 409
+    assert "submitted" in refused.text
+    assert calls == []
+
+
+@pytest.mark.parametrize("model, status", [("RMBG-2.0", 409), ("u2net", 200)])
+def test_a_background_remover_on_comfy_s_models_is_refused_without_a_session_while_a_prompt_runs(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model: str,
+    status: int,
+) -> None:
+    """RMBG-2.0 frees and loads through ComfyUI's model management; rembg's u2net runs on onnxruntime, outside it."""
+    _context_id, calls = _configure_success_path(image_api, tmp_path, monkeypatch, owner_client_id=None)
+    _queue(image_api).running = ["prompt"]
+    form = {
+        "url": "/view?filename=source.png&type=temp",
+        "type": "background_remover",
+        "settings": json.dumps({"model": model, "filename": "cut.png", "resource_type": "temp"}),
+    }
+
+    response = asyncio.run(image_api.process_image(_Request(form)))
+
+    assert response.status == status
+    if status == 409:
+        assert "background_remover" in response.text and "RMBG-2.0" in response.text
+        assert calls == []
+    else:
+        assert calls == [("background_remover", (1, 2, 3, 4))]
+# endregion

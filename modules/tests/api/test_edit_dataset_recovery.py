@@ -1105,6 +1105,8 @@ def test_load_and_edit_rebinds_serialized_dataset_and_retires_only_same_node_ses
         "marker": "foreign"
     }
     assert context_module.get_editing_context(str(rebound_context)) is not None
+    # Load and edit returns at once: its editor's model filters wait for an empty queue.
+    assert context_module.get_editing_context(str(rebound_context))["holds_graph"] is False
     assert sent_events == [
         (
             "loadandeditimages",
@@ -1213,7 +1215,7 @@ def test_register_context_does_not_publish_context_when_dataset_write_fails(
     monkeypatch.setattr(session, "_write_dataset", fail_write)
 
     with pytest.raises(OSError, match="disk full"):
-        session.register_context({"context_id": str(target)}, marker="new")
+        session.register_context({"context_id": str(target)}, holds_graph=True, marker="new")
 
     assert context_module.get_editing_context(str(target)) is None
 
@@ -1556,8 +1558,9 @@ def test_breakpoint_derives_owner_from_execution_and_ignores_widget_spoof(
                 "nodes": [],
             }
 
-        def register_context(self, dataset, **_kwargs) -> None:
+        def register_context(self, dataset, **kwargs) -> None:
             captured["dataset"] = dataset
+            captured["register"] = kwargs
 
         def wait_for_completion(self, dataset) -> dict:
             dataset["columns"][0]["title"] = "completed"
@@ -1593,6 +1596,8 @@ def test_breakpoint_derives_owner_from_execution_and_ignores_widget_spoof(
 
     assert captured["owner_client_id"] == "server-owner"
     assert "owner_client_id" not in captured["dataset"]
+    # The breakpoint holds its graph while its editor runs: its model filters may run beside its prompt.
+    assert captured["register"]["holds_graph"] is True
     assert sent == [
         (
             "imageseditingbreakpoint",

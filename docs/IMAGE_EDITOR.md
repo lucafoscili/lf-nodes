@@ -50,7 +50,7 @@ This document walks through the moving parts behind the interactive image editor
 2. If the incoming `ui_widget` already contains a dataset, it is normalised and reused; otherwise, a fresh empty dataset is built so the editor can still be opened as a pure browser-side tool.
 3. The node ensures `context_id`, `columns[id="path"|"status"]`, and an empty `nodes` array are present, so the dataset matches the editor’s contract.
 4. Optional inpaint defaults are seeded into `dataset.defaults.inpaint` from the node inputs.
-5. `register_editing_context` stores the same reusable inputs used by the breakpoint node.
+5. `register_editing_context` stores the same reusable inputs used by the breakpoint node, with `holds_graph: false`: the node returns at once, so its editor's model filters would sample beside later prompts. ComfyUI's prompt worker resets shared model and GPU state after each node, which hangs a model call running beside it. So a filter on ComfyUI's model management (`comfy_model_filter_label`: `inpaint`, `outpaint`, and `background_remover` on RMBG-2.0 or RMBG-3.0) on a session that holds no graph, or on no session, is refused by `/process-image` with `409`, naming it, while a prompt runs, waits in the queue or was let through ComfyUI's on-prompt handlers in the last 10 s (it is validated before it reaches the queue); `503` when the queue cannot be read. While such a filter samples, `refuse_prompt_beside_detached_model_work` takes the prompt out of each new submission, which ComfyUI answers with `400` "No prompt provided" (it swallows a handler's error), and the log names the filter and its session. The breakpoint registers `holds_graph: true`, as its graph waits for its editor.
 6. A prompt-server event (`lf-loadandeditimages`) opens the same editor UI, but pointed at an arbitrary directory instead of a fixed batch.
 7. When the user finishes, the node returns a primary edited image, list of edited images, lightweight metadata (names/indices), the selected image tensor, and the updated dataset/config JSON for reuse.
 
@@ -67,7 +67,7 @@ This document walks through the moving parts behind the interactive image editor
 
 1. Resolves the URL back to a real file with `resolve_url`.
 2. Loads the tensor, builds a settings dict, and looks up the editing context with `context_id`.
-3. Dispatches to the registered filter function (e.g., `apply_inpaint_filter`) on a worker thread, holding the session busy (`editing_context_work`) until it returns; a session whose graph has resumed answers `409`.
+3. Dispatches to the registered filter function (e.g., `apply_inpaint_filter`) on a worker thread, holding the session busy (`editing_context_work`) until it returns; a session whose graph has resumed answers `409`, as does a model filter on a session that holds no graph while a prompt runs or waits (section 1b).
 4. Saves outputs/masks via `resolve_filepath`, builds response metadata, and returns JSON so the UI can refresh history.
 
 ---

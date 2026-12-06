@@ -542,6 +542,27 @@ FILTER_PROCESSORS: Dict[str, FilterProcessor] = {
     "vignette": apply_vignette_filter,
 }
 
+# The filters that sample with the editing context's ComfyUI models (its model, CLIP and VAE).
+CONTEXT_MODEL_FILTERS = frozenset({"inpaint", "outpaint"})
+# The background removers that load through ComfyUI's model management; rembg's run on onnxruntime, outside it.
+COMFY_MODEL_BACKGROUND_REMOVERS = frozenset({"RMBG-2.0", "RMBG-3.0"})
+
+
+def comfy_model_filter_label(filter_type: str, settings: dict) -> str | None:
+    """
+    The filter as a refusal names it when it runs on ComfyUI's model management, else None.
+
+    The prompt worker resets that state after every node, so such a filter never runs beside a prompt unless a
+    paused graph holds it (editing_context_work).
+    """
+    if filter_type in CONTEXT_MODEL_FILTERS:
+        return filter_type
+    if filter_type == "background_remover":
+        model_name = str(settings.get("model") or "u2net")
+        if model_name in COMFY_MODEL_BACKGROUND_REMOVERS:
+            return f"{filter_type} ({model_name})"
+    return None
+
 # These tools edit colour while retaining the input canvas geometry. Their
 # implementations historically consume RGB, so the editor boundary owns the
 # small RGBA adapter and keeps source alpha outside every effect/model call.

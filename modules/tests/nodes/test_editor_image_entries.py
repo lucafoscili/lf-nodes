@@ -57,7 +57,7 @@ def test_labels_order_snapshot_identity_and_legacy_collection(tmp_path, monkeypa
     assert captioned_cell["lfHtmlAttributes"]["alt"] == "First panel"
     session = sessions.EditingSession("entry-test")
     session.bind_dataset_context(dataset, default_status="pending")
-    session.register_context(dataset)
+    session.register_context(dataset, holds_graph=True)
     # Save snapshot updates only the existing cell URLs, preserving node identity.
     cell = dataset["nodes"][0]["cells"]["lfImage"]
     cell["value"] = cell["lfValue"] = "/view?filename=edited.png&type=temp"

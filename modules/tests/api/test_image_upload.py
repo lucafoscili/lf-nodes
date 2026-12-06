@@ -77,7 +77,7 @@ def image_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     server = types.ModuleType("server")
     server.PromptServer = SimpleNamespace(
-        instance=SimpleNamespace(routes=_Routes()),
+        instance=SimpleNamespace(routes=_Routes(), add_on_prompt_handler=lambda _handler: None),
     )
 
     constants = types.ModuleType("modules.utils.constants")
@@ -85,12 +85,15 @@ def image_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     constants.IMAGE_FILE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
     processors = types.ModuleType("modules.utils.filters.processors")
     processors.UnknownFilterError = ValueError
+    processors.CONTEXT_MODEL_FILTERS = frozenset({"inpaint", "outpaint"})
+    processors.comfy_model_filter_label = lambda *_args, **_kwargs: None
     processors.process_filter = lambda *args, **kwargs: None
     api_helpers = types.ModuleType("modules.utils.helpers.api")
     api_helpers.get_resource_url = lambda *args, **kwargs: ""
     api_helpers.resolve_url = lambda *args, **kwargs: ("", "", "")
     comfy_helpers = types.ModuleType("modules.utils.helpers.comfy")
     comfy_helpers.PathOutsideRoots = ValueError
+    comfy_helpers.PromptQueueUnreadableError = RuntimeError
     comfy_helpers.allowed_files = lambda *args, **kwargs: iter(())
     comfy_helpers.allowed_path = lambda *args, **kwargs: None
     comfy_helpers.allowed_roots = lambda *args, **kwargs: []
@@ -108,6 +111,9 @@ def image_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     editing_helpers.caller_owns_context = lambda *args, **kwargs: True
     editing_helpers.get_editing_context = lambda *args, **kwargs: None
     editing_helpers.EditingContextResumedError = RuntimeError
+    editing_helpers.EditingContextBusyError = RuntimeError
+    editing_helpers.HOLDS_GRAPH_KEY = "holds_graph"
+    editing_helpers.refuse_prompt_beside_detached_model_work = lambda json_data: json_data
     editing_helpers.editing_context_work = lambda *_args, **_kwargs: contextlib.nullcontext()
     logic_helpers = types.ModuleType("modules.utils.helpers.logic")
     logic_helpers.sanitize_filename = lambda value: value or None

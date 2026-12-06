@@ -15,10 +15,16 @@ from typing import List, Optional, Tuple
 from server import PromptServer
 
 from ..utils.constants import API_ROUTE_PREFIX, IMAGE_FILE_EXTENSIONS
-from ..utils.filters.processors import UnknownFilterError, process_filter
+from ..utils.filters.processors import (
+    CONTEXT_MODEL_FILTERS,
+    UnknownFilterError,
+    comfy_model_filter_label,
+    process_filter,
+)
 from ..utils.helpers.api import get_resource_url, resolve_url
 from ..utils.helpers.comfy import (
     PathOutsideRoots,
+    PromptQueueUnreadableError,
     allowed_files,
     allowed_path,
     allowed_roots,
@@ -32,10 +38,13 @@ from ..utils.helpers.comfy import (
 from ..utils.helpers.conversion import pil_to_tensor, tensor_to_pil
 from ..utils.helpers.editing import (
     CALLER_CLIENT_ID_FIELD,
+    HOLDS_GRAPH_KEY,
+    EditingContextBusyError,
     EditingContextResumedError,
     caller_owns_context,
     editing_context_work,
     get_editing_context,
+    refuse_prompt_beside_detached_model_work,
 )
 from ..utils.helpers.logic import sanitize_filename
 from ..utils.helpers.ui import create_masonry_node
@@ -50,6 +59,10 @@ MAX_TREE_CHILDREN = 500
 SAVE_TYPES = ("input", "output", "temp")
 """The ComfyUI folders process-image may save into (never ``user``, where ComfyUI keeps its settings)."""
 # endregion
+
+# A prompt submitted while a model filter samples outside a paused graph is refused (editing_context_work refuses
+# the reverse).
+PromptServer.instance.add_on_prompt_handler(refuse_prompt_beside_detached_model_work)
 
 # region get-image
 @PromptServer.instance.routes.post(f"{API_ROUTE_PREFIX}/get-image")
@@ -213,8 +226,9 @@ async def process_image(request):
         ):
             return web.Response(status=400, text="Editing context mismatch.")
 
-        if not context_id and filter_type in {"inpaint", "outpaint"}:
+        if not context_id and filter_type in CONTEXT_MODEL_FILTERS:
             return web.Response(status=400, text="Editing context is required.")
+        editing_context = None
         if context_id:
             editing_context = get_editing_context(context_id)
             if not isinstance(editing_context, dict):
@@ -228,6 +242,11 @@ async def process_image(request):
                     text="Editing context belongs to another client.",
                 )
             settings["context_id"] = context_id
+        # A model filter runs beside later prompts unless a paused graph holds it (the breakpoint's session).
+        detached_model_filter = None
+        if editing_context is None or editing_context.get(HOLDS_GRAPH_KEY) is not True:
+            detached_model_filter = comfy_model_filter_label(filter_type, settings)
+        holder = "'Load and edit images'" if editing_context is not None else "a call with no editing session"
 
         filename, file_type, subfolder = resolve_url(api_url)
 
@@ -252,7 +271,7 @@ async def process_image(request):
         def run_filter():
             # The context stays busy until the filter returns, so its paused graph cannot resume
             # beside it (see editing_context_work).
-            with editing_context_work(context_id):
+            with editing_context_work(context_id, detached_model_filter=detached_model_filter, holder=holder):
                 return process_filter(filter_type, img_tensor, settings)
 
         try:
@@ -260,8 +279,10 @@ async def process_image(request):
             processed_tensor, extra_payload = await asyncio.to_thread(run_filter)
         except UnknownFilterError as exc:
             return web.Response(status=400, text=str(exc))
-        except EditingContextResumedError as exc:
+        except (EditingContextResumedError, EditingContextBusyError) as exc:
             return web.Response(status=409, text=str(exc))
+        except PromptQueueUnreadableError as exc:
+            return web.Response(status=503, text=str(exc))
 
         save_type: str = str(settings.get("resource_type") or settings.get("output_type") or "temp")
         if save_type not in SAVE_TYPES:

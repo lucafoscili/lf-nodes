@@ -39,6 +39,7 @@ def _install_host_stubs() -> None:
         instance=SimpleNamespace(
             routes=_Routes(),
             send_sync=lambda *_args, **_kwargs: None,
+            add_on_prompt_handler=lambda _handler: None,
         )
     )
     sys.modules["server"] = server

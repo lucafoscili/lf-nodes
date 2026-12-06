@@ -58,7 +58,9 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
 def route_module(monkeypatch: pytest.MonkeyPatch):
     """Import ``modules.api.<name>`` afresh with an inert PromptServer, restoring any earlier import after."""
     server = types.ModuleType("server")
-    server.PromptServer = SimpleNamespace(instance=SimpleNamespace(routes=_Routes()))
+    server.PromptServer = SimpleNamespace(
+        instance=SimpleNamespace(routes=_Routes(), add_on_prompt_handler=lambda _handler: None)
+    )
     monkeypatch.setitem(sys.modules, "server", server)
     imported: dict[str, object] = {}
 

@@ -120,6 +120,8 @@ class LF_ImagesEditingBreakpoint:
 
         session.register_context(
             dataset,
+            # It waits for its editor below, so its model filters run while the graph is held.
+            holds_graph=True,
             model=model_value,
             clip=clip_value,
             vae=vae_value,

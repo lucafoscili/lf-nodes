@@ -14,7 +14,7 @@ from ...conversion import pil_to_tensor, tensor_to_pil
 from ...logic import normalize_output_image
 from ...temp_cache import TempFileCache
 from ...ui import create_masonry_node
-from ..context import clear_editing_context, register_editing_context, resume_editing_context
+from ..context import HOLDS_GRAPH_KEY, clear_editing_context, register_editing_context, resume_editing_context
 from ..dataset import normalize_editor_image_entries
 from ..file_lock import edit_dataset_lock
 from ..ownership import OWNER_CLIENT_ID_KEY, get_owner_client_id, normalize_client_id
@@ -115,7 +115,11 @@ class EditingSession:
 
         return dataset
 
-    def register_context(self, dataset: Dict[str, Any], **context: Any) -> None:
+    def register_context(self, dataset: Dict[str, Any], *, holds_graph: bool, **context: Any) -> None:
+        """Persist the dataset and register its context; ``holds_graph`` says whether the node waits for its editor
+        (the breakpoint) or returned at once, leaving its model filters to wait for an empty queue."""
+        if not isinstance(holds_graph, bool):
+            raise TypeError("holds_graph must be True or False.")
         if "image_entries" in dataset:
             entries = normalize_editor_image_entries(dataset["image_entries"], len(dataset.get("nodes", [])))
             self._image_entry_ids = tuple(entry["id"] for entry in entries)
@@ -124,6 +128,7 @@ class EditingSession:
             self._write_dataset(dataset)
             registered_context = dict(context)
             registered_context[OWNER_CLIENT_ID_KEY] = self.owner_client_id
+            registered_context[HOLDS_GRAPH_KEY] = holds_graph
             register_editing_context(
                 context_id,
                 node_id=self.node_id,

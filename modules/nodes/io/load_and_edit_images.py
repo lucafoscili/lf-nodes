@@ -144,6 +144,8 @@ class LF_LoadAndEditImages:
 
         session.register_context(
             dataset,
+            # It returns at once: its editor's model filters wait for an empty queue.
+            holds_graph=False,
             model=model_value,
             clip=clip_value,
             vae=vae_value,
