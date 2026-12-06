@@ -21,7 +21,7 @@ from .registry import (
     get_workflow,
     unknown_workflow_detail,
 )
-from ..utils.errors import failure_place, failure_text
+from ..utils.errors import failure_place, failure_text, public_reason
 from .readiness import (
     READINESS_SETUP_REQUIRED,
     evaluate_declared_model_assets,
@@ -358,7 +358,10 @@ def _prepare_workflow_execution(
         prompt = definition.load_prompt()
         definition.configure_prompt(prompt, inputs)
     except FileNotFoundError as exc:
-        response = _make_run_payload(detail=str(exc), error_message="missing_source")
+        # The log keeps the whole path; the caller, a remote one too, reads the workflow and the file's name.
+        logging.warning("Workflow '%s' is missing a source: %s", workflow_id, exc)
+        detail = f"Workflow '{workflow_id}' is missing a source: {public_reason(exc)}"
+        response = _make_run_payload(detail=detail, error_message="missing_source")
         raise WorkflowPreparationError(response, 400) from exc
     except InputValidationError as exc:
         response = _make_run_payload(detail=str(exc), error_message="invalid_input", error_input=getattr(exc, "input_name", None))
@@ -367,17 +370,18 @@ def _prepare_workflow_execution(
         response = _make_run_payload(detail=str(exc), error_message="invalid_input")
         raise WorkflowPreparationError(response, 400) from exc
     except Exception as exc:
-        # The message carries the place and the traceback itself: a handler writing only the message (ComfyUI-Manager's
-        # user/comfyui.log) drops exc_info, and an OSError from a read or a write names no file of its own.
-        place = failure_place(exc)
+        # The log message carries the place and the traceback itself: a handler writing only the message
+        # (ComfyUI-Manager's user/comfyui.log) drops exc_info, and an OSError from a read or a write names no file of
+        # its own. The answer names the workflow and the reason, never the server's paths: a caller may be remote.
         logging.error(
-            "Failed to prepare workflow '%s' (%s): %s\n%s",
+            "Failed to prepare workflow '%s' (%s): %s (at %s)\n%s",
             workflow_id,
             getattr(definition, "workflow_path", None) or type(definition).__module__,
             exc,
+            failure_place(exc) or "no traceback",
             failure_text(exc),
         )
-        detail = f"{exc} (at {place})" if place else str(exc)
+        detail = f"Workflow '{workflow_id}' failed to prepare: {public_reason(exc)}"
         response = _make_run_payload(detail=detail, error_message="configuration_failed")
         raise WorkflowPreparationError(response, 500) from exc
 

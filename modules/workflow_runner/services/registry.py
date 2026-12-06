@@ -20,7 +20,7 @@ from .readiness import (
     normalize_model_relative_path,
     selected_input_option_requirements,
 )
-from ..utils.errors import failure_text
+from ..utils.errors import failure_text, public_reason, without_server_paths
 from ..utils.prompt import json_safe, workflow_to_prompt as _workflow_to_prompt
 
 _LOG = logging.getLogger(__name__)
@@ -1200,10 +1200,10 @@ def _register_packaged_workflows() -> None:
     for definition, origin, collection in definitions:
         if not _is_workflow_definition(definition):
             # One definition of no workflow's shape is its own failure, never the registry's.
-            name = str(getattr(definition, "id", None) or repr(definition))
-            refusal = f"Workflow definition '{definition!r}' is not compatible with WorkflowNode."
-            _LOG.error("Workflow %s refused - %s", name, refusal)
-            REGISTRY.refuse(name, refusal)
+            # The log keeps its repr whole; the refusal an API caller reads names no path of the server's.
+            name = without_server_paths(str(getattr(definition, "id", None) or repr(definition)))
+            _LOG.error("Workflow %s refused - definition %r is not compatible with WorkflowNode.", name, definition)
+            REGISTRY.refuse(name, f"its definition, a {type(definition).__name__}, is not compatible with WorkflowNode.")
             continue
 
         wrapped_definition = getattr(definition, "_definition", None)
@@ -1230,10 +1230,9 @@ def _register_packaged_workflows() -> None:
             )
         except Exception as exc:
             # An orchestra that fails validation (a block it names was refused) is refused alone.
-            name = str(getattr(definition, "id", None) or repr(definition))
-            refusal = f"its registration failed: {type(exc).__name__}: {exc}"
-            _LOG.error("Workflow %s refused - %s\n%s", name, refusal, failure_text(exc))
-            REGISTRY.refuse(name, refusal)
+            name = without_server_paths(str(getattr(definition, "id", None) or repr(definition)))
+            _LOG.error("Workflow %s refused - its registration failed: %s\n%s", name, exc, failure_text(exc))
+            REGISTRY.refuse(name, f"its registration failed: {public_reason(exc)}")
 
 _registered = False
 
@@ -1252,7 +1251,9 @@ def get_workflow(id: str) -> WorkflowNode | WorkflowSequenceNode | None:
     return REGISTRY.get(id)
 
 def workflow_refusals() -> Dict[str, str]:
-    """Each workflow module or definition that could not be built, by name: one line naming its file and error.
+    """Each workflow module or definition that could not be built, by name: one line naming what failed and its error.
+
+    The line reaches API callers, so it names no path of the server's: the log keeps the file and the traceback.
 
     Read after a lookup (``get_workflow`` or ``list_workflows`` loads the registry); asking it alone loads nothing.
     """

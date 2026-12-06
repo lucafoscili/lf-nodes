@@ -6,7 +6,7 @@ from types import ModuleType
 from typing import Callable, Iterable, Iterator, Sequence
 import pkgutil
 
-from ..utils.errors import failure_text
+from ..utils.errors import failure_text, public_reason
 
 _LOG = logging.getLogger(__name__)
 
@@ -17,8 +17,9 @@ _CUSTOM_COLLECTION = "Custom"
 _ORIGIN_ATTR = "__lf_workflow_origin__"
 _COLLECTION_ATTR = "__lf_workflow_collection__"
 
-# Told each workflow module that cannot be imported or read: its short name and its refusal, a line naming its
-# file and error. The registry keeps them, so the lookup of a workflow that could not be built names its cause.
+# Told each workflow module that cannot be imported or read: its short name and its refusal, a line naming what
+# failed and its error, never the server's paths (the log keeps the file). The registry keeps them, so the lookup
+# of a workflow that could not be built names its cause.
 RefusalCallback = Callable[[str, str], None]
 
 
@@ -250,11 +251,21 @@ def _refuse(
     what: str,
     exc: BaseException,
 ) -> None:
-    """Log one module's failure with its file and traceback in the message, and tell ``on_refusal``."""
-    refusal = f"{path or name}: {what}: {type(exc).__name__}: {exc}"
-    _LOG.error("Workflow Runner module %s refused - %s\n%s", name, refusal, failure_text(exc))
+    """Log one module's failure with its file and traceback in the message, and tell ``on_refusal`` its reason.
+
+    The file stays the log's: ``on_refusal``'s line reaches API callers, so it names no path of the server's.
+    """
+    _LOG.error(
+        "Workflow Runner module %s refused - %s: %s: %s: %s\n%s",
+        name,
+        path or name,
+        what,
+        type(exc).__name__,
+        exc,
+        failure_text(exc),
+    )
     if on_refusal is not None:
-        on_refusal(name, refusal)
+        on_refusal(name, f"{what}: {public_reason(exc)}")
 
 
 def _custom_module_path(custom_pkg: ModuleType, name: str) -> str:
