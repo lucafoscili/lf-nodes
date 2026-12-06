@@ -149,6 +149,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/test_generate_release_notes.py",
     "modules/tests/test_release_metadata.py",
     "modules/tests/test_release_workflows.py",
+    "modules/tests/test_registry_archive.py",
     "modules/tests/test_titanic_cpu_fixture.py",
 )
 

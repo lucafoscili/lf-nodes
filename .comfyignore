@@ -1,0 +1,33 @@
+# Left out of the Comfy registry archive (comfy-cli zips the git-tracked files minus these
+# gitignore-style patterns). The pack runs without them, and the registry's scan counts every file
+# it receives: modules/tests/test_registry_archive.py holds the archive to what the pack runs.
+
+# Tests, wherever they live
+tests/
+conftest.py
+test_*.py
+*.test.ts
+*.spec.ts
+
+# Release, quality and experiment scripts, docs and repository tooling
+/scripts/
+/docs/
+/.github/
+/.agents/
+
+# Front-end sources: the pack serves the committed build in web/deploy
+/web/src/
+/web/workflow-runner/
+
+# Development configuration
+/.gitattributes
+/.gitignore
+/.prettierrc
+/.yarnrc.yml
+/CODEOWNERS
+/count.json
+/package.json
+/tsconfig.json
+/vite.config.js
+/vitest.config.ts
+/yarn.lock
