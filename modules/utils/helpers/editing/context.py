@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, Optional, Tuple
 
-from ..comfy.prompt_queue import prompt_queue_activity
+from ..comfy.prompt_queue import comfy_prompt_queue, prompt_queue_activity
 
 _EDITING_CONTEXTS: Dict[str, Dict[str, Any]] = {}
 
@@ -29,6 +29,60 @@ _DETACHED_MODEL_WORK: Dict[object, Tuple[str, str]] = {}
 # between its handlers and its queue, where prompt_queue_activity cannot see it. When the last was let through.
 SUBMISSION_WINDOW_SECONDS = 10.0
 _LAST_SUBMISSION: Optional[float] = None
+
+
+# The flags ComfyUI's Unload models and Free memory (POST /free) set on its prompt queue. They wake the prompt worker,
+# which unloads every model and resets its state on its own thread, beside any model filter sampling then; ComfyUI's
+# /free has no handler to refuse them in, so the queue's set_flag is wrapped once (_free_hold) and holds them while a
+# detached model filter samples, handing them on when the last ends. A paused graph's filter needs no hold: the
+# worker reads its flags only between prompts, and the graph resumes once its filters end (resume_editing_context).
+FREE_FLAGS = frozenset({"unload_models", "free_memory"})
+
+
+class _FreeHold:
+    """ComfyUI's prompt queue's set_flag, holding /free's flags while a detached model filter samples."""
+
+    def __init__(self, queue: Any) -> None:
+        self.set_flag_through = queue.set_flag
+        self.held: Dict[str, Any] = {}
+
+    def set_flag(self, name: str, data: Any) -> None:
+        with _WORK_CONDITION:
+            running = list(_DETACHED_MODEL_WORK.values()) if name in FREE_FLAGS else []
+            if not running:
+                self.set_flag_through(name, data)
+                return
+            self.held[name] = data
+        for identifier, filter_label in running:
+            logging.warning(
+                "[lf-nodes] ComfyUI's %s (Unload models or Free memory) waits until the editor's %s on %s ends: "
+                "ComfyUI would unload the models it samples with. It runs once the %s ends.",
+                name,
+                filter_label,
+                f"session {identifier}" if identifier else "a call with no editing session",
+                filter_label,
+            )
+
+    def release(self) -> None:
+        """Hands the held flags on to the prompt worker; the caller holds _WORK_CONDITION and no filter runs."""
+        held, self.held = self.held, {}
+        for name, data in held.items():
+            self.set_flag_through(name, data)
+        if held:
+            logging.warning(
+                "[lf-nodes] ComfyUI's %s (Unload models or Free memory) runs now: the editor's model filter ended.",
+                " and ".join(sorted(held)),
+            )
+
+
+def _free_hold(queue: Any) -> _FreeHold:
+    """The hold on ``queue``'s /free flags, wrapping its set_flag the first time (the caller holds _WORK_CONDITION)."""
+    current = getattr(queue.set_flag, "__self__", None)
+    if isinstance(current, _FreeHold):
+        return current
+    hold = _FreeHold(queue)
+    queue.set_flag = hold.set_flag
+    return hold
 
 
 class EditingContextResumedError(RuntimeError):
@@ -112,12 +166,14 @@ def editing_context_work(
         detached_model_filter (Optional[str]): The filter, named as the refusal says it, when it samples with
             ComfyUI's models and no paused graph holds it (Load and edit images, or no session): it runs only while
             no prompt runs, waits or is on its way to the queue, and a prompt submitted while it runs is refused
-            (refuse_prompt_beside_detached_model_work).
+            (refuse_prompt_beside_detached_model_work); ComfyUI's Unload models and Free memory wait until it ends
+            (_FreeHold), and it is refused while one waits.
         holder (str): What holds no graph, as the refusal names it.
 
     Raises:
         EditingContextResumedError: If the context's paused graph has already resumed.
-        EditingContextBusyError: If a detached model filter would run beside a prompt.
+        EditingContextBusyError: If a detached model filter would run beside a prompt, or after an Unload models or
+            Free memory the prompt worker has not run yet.
         PromptQueueUnreadableError: If a detached model filter cannot tell whether a prompt runs.
     """
     if identifier:
@@ -128,11 +184,21 @@ def editing_context_work(
                 )
             _WORK_IN_FLIGHT[identifier] = _WORK_IN_FLIGHT.get(identifier, 0) + 1
     token = object() if detached_model_filter else None
+    hold: Optional[_FreeHold] = None
     try:
         if token is not None:
-            # Registered under the lock ComfyUI's on-prompt handler takes: a prompt submitted from here on is refused
-            # there, and one submitted before is seen here, queued, running or on its way to the queue.
+            queue = comfy_prompt_queue("set_flag", "get_flags")
+            # Registered under the lock ComfyUI's on-prompt handler and the /free hold take: a prompt or a /free
+            # from here on is refused or held there, and one before is seen here.
             with _WORK_CONDITION:
+                hold = _free_hold(queue)
+                freeing = sorted(FREE_FLAGS & (set(hold.held) | set(queue.get_flags(reset=False))))
+                if freeing:
+                    raise EditingContextBusyError(
+                        f"{detached_model_filter} refused: ComfyUI's {' and '.join(freeing)} (Unload models or Free "
+                        f"memory) has not run yet, and would unload the models {detached_model_filter} samples with. "
+                        f"Run {detached_model_filter} again once it has."
+                    )
                 _DETACHED_MODEL_WORK[token] = (identifier, detached_model_filter)
                 submitted = _LAST_SUBMISSION
             running, pending = prompt_queue_activity()
@@ -155,6 +221,8 @@ def editing_context_work(
         with _WORK_CONDITION:
             if token is not None:
                 _DETACHED_MODEL_WORK.pop(token, None)
+                if hold is not None and not _DETACHED_MODEL_WORK:
+                    hold.release()
             if identifier:
                 remaining = _WORK_IN_FLIGHT.get(identifier, 1) - 1
                 if remaining > 0:

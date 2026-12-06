@@ -28,14 +28,25 @@ class _Request:
 
 
 class _PromptQueue:
-    """ComfyUI's prompt queue as process-image reads it: the prompts running and those waiting."""
+    """ComfyUI's prompt queue as process-image reads it: the prompts running and those waiting, and the flags its
+    ``/free`` route sets for the prompt worker (ComfyUI's execution.PromptQueue.set_flag and get_flags)."""
 
     def __init__(self) -> None:
         self.running: list = []
         self.pending: list = []
+        self.flags: dict = {}
 
     def get_current_queue_volatile(self):
         return list(self.running), list(self.pending)
+
+    def set_flag(self, name, data):
+        self.flags[name] = data
+
+    def get_flags(self, reset=True):
+        if reset:
+            taken, self.flags = self.flags, {}
+            return taken
+        return dict(self.flags)
 
 
 @pytest.fixture
@@ -588,4 +599,93 @@ def test_a_background_remover_on_comfy_s_models_is_refused_without_a_session_whi
         assert calls == []
     else:
         assert calls == [("background_remover", (1, 2, 3, 4))]
+
+
+def _start_slow_model_filter(image_api, context_id: str, monkeypatch: pytest.MonkeyPatch):
+    """A Load and edit inpaint left sampling until the test releases it: (started, release, responses, thread)."""
+    started = threading.Event()
+    release = threading.Event()
+    seen_flags: list = []
+
+    def slow_filter(_filter_type, image, _settings):
+        started.set()
+        assert release.wait(10), "the test never released the filter"
+        # What ComfyUI's prompt worker would take the moment the filter still samples.
+        seen_flags.append(_queue(image_api).get_flags(reset=False))
+        return image, {}
+
+    monkeypatch.setattr(image_api, "process_filter", slow_filter)
+    responses: list = []
+    thread = threading.Thread(
+        target=lambda: responses.append(
+            asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+        ),
+        daemon=True,
+    )
+    thread.start()
+    assert started.wait(10)
+    return release, responses, seen_flags, thread
+
+
+@pytest.mark.parametrize("body", [{"unload_models": True}, {"free_memory": True}, {"unload_models": True, "free_memory": True}])
+def test_unload_models_or_free_memory_beside_a_running_load_and_edit_model_filter_waits_for_it_and_says_so(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    body: dict,
+) -> None:
+    """ComfyUI's Unload models and Free memory (POST /free) set the prompt queue's flags and wake the prompt worker,
+    which unloads every model and resets its state on its own thread: an inpaint sampling then loses its model.
+    ComfyUI's /free has no handler to refuse it in, so the flags wait in LF Nodes until the filter ends."""
+    context_id, _calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    release, responses, seen_flags, thread = _start_slow_model_filter(image_api, context_id, monkeypatch)
+    queue = _queue(image_api)
+
+    with caplog.at_level("WARNING"):
+        try:
+            # What ComfyUI's POST /free does with its body (server.py's post_free).
+            for name, value in body.items():
+                queue.set_flag(name, value)
+            held = queue.get_flags(reset=False)
+        finally:
+            release.set()
+    thread.join(10)
+
+    assert held == {}, "the prompt worker would unload the inpaint's model under it"
+    assert seen_flags == [{}]
+    warned = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert any("inpaint" in message and context_id in message and "once" in message for message in warned), warned
+    assert responses and responses[0].status == 200
+    assert queue.get_flags() == body, "the held /free never reached the prompt worker"
+
+
+def test_unload_models_with_no_model_filter_running_reaches_the_prompt_worker_at_once(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context_id, _calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+    queue = _queue(image_api)
+
+    queue.set_flag("unload_models", True)
+
+    assert queue.get_flags() == {"unload_models": True}
+
+
+def test_a_model_filter_on_load_and_edit_is_refused_while_a_free_waits_for_the_prompt_worker(
+    image_api,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A /free the prompt worker has not taken yet unloads the models the inpaint is about to sample with."""
+    context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
+    _queue(image_api).set_flag("free_memory", True)
+
+    refused = asyncio.run(image_api.process_image(_Request(_filter_form(context_id, "inpaint"))))
+
+    assert refused.status == 409
+    assert "inpaint" in refused.text and "free" in refused.text.lower()
+    assert calls == []
 # endregion
