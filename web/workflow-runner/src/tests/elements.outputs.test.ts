@@ -57,7 +57,8 @@ vi.mock('../utils/constants', () => ({
     MASONRY_STYLE: '.masonry { display: grid; }',
   },
 }));
-vi.mock('../utils/common', () => ({
+vi.mock('../utils/common', async (importOriginal) => ({
+  runDetailLabel: (await importOriginal<typeof import('../utils/common')>()).runDetailLabel,
   formatStatus: vi.fn((status: string) => status.toUpperCase()),
   formatTimestamp: vi.fn((timestamp: string) => `formatted-${timestamp}`),
   summarizeDetail: vi.fn((detail: any) => detail || 'No error details'),
@@ -335,6 +336,38 @@ describe('createOutputsSection', () => {
       expect(masonry.lfDataset.nodes[0].id).toBe('');
       expect(masonry.lfCollapseColumns).toBe(true);
       expect(masonry.lfSelectable).toBe(false);
+    });
+
+    const cardText = (masonry: any) =>
+      masonry.lfDataset.nodes[0].cells.lfCard.lfDataset.nodes[0].cells['3'].value as string;
+
+    it("reads a pending run's reason as waiting, not as an error", () => {
+      mockRunsManager.all.mockReturnValue([
+        {
+          runId: 'run1',
+          workflowId: 'workflow-1',
+          status: 'pending',
+          error: 'held by a gpu hold since 15:21',
+        } as WorkflowRunEntry,
+      ]);
+
+      const controller = createOutputsSection(mockStore);
+      controller.render();
+
+      const text = cardText(mockElements[OUTPUTS_CLASSES.masonry]);
+      expect(text).toContain('Waiting: held by a gpu hold since 15:21');
+      expect(text.includes('Error:')).toBe(false);
+    });
+
+    it("reads a failed run's reason as an error", () => {
+      mockRunsManager.all.mockReturnValue([
+        { runId: 'run1', workflowId: 'workflow-1', status: 'failed', error: 'boom' } as WorkflowRunEntry,
+      ]);
+
+      const controller = createOutputsSection(mockStore);
+      controller.render();
+
+      expect(cardText(mockElements[OUTPUTS_CLASSES.masonry])).toContain('Error: boom');
     });
 
     it('should configure masonry for multiple runs', () => {

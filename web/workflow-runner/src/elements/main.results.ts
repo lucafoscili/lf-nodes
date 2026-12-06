@@ -7,6 +7,7 @@ import {
   deepMerge,
   formatStatus,
   formatTimestamp,
+  runDetailLabel,
   stringifyDetail,
   summarizeDetail,
 } from '../utils/common';
@@ -507,7 +508,7 @@ export const createResultsSection = (store: WorkflowStore): WorkflowSectionContr
       }
       element.appendChild(empty);
 
-      appendCodeBlock('Error detail', stringifyDetail(selectedRun?.error ?? null));
+      appendCodeBlock(`${runDetailLabel(selectedRun?.status)} detail`, stringifyDetail(selectedRun?.error ?? null));
       appendCodeBlock(
         'Run payload',
         stringifyDetail(selectedRun?.resultPayload?.body ?? selectedRun?.resultPayload ?? null),
@@ -516,7 +517,7 @@ export const createResultsSection = (store: WorkflowStore): WorkflowSectionContr
       return;
     }
 
-    appendCodeBlock('Error detail', stringifyDetail(selectedRun?.error ?? null));
+    appendCodeBlock(`${runDetailLabel(selectedRun?.status)} detail`, stringifyDetail(selectedRun?.error ?? null));
 
     const prepOutputs = deepMerge(outputsDefs, outputs || {});
 

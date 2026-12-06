@@ -115,6 +115,9 @@ export const parseCount = (v: unknown) => {
 //#endregion
 
 //#region Helpers
+/** A pending run's detail is why the run gate holds it, not a failure: it reads as waiting. */
+export const runDetailLabel = (status: string | null | undefined) =>
+  status === 'pending' ? 'Waiting' : 'Error';
 export const formatStatus = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
 export const formatTimestamp = (timestamp: number) => {
   const date = new Date(timestamp);

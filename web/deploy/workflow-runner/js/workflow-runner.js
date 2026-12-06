@@ -1276,6 +1276,7 @@ const normalizeTimestamp = (v, fallback) => {
   }
   return n < 1e12 ? Math.floor(n * 1e3) : Math.floor(n);
 };
+const runDetailLabel = (status) => status === "pending" ? "Waiting" : "Error";
 const formatStatus = (status) => status.charAt(0).toUpperCase() + status.slice(1);
 const formatTimestamp = (timestamp) => {
   const date = new Date(timestamp);
@@ -1812,11 +1813,11 @@ const createResultsSection = (store) => {
         empty.textContent = "Select a run to inspect its outputs.";
       }
       element.appendChild(empty);
-      appendCodeBlock("Error detail", stringifyDetail((selectedRun == null ? void 0 : selectedRun.error) ?? null));
+      appendCodeBlock(`${runDetailLabel(selectedRun == null ? void 0 : selectedRun.status)} detail`, stringifyDetail((selectedRun == null ? void 0 : selectedRun.error) ?? null));
       appendCodeBlock("Run payload", stringifyDetail(((_d = selectedRun == null ? void 0 : selectedRun.resultPayload) == null ? void 0 : _d.body) ?? (selectedRun == null ? void 0 : selectedRun.resultPayload) ?? null));
       return;
     }
-    appendCodeBlock("Error detail", stringifyDetail((selectedRun == null ? void 0 : selectedRun.error) ?? null));
+    appendCodeBlock(`${runDetailLabel(selectedRun == null ? void 0 : selectedRun.status)} detail`, stringifyDetail((selectedRun == null ? void 0 : selectedRun.error) ?? null));
     const prepOutputs = deepMerge(outputsDefs, outputs || {});
     for (let i = 0; i < prepOutputs.length; i++) {
       const output = prepOutputs[i];
@@ -2636,7 +2637,7 @@ const _itemCardCell = (run) => {
     `Last updated: ${formatTimestamp(updatedAt)}`
   ];
   if (errorSummary) {
-    detailLines.push("", `Error: ${errorSummary}`);
+    detailLines.push("", `${runDetailLabel(status)}: ${errorSummary}`);
   }
   if (httpStatus !== null && httpStatus !== void 0) {
     detailLines.push(`HTTP Status: ${httpStatus}`);

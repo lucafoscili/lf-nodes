@@ -11,7 +11,7 @@ import { masonryClickFallback, masonryHandler } from '../handlers/masonry';
 import { WorkflowNodeResultPayload, WorkflowNodeResults, WorkflowRunStatus } from '../types/api';
 import { WorkflowSectionController } from '../types/section';
 import { WorkflowRunEntry, WorkflowStore } from '../types/state';
-import { formatStatus, formatTimestamp, summarizeDetail } from '../utils/common';
+import { formatStatus, formatTimestamp, runDetailLabel, summarizeDetail } from '../utils/common';
 import { artifactViewUrl } from '../utils/artifacts';
 import { DEBUG_MESSAGES, UI_CONSTANTS } from '../utils/constants';
 import { debugLog } from '../utils/debug';
@@ -283,7 +283,7 @@ const _itemCardCell = (run: WorkflowRunEntry) => {
     `Last updated: ${formatTimestamp(updatedAt)}`,
   ];
   if (errorSummary) {
-    detailLines.push('', `Error: ${errorSummary}`);
+    detailLines.push('', `${runDetailLabel(status)}: ${errorSummary}`);
   }
   if (httpStatus !== null && httpStatus !== undefined) {
     detailLines.push(`HTTP Status: ${httpStatus}`);

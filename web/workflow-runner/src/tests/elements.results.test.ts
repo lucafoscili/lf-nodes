@@ -47,7 +47,8 @@ vi.mock('../utils/constants', () => ({
     WORKFLOW_RESULTS_UPDATED: 'WORKFLOW_RESULTS_UPDATED',
   },
 }));
-vi.mock('../utils/common', () => ({
+vi.mock('../utils/common', async (importOriginal) => ({
+  runDetailLabel: (await importOriginal<typeof import('../utils/common')>()).runDetailLabel,
   clearChildren: vi.fn(),
   deepMerge: vi.fn((a, b) => {
     // Convert objects to arrays for the test
@@ -482,6 +483,22 @@ describe('createResultsSection', () => {
         JSON.stringify('LM Studio reported that no model is loaded.'),
       );
       expect(results.querySelector('#preview')).toBeNull();
+    });
+
+    it("heads a pending run's reason as waiting, not as an error", () => {
+      mockWorkflowManager.cells.mockReturnValue({});
+      mockRunsManager.selected.mockReturnValue({
+        runId: 'run-held',
+        workflowName: 'Held run',
+        status: 'pending',
+        error: 'held by a gpu hold since 15:21',
+        outputs: null,
+      } as unknown as WorkflowRunEntry);
+
+      createResultsSection(mockStore).render();
+
+      const results = mockElements[RESULTS_CLASSES.results] as HTMLElement;
+      expect(results.querySelector('h4')?.textContent).toBe('Waiting detail');
     });
 
     it('keeps an unchanged result body mounted across background renders', () => {
