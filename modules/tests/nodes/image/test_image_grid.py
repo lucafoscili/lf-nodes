@@ -413,6 +413,35 @@ def test_a_title_within_its_limit_is_drawn_whole() -> None:
     assert not torch.equal(whole[:, :band], cut[:, :band])
 
 
+def test_a_title_wider_than_its_grid_wraps_whole() -> None:
+    # The chip clipped a title to the grid's width, so on a narrow sheet a long title lost its end without a word:
+    # it wraps at its spaces instead, the band growing a line at a time.
+    title = "A sheet title far wider than this narrow two-cell grid keeps every word"
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 4, "show_headers": False}
+    images = _solid(32, 32, (0.0, 0.0, 0.0), batch=2)
+
+    whole, _, receipt = image_grid_module.compose_image_grid(images, title=title, **options)
+    cut, _, _ = image_grid_module.compose_image_grid(images, title=title.rsplit(" ", 1)[0], **options)
+    _, _, one_line = image_grid_module.compose_image_grid(images, title="A sheet", **options)
+
+    band = receipt["layout"]["titleHeight"]
+    assert band > one_line["layout"]["titleHeight"]
+    assert whole.shape[1] != cut.shape[1] or not torch.equal(whole[:, :band], cut[:, :band])
+
+
+def test_a_title_word_wider_than_its_grid_breaks_whole() -> None:
+    # A single word wider than the grid breaks at its characters rather than lose its end.
+    word = "x" * 60
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 4, "show_headers": False}
+    images = _solid(32, 32, (0.0, 0.0, 0.0), batch=2)
+
+    whole, _, receipt = image_grid_module.compose_image_grid(images, title=word, **options)
+    cut, _, _ = image_grid_module.compose_image_grid(images, title=word[:-1], **options)
+
+    band = receipt["layout"]["titleHeight"]
+    assert whole.shape[1] != cut.shape[1] or not torch.equal(whole[:, :band], cut[:, :band])
+
+
 def test_captions_below_leave_each_picture_whole() -> None:
     # Captions burnt over a cell's upper-left corner hid what was there (a visitor's helmet on a contact sheet), so a
     # caption can sit in a strip under its cell instead, the picture untouched.

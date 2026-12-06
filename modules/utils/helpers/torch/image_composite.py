@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import torch
@@ -112,6 +114,37 @@ def _normalized_label(value: str, max_length: int = _MAX_LABEL_LENGTH) -> str:
     return label[:max_length]
 
 
+def _text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> int:
+    if hasattr(draw, "textlength"):
+        return int(round(draw.textlength(text, font=font)))
+    return draw.textsize(text, font=font)[0]  # pragma: no cover - compatibility with older Pillow releases
+
+
+def _wrapped_lines(
+    label: str, draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont, width: int
+) -> list[str]:
+    """Break a label into lines no wider than ``width``: at its spaces, and inside a word wider than the width."""
+
+    lines: list[str] = []
+    line = ""
+    for word in label.split():
+        candidate = f"{line} {word}" if line else word
+        if _text_width(draw, candidate, font) <= width:
+            line = candidate
+            continue
+        if line:
+            lines.append(line)
+            line = ""
+        for character in word:
+            if line and _text_width(draw, line + character, font) > width:
+                lines.append(line)
+                line = ""
+            line += character
+    if line:
+        lines.append(line)
+    return lines
+
+
 def render_label_chip(
     label: str,
     *,
@@ -119,10 +152,14 @@ def render_label_chip(
     max_height: int,
     channels: int,
     max_length: int = _MAX_LABEL_LENGTH,
+    wrap: bool = False,
 ) -> torch.Tensor | None:
     """Render a deterministic black-and-white label chip as an HWC tensor.
 
     The label keeps its first ``max_length`` characters: a caller whose own limit is longer (a grid's title) passes it.
+    A chip is clipped to ``max_width``; with ``wrap`` the label instead breaks into lines that fit it, at its spaces
+    and inside a word wider than the width, and the chip grows past ``max_height`` (which still sets its font size)
+    so every character is drawn.
     """
 
     label = _normalized_label(label, max_length)
@@ -137,17 +174,28 @@ def render_label_chip(
 
     probe = Image.new("L", (1, 1))
     probe_draw = ImageDraw.Draw(probe)
+    padding = max(2, font_size // 4)
+    spacing = max(2, font_size // 4)
+    if wrap:
+        lines = _wrapped_lines(label, probe_draw, font, max(1, max_width - padding * 2))
+        label = chr(10).join(lines)
+    # one line measures and draws as before; a wrapped label's newlines hand both to Pillow's multiline path
     if hasattr(probe_draw, "textbbox"):
-        left, top, right, bottom = probe_draw.textbbox((0, 0), label, font=font)
-        text_width = max(1, right - left)
-        text_height = max(1, bottom - top)
+        left, top, right, bottom = probe_draw.textbbox(
+            (0, 0), label, font=font, spacing=spacing, align="center"
+        )
+        # a multiline box is measured in fractional pixels on Pillow 10+; the chip is whole ones
+        left, top = math.floor(left), math.floor(top)
+        text_width = max(1, math.ceil(right) - left)
+        text_height = max(1, math.ceil(bottom) - top)
     else:  # pragma: no cover - compatibility with older Pillow releases
-        text_width, text_height = probe_draw.textsize(label, font=font)
+        text_width, text_height = probe_draw.multiline_textsize(label, font=font, spacing=spacing)
         left = top = 0
 
-    padding = max(2, font_size // 4)
     chip_width = min(max_width, text_width + padding * 2)
-    chip_height = min(max_height, text_height + padding * 2)
+    chip_height = text_height + padding * 2
+    if not wrap:
+        chip_height = min(max_height, chip_height)
     if chip_width < 1 or chip_height < 1:
         return None
 
@@ -161,6 +209,8 @@ def render_label_chip(
         label,
         fill=foreground,
         font=font,
+        spacing=spacing,
+        align="center",
     )
     pixels = np.array(chip, dtype=np.float32, copy=True) / 255.0
     return torch.from_numpy(pixels)
