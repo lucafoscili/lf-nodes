@@ -18,7 +18,8 @@ conversion_module.json_safe = lambda value: value
 sys.modules.setdefault("modules.utils.helpers", helpers_module)
 sys.modules.setdefault("modules.utils.helpers.conversion", conversion_module)
 
-from modules.utils.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
+from modules.tests.path_roots import link_folder, open_root
+from modules.utils.allowed_path import ROOTS_FILE, PathOutsideRoots
 from modules.workflow_runner.services.registry import InputValidationError
 from modules.workflow_runner.workflows import utils as workflow_utils
 from modules.workflow_runner.workflows.utils import resolve_load_image_reference, resolve_upload_paths
@@ -41,8 +42,9 @@ def comfy_image_directories(tmp_path, monkeypatch) -> dict[str, Path]:
 
     for storage_type, root in roots.items():
         monkeypatch.setattr(folder_paths, f"get_{storage_type}_directory", lambda root=root: str(root))
-    # The test's own folder is opened to LF Nodes, as a user lists a folder under lf_nodes_roots.
-    monkeypatch.setattr(folder_paths, "folder_names_and_paths", {EXTRA_ROOTS_KEY: ([str(tmp_path)], set())}, raising=False)
+    # The test's own folder is opened to LF Nodes, as a user lists a folder in lf_nodes_roots.txt.
+    monkeypatch.setattr(folder_paths, "folder_names_and_paths", {}, raising=False)
+    open_root(monkeypatch, tmp_path)
     return roots
 
 
@@ -52,7 +54,7 @@ def test_an_unannotated_path_outside_the_roots_is_refused_naming_the_setting(
     outside = tmp_path_factory.mktemp("elsewhere") / "secret.png"
     outside.write_bytes(b"secret")
 
-    with pytest.raises(PathOutsideRoots, match=EXTRA_ROOTS_KEY):
+    with pytest.raises(PathOutsideRoots, match=ROOTS_FILE):
         resolve_upload_paths({"source_path": str(outside)}, "source_path")
 
 
@@ -169,16 +171,14 @@ def test_corrupt_existing_content_address_is_replaced_atomically(
 def test_symlink_inside_comfy_root_is_not_misclassified_as_contained(
     tmp_path, comfy_image_directories
 ) -> None:
-    external = tmp_path / "outside.jpg"
-    external.write_bytes(b"outside")
-    link = comfy_image_directories["input"] / "looks-local.jpg"
-    try:
-        link.symlink_to(external)
-    except OSError as exc:
-        pytest.skip(f"Symlinks unavailable on this host: {exc}")
+    external = tmp_path / "outside"
+    external.mkdir()
+    (external / "looks-local.jpg").write_bytes(b"outside")
+    link = comfy_image_directories["input"] / "looks-local"
+    link_folder(link, external)
 
     reference = resolve_load_image_reference(
-        {"source_path": str(link)}, "source_path"
+        {"source_path": str(link / "looks-local.jpg")}, "source_path"
     )
 
     assert reference.startswith("lf-workflow-runner/staged-images/sha256-")

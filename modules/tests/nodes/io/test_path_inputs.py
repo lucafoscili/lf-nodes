@@ -115,3 +115,39 @@ def test_an_uploaded_name_resolves_inside_its_directory(input_dir):
     path, name = resolve_uploaded_filepath(str(input_dir), "absent.png")
     assert (path, name) == (str(input_dir / "absent.png"), "absent.png")
 # endregion
+
+
+# region Links out of a root
+@pytest.fixture
+def linked_input(input_dir, outside):
+    """input/texts holds a.txt and a.py and a junction or symlink ``out`` to the folder outside the roots."""
+    from modules.tests.path_roots import link_folder
+
+    texts = input_dir / "texts"
+    texts.mkdir()
+    (texts / "a.txt").write_text("mine", encoding="utf-8")
+    (texts / "a.py").write_text("# region mine\nY = 2\n# endregion\n", encoding="utf-8")
+    link_folder(texts / "out", outside)
+    return texts
+
+
+def test_load_file_once_never_walks_through_a_link_out_of_the_roots(linked_input):
+    loaded = load_file_once.LF_LoadFileOnce().on_exec(dir="texts", subdir=True, strip_ext=True, enable_history=True,
+                                                      filter="secret*")
+    assert loaded[1:3] == (None, None)
+
+
+def test_region_extractor_never_walks_through_a_link_out_of_the_roots(linked_input):
+    regions, _ = region_extractor.LF_RegionExtractor().on_exec(dir="texts", subdir=True, enable_history=False,
+                                                               extension="py")
+    assert [region["name"] for region in regions] == ["mine"]
+
+
+def test_an_uploaded_name_found_through_a_link_out_is_refused(input_dir, outside):
+    from modules.tests.path_roots import link_folder
+
+    # 'My Photo.png' climbs nowhere, but its sanitized twin on disk is a link out of the folder.
+    link_folder(input_dir / "My_Photo.png", outside)
+    with pytest.raises(PathOutsideRoots, match=r"^file_name: "):
+        resolve_uploaded_filepath(str(input_dir), "My Photo.png")
+# endregion

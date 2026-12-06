@@ -66,10 +66,11 @@ def test_a_drive_or_climbing_segment_is_refused(root: Path, raw_path: str) -> No
 
 
 def test_a_link_inside_the_root_leading_out_is_not_served(root: Path) -> None:
-    link = root / "js" / "leak.txt"
-    try:
-        link.symlink_to(root.parent / "secret.txt")
-    except OSError as exc:
-        pytest.skip(f"Symlinks unavailable on this host: {exc}")
+    from modules.tests.path_roots import link_folder
 
-    assert _serve(root, "js/leak.txt").status == 404
+    private = root.parent / "private"
+    private.mkdir()
+    (private / "secret.txt").write_text("secret", encoding="utf-8")
+    link_folder(root / "js" / "leak", private)
+
+    assert _serve(root, "js/leak/secret.txt").status == 404

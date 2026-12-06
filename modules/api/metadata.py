@@ -9,7 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from io import BytesIO
 
 from ..utils.constants import API_ROUTE_PREFIX, BASE64_PNG_PREFIX
-from ..utils.helpers.comfy import PathOutsideRoots, allowed_path, get_comfy_list
+from ..utils.helpers.comfy import PathOutsideRoots, allowed_path, get_comfy_list, model_folders
 
 from server import PromptServer
 
@@ -53,16 +53,23 @@ async def clear_model_info(_):
 # endregion
 
 # region Helpers
+SIDECAR_SKIPPED_KINDS = frozenset({"configs"})
+"""Model kinds whose folders hold no model a ``.info`` describes (``custom_nodes`` is never one, see model_folders)."""
+
+
 def _model_info_path(model_path: str) -> tuple[str | None, web.Response | None]:
-    """The .info beside ``model_path``, which must be a file inside the folders LF Nodes may read (the model
-    folders among them); otherwise the refusal to answer with."""
+    """The .info beside ``model_path``, which must be a file in a folder ComfyUI registers a model kind for (not
+    the user folder, the models folder's loose files or an opened folder), the .info resolving there too;
+    otherwise the refusal to answer with."""
+    folders = model_folders(skip=SIDECAR_SKIPPED_KINDS)
     try:
-        model_file = allowed_path(model_path, what="model_path")
+        model_file = allowed_path(model_path, what="model_path", within=folders)
+        if not model_file.is_file():
+            return None, web.Response(status=404, text=f"Model file not found: {model_path}")
+        info_file = allowed_path(model_file.with_suffix(".info"), what="model_path's .info", within=folders)
     except PathOutsideRoots as refused:
         return None, web.Response(status=403, text=str(refused))
-    if not model_file.is_file():
-        return None, web.Response(status=404, text=f"Model file not found: {model_path}")
-    return os.path.splitext(str(model_file))[0] + ".info", None
+    return str(info_file), None
 # endregion
 
 # region save-metadata

@@ -7,6 +7,7 @@ TypeScript sources it was sent counted against the pack ("policy-v0.10: path-tra
 will be built.
 """
 
+import ast
 import subprocess
 from pathlib import Path, PurePosixPath
 
@@ -16,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SHIPPED_ROOTS = ("__init__.py", "pyproject.toml", "requirements.txt", "LICENSE", "README.md",
                  "modules/", "web/deploy/", "example_workflows/")
 NOT_SHIPPED_TOP = ("tests", "scripts", "docs", ".github", ".agents")
-NOT_SHIPPED_WEB = ("web/src/", "web/workflow-runner/")
+NOT_SHIPPED_WEB = ("web/src/", "web/workflow-runner/tests/", "web/workflow-runner/tsconfig.json")
 
 
 def _git(*args: str) -> list[str]:
@@ -37,6 +38,8 @@ def _not_runtime(path: str) -> bool:
     name = parts[-1]
     if parts[0] in NOT_SHIPPED_TOP or "tests" in parts[:-1] or path.startswith(NOT_SHIPPED_WEB):
         return True
+    if path.startswith("web/workflow-runner/") and name.endswith(".ts"):
+        return True
     return (name.startswith("test_") and name.endswith(".py")) or name == "conftest.py" \
         or name.endswith((".test.ts", ".spec.ts"))
 
@@ -54,3 +57,45 @@ def test_the_archive_keeps_everything_the_pack_runs():
     assert [path for path in runtime if path not in kept] == []
     assert "modules/workflow_runner/scripts/frontend_proxy.py" in kept  # a runtime 'scripts' folder inside modules
     assert left_out, ".comfyignore leaves nothing out"
+
+
+def _literal_path(node: ast.AST) -> str | None:
+    """The path a chain of literal segments names (``ROOT / "web" / "a" / "b.json"``, ``os.path.join(ROOT, "web",
+    "b.json")``) or one literal holding a separator (``"web/b.json"``), its non-literal head dropped."""
+    segments: list[str] = []
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) \
+                and isinstance(node.right, ast.Constant) and isinstance(node.right.value, str):
+            segments.insert(0, node.right.value)
+            node = node.left
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            segments.insert(0, node.value)
+    elif isinstance(node, ast.Call) and ast.unparse(node.func) == "os.path.join":
+        for argument in reversed(node.args):
+            if not (isinstance(argument, ast.Constant) and isinstance(argument.value, str)):
+                break
+            segments.insert(0, argument.value)
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        segments = [node.value]
+    named = "/".join(segment.strip("/") for segment in segments).removeprefix("./")
+    return named if "/" in named else None
+
+
+def _files_the_python_reads(archive: list[str]) -> set[str]:
+    """Every tracked file whose repository path the shipped Python spells out (the Runner's configuration, its
+    login and not-found pages), found by a scan of its literal paths."""
+    named: set[str] = set()
+    for path in archive:
+        if path.endswith(".py"):
+            tree = ast.parse((REPO_ROOT / path).read_text(encoding="utf-8-sig"), filename=path)
+            named.update(literal for node in ast.walk(tree) if (literal := _literal_path(node)))
+    return {tracked for tracked in _git("ls-files")
+            if any(tracked == name or tracked.endswith(f"/{name}") for name in named)}
+
+
+def test_the_archive_keeps_every_file_the_python_reads():
+    archive, _ = _archive()
+    read = _files_the_python_reads(archive)
+    assert any(path.startswith("web/") for path in read), \
+        "the scan found no file under web/ the Python reads: it no longer sees how the Python names its files"
+    assert sorted(path for path in read if path not in set(archive)) == []

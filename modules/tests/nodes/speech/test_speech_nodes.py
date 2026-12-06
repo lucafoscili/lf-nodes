@@ -24,7 +24,7 @@ from modules.utils.helpers.speech.text import word_error_rate, words
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
     monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
-    open_root(monkeypatch, tmp_path)  # the recordings a test writes are in a folder listed under lf_nodes_roots
+    open_root(monkeypatch, tmp_path)  # the recordings a test writes are in a folder lf_nodes_roots.txt lists
 
 
 def tone(seconds=1.0, rate=16000, channels=1, batch=1):
@@ -466,3 +466,19 @@ def test_whisper_hears_a_recording_past_thirty_seconds_whole(monkeypatch, second
     assert seen["frames"] == frames, "the whole recording reaches Whisper"
     assert seen["kwargs"].get("return_timestamps", False) is long_form
     assert ("attention_mask" in seen["kwargs"]) is long_form
+
+
+def test_recordings_are_never_found_through_a_link_out_of_the_roots(monkeypatch, tmp_path, tmp_path_factory):
+    from modules.tests.path_roots import link_folder
+
+    outside = tmp_path_factory.mktemp("outside")
+    write_tone(outside / "secret.wav", 0.5, 220)
+    takes = tmp_path / "input" / "takes"
+    takes.mkdir(parents=True)
+    write_tone(takes / "a.wav", 0.5, 220)
+    link_folder(takes / "out", outside)
+    monkeypatch.setattr(folder_paths, "get_input_directory", lambda: str(tmp_path / "input"))
+
+    _root, found = speech_transcribe.recordings_in("takes", True)
+
+    assert [path.name for path in found] == ["a.wav"]

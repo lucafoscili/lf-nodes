@@ -164,7 +164,7 @@ def resolve_upload_paths(
   Raises:
     InputValidationError: If the input value is None, empty, or contains invalid types (not str or Path).
     PathOutsideRoots: If an unannotated path resolves outside the folders LF Nodes may read; the message names the
-      ``lf_nodes_roots`` setting that would open its folder.
+      ``lf_nodes_roots.txt`` file that would open its folder.
     FileNotFoundError: If 'must_exist' is True and any resolved path does not exist.
   """
   # Imported here: allowed_path needs the Comfy host's folder_paths (see _comfy_image_directories).

@@ -31,8 +31,8 @@ class FormRequest:
 
 @pytest.fixture
 def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
-    """ComfyUI's input, output, temp, user and models folders under ``tmp_path/comfy``, no model kinds, and
-    ``tmp_path/elsewhere``, which no root holds."""
+    """ComfyUI's input, output, temp, user and models folders under ``tmp_path/comfy`` (its base folder, with no
+    roots file), no model kinds, and ``tmp_path/elsewhere``, which no root holds."""
     import folder_paths
     # The package re-exports the function under the module's name, so the module is taken from sys.modules.
     get_comfy_dir = importlib.import_module("modules.utils.helpers.comfy.get_comfy_dir")
@@ -47,6 +47,7 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     models = tmp_path / "comfy" / "models"
     models.mkdir()
     monkeypatch.setattr(folder_paths, "models_dir", str(models), raising=False)
+    monkeypatch.setattr(folder_paths, "base_path", str(tmp_path / "comfy"), raising=False)  # no lf_nodes_roots.txt
     monkeypatch.setattr(folder_paths, "folder_names_and_paths", {}, raising=False)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()

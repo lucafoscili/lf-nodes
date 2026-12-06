@@ -20,7 +20,7 @@ class LF_DetectRegions:
                 }),
                 "model_path": (Input.ONNX_PATH, {
                     "default": "",
-                    "tooltip": "Path to a YOLO ONNX model (use LF_ONNXSelector; files live under ComfyUI/models/onnx): inside ComfyUI's model, input, output, temp or user folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml.",
+                    "tooltip": "Path to a YOLO ONNX model (use LF_ONNXSelector; files live under ComfyUI/models/onnx): inside ComfyUI's model, input, output, temp or user folders, or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py.",
                 }),
             },
             "optional": {

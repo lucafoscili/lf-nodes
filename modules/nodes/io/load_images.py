@@ -8,6 +8,7 @@ from . import CATEGORY
 from ...utils.constants import FUNCTION, IMAGE_FILE_EXTENSIONS, Input
 from ...utils.helpers.api import get_resource_url
 from ...utils.helpers.comfy import (
+    allowed_walk,
     ensure_external_preview,
     get_comfy_dir,
     resolve_filepath,
@@ -197,10 +198,8 @@ class LF_LoadImages:
             return new_output
 
         if resolved_dir:
-            for root, dirs, files in os.walk(resolved_dir):
-                if not subdir:
-                    dirs[:] = []
-
+            # Never through a link out of the folders LF Nodes may read (allowed_walk).
+            for root, files in allowed_walk(resolved_dir, recursive=subdir):
                 relative_to_dir = os.path.relpath(root, resolved_dir)
                 relative_to_dir = "" if relative_to_dir == "." else relative_to_dir.replace("\\", "/")
                 combined_subfolder = "/".join(

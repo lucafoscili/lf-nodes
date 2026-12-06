@@ -18,12 +18,14 @@ from ..utils.constants import API_ROUTE_PREFIX, IMAGE_FILE_EXTENSIONS
 from ..utils.filters.processors import UnknownFilterError, process_filter
 from ..utils.helpers.api import get_resource_url, resolve_url
 from ..utils.helpers.comfy import (
-    EXTRA_ROOTS_KEY,
     PathOutsideRoots,
+    allowed_files,
     allowed_path,
     allowed_roots,
     ensure_external_preview,
     get_comfy_dir,
+    inside_roots,
+    opened_roots,
     resolve_filepath,
     resolve_input_directory_path,
 )
@@ -45,6 +47,8 @@ TREE_COLUMNS = [
     {"id": "type", "title": "Type"},
 ]
 MAX_TREE_CHILDREN = 500
+SAVE_TYPES = ("input", "output", "temp")
+"""The ComfyUI folders process-image may save into (never ``user``, where ComfyUI keeps its settings)."""
 # endregion
 
 # region get-image
@@ -140,11 +144,12 @@ async def explore_filesystem(request):
             base_for_tree = images_dir
 
             if node_path:
-                candidate_path = os.path.abspath(node_path)
                 try:
-                    allowed_path(candidate_path, what="node")
+                    allowed_path(node_path, what="node")
                 except PathOutsideRoots as refused:
                     return web.Response(status=403, text=str(refused))
+                # As allowed_path read it: a relative node from ComfyUI's input, never the working directory.
+                candidate_path = os.path.abspath(os.path.join(folder_paths.get_input_directory(), node_path.strip()))
                 if not os.path.isdir(candidate_path):
                     return web.Response(status=404, text="Node not found.")
 
@@ -259,9 +264,9 @@ async def process_image(request):
             return web.Response(status=409, text=str(exc))
 
         save_type: str = str(settings.get("resource_type") or settings.get("output_type") or "temp")
+        if save_type not in SAVE_TYPES:
+            return web.Response(status=400, text=f"Unknown resource type '{save_type}': one of {', '.join(SAVE_TYPES)}.")
         base_output_path = get_comfy_dir(save_type)
-        if not base_output_path:
-            return web.Response(status=400, text=f"Unknown resource type '{save_type}'.")
 
         custom_subfolder_raw = settings.get("subfolder")
         if isinstance(custom_subfolder_raw, str) and custom_subfolder_raw.strip():
@@ -471,7 +476,7 @@ async def lf_nodes_upload(request: web.Request) -> web.Response:
 # region helpers
 def _root_labels() -> dict[str, str]:
     """Readable names for the allowed roots, keyed by their normalized resolved path: ComfyUI's own folders by
-    their role, a model folder by its kind, an ``lf_nodes_roots`` folder by its name."""
+    their role, a folder ``lf_nodes_roots.txt`` opens by its name, a model folder by its kind."""
     labels: dict[str, str] = {}
 
     def label(path: str, name: str) -> None:
@@ -485,9 +490,11 @@ def _root_labels() -> dict[str, str]:
         ("Models", folder_paths.models_dir),
     ):
         label(path, name)
+    for path in opened_roots():
+        label(path, Path(path).name)
     for kind, (paths, _extensions) in folder_paths.folder_names_and_paths.items():
         for path in paths:
-            label(path, Path(path).name if kind == EXTRA_ROOTS_KEY else kind)
+            label(path, kind)
     return labels
 
 
@@ -495,7 +502,8 @@ def _list_root_directories() -> List[dict]:
     """The folders LF Nodes may read, each an entry at the browser's top level (never the drives)."""
     nodes: List[dict] = []
     labels = _root_labels()
-    roots = [root for root in allowed_roots() if root.is_dir()]
+    readable = allowed_roots()
+    roots = [root for root in readable if root.is_dir()]
     named = [labels.get(os.path.normcase(str(root)), root.name or str(root)) for root in roots]
 
     for root, name in zip(roots, named):
@@ -503,7 +511,7 @@ def _list_root_directories() -> List[dict]:
         # Two roots of one name (a model kind in two places) are told apart by their path.
         label = name if named.count(name) == 1 else f"{name} ({abs_path})"
 
-        image_count, dir_count = _summarize_directory(abs_path)
+        image_count, dir_count = _summarize_directory(abs_path, readable)
 
         metadata = {
             "id": _tree_node_id(abs_path),
@@ -579,17 +587,11 @@ def _list_image_nodes(
     *,
     is_external: bool,
 ) -> List[dict]:
-    files = []
-    try:
-        files = sorted(os.listdir(images_dir), key=lambda entry: entry.lower())
-    except OSError:
-        return []
+    # A file linked out of the folders LF Nodes may read is never listed (allowed_files).
+    files = sorted((path.name for path in allowed_files(images_dir, recursive=False)), key=lambda entry: entry.lower())
 
     nodes: List[dict] = []
     for index, filename in enumerate(files):
-        file_path = os.path.join(images_dir, filename)
-        if not os.path.isfile(file_path):
-            continue
         if not filename.lower().endswith(IMAGE_FILE_EXTENSIONS):
             continue
 
@@ -609,12 +611,15 @@ def _list_image_nodes(
 def _tree_node_id(path: str) -> str:
     return hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()
 
-def _summarize_directory(path: str) -> Tuple[int, int]:
+def _summarize_directory(path: str, roots: List[Path]) -> Tuple[int, int]:
+    """The images and folders in ``path`` inside ``roots``: one linked out of them is not counted."""
     file_count = 0
     dir_count = 0
     try:
         with os.scandir(path) as iterator:
             for entry in iterator:
+                if not inside_roots(entry.path, roots=roots):
+                    continue
                 if entry.is_dir():
                     dir_count += 1
                 elif entry.is_file() and entry.name.lower().endswith(IMAGE_FILE_EXTENSIONS):
@@ -630,11 +635,13 @@ def _list_directory_children(
     *,
     limit: int = MAX_TREE_CHILDREN,
 ) -> List[dict]:
+    roots = allowed_roots()
     try:
+        # A folder linked out of the folders LF Nodes may read is never listed.
         entries = [
             entry
             for entry in os.scandir(parent_path)
-            if entry.is_dir()
+            if entry.is_dir() and inside_roots(entry.path, roots=roots)
         ]
     except OSError:
         return []
@@ -648,7 +655,7 @@ def _list_directory_children(
         if rel_path == ".":
             rel_path = ""
 
-        image_count, dir_count = _summarize_directory(abs_path)
+        image_count, dir_count = _summarize_directory(abs_path, roots)
 
         metadata = {
             "id": _tree_node_id(abs_path),

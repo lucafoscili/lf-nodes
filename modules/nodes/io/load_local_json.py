@@ -14,7 +14,7 @@ class LF_LoadLocalJSON:
             "required": {
                 "url": (Input.STRING, {
                     "default": "",
-                    "tooltip": "The JSON file, as a path or a file:// URL (i.e.: file://C:/ComfyUI/input/myjson.json): relative to ComfyUI's input folder, or inside ComfyUI's input, output, temp, user or model folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml."
+                    "tooltip": "The JSON file, as a path or a file:// URL (i.e.: file://C:/ComfyUI/input/myjson.json): relative to ComfyUI's input folder, or inside ComfyUI's input, output, temp, user or model folders, or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."
                 }),
             },
             "optional": {

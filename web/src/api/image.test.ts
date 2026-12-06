@@ -24,7 +24,7 @@ beforeEach(() => {
 
 describe('a folder outside the allowed folders', () => {
   const refusal =
-    "directory: 'D:/private' is outside the folders LF Nodes may read (...); add its folder under 'lf_nodes_roots' in ComfyUI's extra_model_paths.yaml to allow it";
+    "directory: 'D:/private' is outside the folders LF Nodes may read; list its folder in lf_nodes_roots.txt beside ComfyUI's main.py to allow it";
 
   it.each([
     ['get', () => IMAGE_API.get('D:/private')],

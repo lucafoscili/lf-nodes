@@ -66,10 +66,10 @@ def _process_form(
 
 def _open_as_comfy_folder(image_api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every ComfyUI folder is ``tmp_path``, which LF Nodes may read and write (process-image refuses others)."""
-    import folder_paths
+    from modules.tests.path_roots import open_root
 
     monkeypatch.setattr(image_api, "get_comfy_dir", lambda _kind: str(tmp_path))
-    monkeypatch.setitem(folder_paths.folder_names_and_paths, image_api.EXTRA_ROOTS_KEY, ([str(tmp_path)], set()))
+    open_root(monkeypatch, tmp_path)
 
 
 def _configure_success_path(

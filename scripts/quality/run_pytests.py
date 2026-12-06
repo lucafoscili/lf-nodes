@@ -104,6 +104,7 @@ def _install_host_stubs() -> None:
     host_root = Path(tempfile.gettempdir()) / "lf_nodes_pytest_host"
     folder_paths = types.ModuleType("folder_paths")
     folder_paths.__lf_nodes_test_stub__ = True
+    folder_paths.base_path = str(host_root)  # where lf_nodes_roots.txt would live; the suite's host has none
     folder_paths.models_dir = str(host_root / "models")
     folder_paths.get_input_directory = lambda: str(host_root / "input")
     folder_paths.get_output_directory = lambda: str(host_root / "output")

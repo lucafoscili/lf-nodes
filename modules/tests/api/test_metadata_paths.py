@@ -8,7 +8,7 @@ import json
 import pytest
 
 from modules.tests.api.route_host import FormRequest, host, route_module  # noqa: F401 (fixtures)
-from modules.utils.allowed_path import EXTRA_ROOTS_KEY
+from modules.utils.allowed_path import ROOTS_FILE
 
 _METADATA = json.dumps({"nodes": [{"cells": {"lfImage": {"value": None}}}]})
 _PIXEL = (
@@ -46,7 +46,7 @@ def test_a_model_path_outside_the_roots_writes_nothing(metadata, host, write) ->
     response = write(module, str(model))
 
     assert response.status == 403
-    assert EXTRA_ROOTS_KEY in response.text
+    assert ROOTS_FILE in response.text
     assert not (host["elsewhere"] / "evil.info").exists()
 
 
@@ -70,3 +70,27 @@ def test_the_info_is_written_beside_a_model_in_a_model_folder(metadata, write) -
 
     assert response.status == 200
     assert (loras / "style.info").is_file()
+
+
+@pytest.mark.parametrize("write", [_save, _cover])
+@pytest.mark.parametrize("place", ["user", "models", "opened"])
+def test_the_info_is_written_only_beside_a_model_in_a_registered_model_folder(metadata, host, tmp_path, monkeypatch,
+                                                                              write, place) -> None:
+    # Each place is one LF Nodes may read, but no model kind's folder: the user folder, the models folder's loose
+    # files, a folder lf_nodes_roots.txt opens.
+    import folder_paths
+
+    from modules.tests.path_roots import open_root
+
+    module, _loras = metadata
+    folder = {"user": host["user"], "models": tmp_path / "comfy" / "models", "opened": tmp_path / "opened"}[place]
+    folder.mkdir(exist_ok=True)
+    open_root(monkeypatch, tmp_path / "opened")
+    monkeypatch.setitem(folder_paths.folder_names_and_paths, "configs", ([str(host["user"])], {".yaml"}))
+    model = folder / "comfy.settings.safetensors"
+    model.write_bytes(b"x")
+
+    response = write(module, str(model))
+
+    assert response.status == 403
+    assert not (folder / "comfy.settings.info").exists()

@@ -9,6 +9,8 @@ except Exception:  # pragma: no cover - fallback for test isolation
     KSampler = _FallbackKSampler()
 from pathlib import Path
 
+from .allowed_path import USER_FOLDER  # owned there, where the Runner reads it without the host
+
 try:
     from comfy_api.latest import io as v3io
     HAS_V3 = hasattr(v3io, "Combo") and hasattr(v3io.Combo, "Output")
@@ -123,7 +125,6 @@ PREVIEW_CACHE_SUBDIR = "_lf_external_previews"
 EXTERNAL_PREVIEW_SUBDIR = PREVIEW_CACHE_SUBDIR
 GENERATED_PREVIEW_SUBDIR = f"{PREVIEW_CACHE_SUBDIR}/generated/v1"
 ONNX_ROOT = Path(folder_paths.models_dir) / "onnx"
-USER_FOLDER = "LF_Nodes"
 
 RESAMPLERS = ["bicubic", "bilinear", "linear", "nearest", "nearest exact"]
 SAMPLERS = KSampler.SAMPLERS

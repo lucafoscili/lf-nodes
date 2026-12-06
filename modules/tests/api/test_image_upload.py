@@ -90,10 +90,12 @@ def image_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     api_helpers.get_resource_url = lambda *args, **kwargs: ""
     api_helpers.resolve_url = lambda *args, **kwargs: ("", "", "")
     comfy_helpers = types.ModuleType("modules.utils.helpers.comfy")
-    comfy_helpers.EXTRA_ROOTS_KEY = "lf_nodes_roots"
     comfy_helpers.PathOutsideRoots = ValueError
+    comfy_helpers.allowed_files = lambda *args, **kwargs: iter(())
     comfy_helpers.allowed_path = lambda *args, **kwargs: None
     comfy_helpers.allowed_roots = lambda *args, **kwargs: []
+    comfy_helpers.inside_roots = lambda *args, **kwargs: False
+    comfy_helpers.opened_roots = lambda *args, **kwargs: []
     comfy_helpers.ensure_external_preview = lambda *args, **kwargs: ("", "")
     comfy_helpers.get_comfy_dir = lambda *args, **kwargs: ""
     comfy_helpers.resolve_filepath = lambda *args, **kwargs: ("", "", "")

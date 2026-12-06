@@ -3,7 +3,7 @@ import os
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import allowed_path, safe_send_sync
+from ...utils.helpers.comfy import allowed_path, allowed_walk, safe_send_sync
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
 from ...utils.helpers.ui import create_history_node
 
@@ -14,7 +14,7 @@ class LF_LoadFileOnce:
         return {
             "required": {
                 "dir": (Input.STRING, {
-                    "tooltip": "Folder of the files to load: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml."
+                    "tooltip": "Folder of the files to load: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders, or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."
                 }),
                 "subdir": (Input.BOOLEAN, {
                     "default": False,
@@ -70,10 +70,8 @@ class LF_LoadFileOnce:
 
         data, file_name, text = None, None, None
 
-        for root, dirs, filenames in os.walk(dir):
-            if not subdir:
-                dirs[:] = []
-
+        # Never through a link out of the folders LF Nodes may read (allowed_walk).
+        for root, filenames in allowed_walk(dir, recursive=subdir):
             if filter and os.sep in filter and filter not in os.path.join(root, ''):
                 continue
 

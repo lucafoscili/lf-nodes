@@ -10,7 +10,8 @@ import pytest
 from PIL import Image
 
 from modules.tests.api.route_host import FormRequest, host, route_module  # noqa: F401 (fixtures)
-from modules.utils.allowed_path import EXTRA_ROOTS_KEY, allowed_roots
+from modules.tests.path_roots import link_folder, open_root
+from modules.utils.allowed_path import ROOTS_FILE, allowed_roots
 
 
 @pytest.fixture
@@ -27,15 +28,13 @@ def test_a_directory_outside_the_roots_is_refused_naming_the_setting(image_api, 
     response = _call(getattr(image_api, route), {"directory": str(host["elsewhere"])})
 
     assert response.status == 403
-    assert EXTRA_ROOTS_KEY in response.text
+    assert ROOTS_FILE in response.text
 
 
 def test_a_directory_in_an_opened_root_is_listed(image_api, host, tmp_path, monkeypatch) -> None:
-    import folder_paths
-
     shots = tmp_path / "projects" / "shots"
     shots.mkdir(parents=True)
-    monkeypatch.setitem(folder_paths.folder_names_and_paths, EXTRA_ROOTS_KEY, ([str(tmp_path / "projects")], set()))
+    open_root(monkeypatch, tmp_path / "projects")
 
     response = _call(image_api.get_images_in_directory, {"directory": str(shots)})
 
@@ -49,7 +48,7 @@ def test_a_tree_node_outside_the_roots_is_refused(image_api, host) -> None:
     )
 
     assert response.status == 403
-    assert EXTRA_ROOTS_KEY in response.text
+    assert ROOTS_FILE in response.text
 
 
 def test_the_top_level_lists_the_allowed_folders_not_the_drives(image_api, host) -> None:
@@ -93,7 +92,7 @@ def test_process_image_writes_nothing_outside_the_roots(image_api, host, monkeyp
     response, _filtered = _process(image_api, host, monkeypatch, subfolder="", settings=settings)
 
     assert response.status == 403
-    assert EXTRA_ROOTS_KEY in response.text
+    assert ROOTS_FILE in response.text
     assert list(host["elsewhere"].iterdir()) == []
 
 
@@ -104,3 +103,69 @@ def test_process_image_writes_a_named_file_into_a_subfolder_of_its_type(image_ap
 
     assert response.status == 200
     assert (host["temp"] / "edits" / "out.png").is_file()
+
+
+class _FileField:
+    """aiohttp's FileField as ``request.post()`` gives a file part."""
+    name, filename = "directory", "a.png"
+
+
+@pytest.mark.parametrize("route", ["get_images_in_directory", "explore_filesystem"])
+@pytest.mark.parametrize("directory", [_FileField(), "in\0put", "x" * 40000], ids=["file", "nul", "long"])
+def test_a_directory_that_is_no_path_is_refused_not_failed(image_api, host, route, directory) -> None:
+    response = _call(getattr(image_api, route), {"directory": directory})
+
+    assert response.status == 403
+
+
+@pytest.mark.parametrize("node", [_FileField(), "in\0put"], ids=["file", "nul"])
+def test_a_tree_node_that_is_no_path_is_refused_not_failed(image_api, host, node) -> None:
+    response = _call(image_api.explore_filesystem, {"directory": str(host["input"]), "scope": "tree", "node": node})
+
+    assert response.status == 403
+
+
+def _tree_names(response) -> set[str]:
+    return {node["value"] for node in json.loads(response.text)["data"]["tree"]["nodes"]}
+
+
+def test_the_tree_never_lists_a_folder_linked_out_of_the_roots(image_api, host) -> None:
+    (host["input"] / "shots").mkdir()
+    link_folder(host["input"] / "looks-local", host["elsewhere"])
+    (host["elsewhere"] / "inner").mkdir()
+
+    tree = _call(image_api.explore_filesystem, {"directory": str(host["input"]), "scope": "tree"})
+    roots = _call(image_api.explore_filesystem, {"scope": "roots"})
+
+    assert _tree_names(tree) == {"shots"}
+    input_root = next(node for node in json.loads(roots.text)["data"]["tree"]["nodes"] if node["value"] == "Input")
+    assert json.loads(input_root["cells"]["lfCode"]["value"])["hasChildren"] is True
+    assert "1 folders" in input_root["cells"]["items"]["value"]
+
+
+def test_the_image_list_never_shows_a_file_linked_out_of_the_roots(image_api, host, monkeypatch) -> None:
+    import os
+
+    Image.new("RGB", (2, 2), "red").save(host["elsewhere"] / "secret.png")
+    Image.new("RGB", (2, 2), "red").save(host["input"] / "mine.png")
+    try:
+        os.symlink(host["elsewhere"] / "secret.png", host["input"] / "leak.png")
+    except OSError as exc:
+        pytest.skip(f"File symlinks need a privilege this host lacks (junctions link folders only): {exc}")
+    monkeypatch.setattr(image_api, "create_masonry_node", lambda name, url, index: {"value": name})
+
+    nodes = image_api._list_image_nodes(str(host["input"]), "", is_external=False)
+
+    assert [node["value"] for node in nodes] == ["mine.png"]
+
+
+@pytest.mark.parametrize("resource_type", ["user", "base", "backup"])
+def test_process_image_saves_only_into_input_output_or_temp(image_api, host, monkeypatch, resource_type) -> None:
+    settings_file = host["user"] / "comfy.settings.json"
+    settings_file.write_text("{}", encoding="utf-8")
+    settings = {"filename": "comfy.settings.json", "resource_type": resource_type}
+
+    response, _filtered = _process(image_api, host, monkeypatch, subfolder="", settings=settings)
+
+    assert response.status == 400
+    assert settings_file.read_text(encoding="utf-8") == "{}"

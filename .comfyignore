@@ -15,9 +15,13 @@ test_*.py
 /.github/
 /.agents/
 
-# Front-end sources: the pack serves the committed build in web/deploy
+# Front-end sources: the pack serves the committed build in web/deploy. The Runner's Python reads its
+# configuration and its login and not-found pages from web/workflow-runner/src at runtime, so only its
+# TypeScript, tests and tsconfig stay out (test_registry_archive.py holds every file the Python reads in).
 /web/src/
-/web/workflow-runner/
+/web/workflow-runner/**/*.ts
+/web/workflow-runner/tests/
+/web/workflow-runner/tsconfig.json
 
 # Development configuration
 /.gitattributes

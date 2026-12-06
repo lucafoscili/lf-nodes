@@ -16,7 +16,7 @@ class LF_VideoToMotion:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "video_path": (Input.STRING, {"default": "", "tooltip": "Existing local video file with a visible full body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "video_path": (Input.STRING, {"default": "", "tooltip": "Existing local video file with a visible full body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
                 "engine": (["ExMR"], {"default": "ExMR", "tooltip": "Uses the installed RGB MoCap ExMR runtime and registered models."}),
                 "static_camera": (Input.BOOLEAN, {"default": True, "tooltip": "Use a fixed camera; disable for ExMR SimpleVO camera estimation."}),
                 "smoothing": (Input.BOOLEAN, {"default": True, "tooltip": "Apply ExMR global motion smoothing."}),

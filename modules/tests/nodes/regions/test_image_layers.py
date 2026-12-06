@@ -19,7 +19,7 @@ from modules.utils.allowed_path import PathOutsideRoots
 
 @pytest.fixture(autouse=True)
 def layers_root(monkeypatch, tmp_path):
-    """Each test's layers are in a folder listed under lf_nodes_roots."""
+    """Each test's layers are in a folder lf_nodes_roots.txt lists."""
     open_root(monkeypatch, tmp_path)
 
 

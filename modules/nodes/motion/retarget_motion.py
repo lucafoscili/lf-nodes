@@ -27,11 +27,11 @@ class LF_RetargetMotion:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
                 "body": (["female", "neutral", "male"], {"default": "female"}),
                 "betas": (Input.STRING, {"default": DEFAULT_BETAS, "tooltip": "1 to 10 source SMPL-X shape coefficients; remaining coefficients are zero."}),
-                "glb_path": (Input.STRING, {"default": "", "tooltip": "Path to a rigged GLB with embedded skin and mesh data: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
-                "bone_map_path": (Input.STRING, {"default": "", "tooltip": "Path to the explicit SMPL-X to target bone map JSON: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "glb_path": (Input.STRING, {"default": "", "tooltip": "Path to a rigged GLB with embedded skin and mesh data: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
+                "bone_map_path": (Input.STRING, {"default": "", "tooltip": "Path to the explicit SMPL-X to target bone map JSON: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
             },
             "optional": {
                 "keep_rest_facing": (Input.STRING, {"default": "[]", "tooltip": "JSON array of target bone names whose rest facing is preserved."}),

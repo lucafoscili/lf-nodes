@@ -17,17 +17,17 @@ class LF_MotionToVideo:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
                 "body": (["female", "neutral", "male"], {"default": "female"}),
                 "betas": (Input.STRING, {"default": DEFAULT_BETAS, "tooltip": "1 to 10 SMPL-X shape coefficients; remaining coefficients are zero."}),
                 "width": (Input.INTEGER, {"default": 320, "min": 64, "max": 2048, "step": 2, "tooltip": "Width of each view."}),
                 "height": (Input.INTEGER, {"default": 560, "min": 64, "max": 2048, "step": 2, "tooltip": "Height of the preview."}),
             },
             "optional": {
-                "source_video": (Input.STRING, {"default": "", "tooltip": "Optional source video path for a synchronized comparison: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "source_video": (Input.STRING, {"default": "", "tooltip": "Optional source video path for a synchronized comparison: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
                 "ui_widget": (Input.LF_CODE, {"default": ""}),
                 "image_frame_limit": (Input.INTEGER, {"default": DEFAULT_IMAGE_FRAME_LIMIT, "min": 0, "tooltip": "Maximum evenly spaced IMAGE frames, including first and last when at least two are selected. 0 requests all. Combined uint8/float32 selection is limited to 256 MiB; MP4 always retains every frame."}),
-                "body_glb": (Input.STRING, {"default": "", "tooltip": "Optional GLB from LF_RetargetMotion, replacing the sample body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml. A failed override raises."}),
+                "body_glb": (Input.STRING, {"default": "", "tooltip": "Optional GLB from LF_RetargetMotion, replacing the sample body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py. A failed override raises."}),
             },
             "hidden": {"node_id": "UNIQUE_ID"},
         }

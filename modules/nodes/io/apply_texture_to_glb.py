@@ -41,7 +41,7 @@ class LF_ApplyTextureToGLB:
     @classmethod
     def INPUT_TYPES(cls):
         return {'required': {
-            'source_glb': (Input.STRING, {'default': '', 'tooltip': "Existing GLB: a Comfy input filename, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml. Read only; no source copies."}),
+            'source_glb': (Input.STRING, {'default': '', 'tooltip': "Existing GLB: a Comfy input filename, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py. Read only; no source copies."}),
             'texture': (Input.IMAGE, {'tooltip': 'Exactly one RGB/RGBA texture. Preserves supplied alpha and material alpha mode.'}),
             'material_index': (Input.INTEGER, {'default': 0, 'min': 0, 'tooltip': 'Replace only this material base-color map; shared maps on other materials stay unchanged.'}),
         }}

@@ -8,7 +8,7 @@ import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import ProgressSteps, allowed_path, safe_send_sync
+from ...utils.helpers.comfy import ProgressSteps, allowed_files, allowed_path, safe_send_sync
 from ...utils.helpers.speech import models, prosody
 
 RECEIPT_SCHEMA = "lf.speech_transcribe.receipt.v1"
@@ -17,12 +17,12 @@ EXTENSIONS = (".wav", ".flac", ".ogg")
 
 def recordings_in(directory: str, subdir: bool) -> tuple[Path, list[Path]]:
     """The folder named (relative to ComfyUI's input, or absolute) and its recordings, in name order; refused when it
-    is outside the folders LF Nodes may read, is no folder or holds none."""
+    is outside the folders LF Nodes may read, is no folder or holds none. A recording or subfolder linked out of those
+    folders is not one of them (allowed_files)."""
     root = allowed_path(str(directory or ""), what="dir")
     if not root.is_dir():
         raise ValueError(f"dir {directory!r} is not a folder.")
-    found = sorted(path for path in (root.rglob("*") if subdir else root.iterdir())
-                   if path.is_file() and path.suffix.lower() in EXTENSIONS)
+    found = sorted(path for path in allowed_files(root, recursive=subdir) if path.suffix.lower() in EXTENSIONS)
     if not found:
         raise ValueError(f"{root} holds no recording ({', '.join(EXTENSIONS)}).")
     return root, found
@@ -44,7 +44,7 @@ class LF_SpeechTranscribe:
         recognizers = list(models.RECOGNIZERS)
         return {
             "required": {
-                "dir": (Input.STRING, {"default": "", "tooltip": "The folder of recordings: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "dir": (Input.STRING, {"default": "", "tooltip": "The folder of recordings: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
                 "subdir": (Input.BOOLEAN, {"default": False, "tooltip": "Also the recordings in its subfolders."}),
                 "language": (Input.STRING, {"default": "english",
                                             "tooltip": "The language Whisper transcribes; empty lets it detect one."}),

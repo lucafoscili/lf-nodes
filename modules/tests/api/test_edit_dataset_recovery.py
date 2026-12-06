@@ -83,11 +83,10 @@ def _write_dataset(
 
 def _open_as_comfy_folder(json_api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every ComfyUI folder is ``tmp_path``, which LF Nodes may read (get-json refuses others)."""
-    import folder_paths
-    from modules.utils.allowed_path import EXTRA_ROOTS_KEY
+    from modules.tests.path_roots import open_root
 
     monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
-    monkeypatch.setitem(folder_paths.folder_names_and_paths, EXTRA_ROOTS_KEY, ([str(tmp_path)], set()))
+    open_root(monkeypatch, tmp_path)
 
 
 def _same_path_with_dot_segment(path: str) -> str:

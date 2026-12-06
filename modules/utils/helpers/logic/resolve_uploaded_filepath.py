@@ -20,17 +20,21 @@ def resolve_uploaded_filepath(directory: str, file_name: str) -> Tuple[str, str]
     basename found on disk (or the sanitized candidate if not found).
 
     Raises:
-        PathOutsideRoots: ``file_name`` is absolute or climbs out of ``directory``.
+        PathOutsideRoots: ``file_name``, or the candidate found or returned, is absolute or climbs (by ``..`` or a
+            link) out of ``directory``.
     """
 
-    allowed_path(file_name, base=directory, within=directory, what="file_name")
+    def confined(name: str) -> str:
+        allowed_path(name, base=directory, within=directory, what="file_name")
+        return os.path.join(directory, name)
 
+    confined(file_name)
     sanitized_name = sanitize_filename(file_name) or file_name
-    candidate_paths = [os.path.join(directory, sanitized_name), os.path.join(directory, file_name)]
 
-    for p in candidate_paths:
-        if os.path.exists(p):
-            return p, os.path.basename(p)
+    for name in (sanitized_name, file_name):
+        path = os.path.join(directory, name)
+        if os.path.exists(path):
+            return confined(name), os.path.basename(path)
 
-    return os.path.join(directory, sanitized_name), sanitized_name
+    return confined(sanitized_name), sanitized_name
 # endregion

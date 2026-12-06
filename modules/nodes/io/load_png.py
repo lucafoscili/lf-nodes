@@ -49,7 +49,7 @@ class LF_LoadPNG:
                     "image_upload": True,
                     "tooltip": ("PNG to load from ComfyUI's input (or an annotated temp/output reference, or an absolute "
                                 "path inside ComfyUI's input, output, temp, user or model folders or a folder listed "
-                                "under lf_nodes_roots in extra_model_paths.yaml). Its stored values are kept: 8 or 16 "
+                                "in lf_nodes_roots.txt beside ComfyUI's main.py). Its stored values are kept: 8 or 16 "
                                 "bits, alpha as a channel."),
                 }),
             },

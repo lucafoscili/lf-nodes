@@ -97,9 +97,12 @@ def resolve_input_directory_path(
         resolution fails and the helper returns ``ResolvedDirectory(None, "", False)``.
     - The returned relative path uses forward slashes and uses "" for the base
       directory itself (not ".").
-    - Every directory found, inside the base or not, must resolve (links followed) into
-      :func:`allowed_roots`; one that does not raises :class:`PathOutsideRoots`, whose
-      message names the folder and the ``lf_nodes_roots`` setting that would open it.
+    - A relative directory is read from the base directory (ComfyUI's input by default), never the
+      working directory, as :func:`allowed_path` reads it.
+    - Every directory given or found, inside the base or not, must resolve (links followed) into
+      :func:`allowed_roots`; one that does not, or a value that is no path (not text, a NUL,
+      unresolvable), raises :class:`PathOutsideRoots`, whose message names the input and the
+      ``lf_nodes_roots.txt`` file that would open its folder.
 
     Notes and edge cases:
     - This function depends on get_comfy_dir(base_type) to obtain the base directory.
@@ -108,14 +111,14 @@ def resolve_input_directory_path(
       matches depending on that sanitizer).
         - The function never raises on normal failure modes (missing entries, permission
             errors); instead it returns ``ResolvedDirectory(None, "", False)`` for failure cases.
-            It raises :class:`PathOutsideRoots` for a directory outside the allowed roots.
+            It raises :class:`PathOutsideRoots` for a directory outside the allowed roots, existing or not.
 
     Examples:
         - directory = None -> ``ResolvedDirectory(abs_base_dir, "", False)``
         - directory = "subdir/inner" -> ``ResolvedDirectory(abs_base_dir/subdir/inner, "subdir/inner", False)`` if matched
         - directory = "C:/Other/Folder" (exists outside base, inside an allowed root) -> ``ResolvedDirectory("C:/Other/Folder", "", True)``
         - directory = "C:/Other/Folder" (exists outside every allowed root) -> raises ``PathOutsideRoots``
-        - directory = "/non/existent/dir" -> ``ResolvedDirectory(None, "", False)``
+        - directory = "/non/existent/dir" (inside an allowed root) -> ``ResolvedDirectory(None, "", False)``
     """
     base_dir = get_comfy_dir(base_type)
     base_abs = os.path.abspath(base_dir)
@@ -126,16 +129,15 @@ def resolve_input_directory_path(
     if isinstance(directory, os.PathLike):
         directory = os.fspath(directory)
 
-    if not isinstance(directory, str):
-        return ResolvedDirectory(None, "", False)
-
-    candidate_path = directory.strip()
-    if not candidate_path:
+    if isinstance(directory, str) and not directory.strip():
         return ResolvedDirectory(base_abs, "", False)
 
-    abs_candidate = os.path.abspath(candidate_path)
+    # Refuses a value that is no path and a folder outside the roots, whether it exists or not.
+    allowed_path(directory, what="directory", base=base_abs)
+    candidate_path = directory.strip()
+
+    abs_candidate = os.path.abspath(os.path.join(base_abs, candidate_path))
     if os.path.isdir(abs_candidate):
-        allowed_path(abs_candidate, what="directory")
         try:
             common = os.path.commonpath([base_abs, abs_candidate])
         except ValueError:
@@ -209,8 +211,10 @@ def ensure_external_preview(source_dir: str, filename: str, *, base_type: str = 
 
     Raises:
         FileNotFoundError: If the requested file cannot be found or accessed.
+        PathOutsideRoots: If the file resolves (links followed) outside the folders LF Nodes may read.
     """
     source_path = os.path.join(source_dir, filename)
+    allowed_path(source_path, what="source")
     base_input = get_comfy_dir(base_type)
 
     if not os.path.isfile(source_path):

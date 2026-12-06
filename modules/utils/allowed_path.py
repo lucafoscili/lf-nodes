@@ -1,23 +1,27 @@
+import logging
 import os
 import re
 from pathlib import Path
-from typing import Union
+from typing import Iterable, Iterator, Optional, Union
 
-__all__ = ["EXTRA_ROOTS_KEY", "PathOutsideRoots", "allowed_path", "allowed_roots", "is_safe_name"]
+__all__ = ["ROOTS_FILE", "USER_FOLDER", "PathOutsideRoots", "allowed_files", "allowed_path", "allowed_roots", "allowed_walk",
+           "inside_roots", "is_safe_name", "model_folders", "opened_roots"]
+
+PathText = Union[str, os.PathLike]
 
 # region Roots
-EXTRA_ROOTS_KEY = "lf_nodes_roots"
-"""The ``extra_model_paths.yaml`` key that opens more folders to LF Nodes' path inputs, one folder a line:
+ROOTS_FILE = "lf_nodes_roots.txt"
+"""The text file, in ComfyUI's base folder beside ``main.py``, that opens more folders to LF Nodes' path inputs:
+one folder a line, absolute or relative to that folder; blank lines and ``#`` comments are skipped. It is read at
+each call. The base folder itself is never a root and the file is never writable, so no node can open a folder."""
 
-    my_folders:
-      base_path: D:/projects
-      lf_nodes_roots: |
-        recordings
-        renders
-"""
+USER_FOLDER = "LF_Nodes"
+"""LF Nodes' own folder in ComfyUI's user directory, the one part of it LF Nodes may write (constants re-exports it;
+it lives here so this module stays free of the host's imports)."""
 
 _NEVER_READ = frozenset({"custom_nodes"})
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+_log = logging.getLogger(__name__)
 
 
 def _host():
@@ -29,38 +33,96 @@ def _host():
 
 
 class PathOutsideRoots(ValueError):
-    """A path a node or route was given lies outside every folder LF Nodes may touch."""
+    """A path a node or route was given lies outside every folder LF Nodes may touch, or is no path at all."""
+
+
+def _resolved(path: PathText) -> Optional[Path]:
+    """``path`` resolved (links followed, ``..`` collapsed), or None when it cannot be (a NUL, too long)."""
+    try:
+        return Path(path).resolve()
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return None
+
+
+def _inside(resolved: Path, roots: Iterable[Path]) -> bool:
+    return any(resolved == root or resolved.is_relative_to(root) for root in roots)
+
+
+def _unique(paths: Iterable[PathText]) -> list[Path]:
+    unique: dict[str, Path] = {}
+    for path in paths:
+        resolved = _resolved(path)
+        if resolved is not None:
+            unique.setdefault(os.path.normcase(str(resolved)), resolved)
+    return list(unique.values())
+
+
+def _roots_file() -> Path:
+    return Path(_host().base_path) / ROOTS_FILE
+
+
+def opened_roots() -> list[Path]:
+    """The folders :data:`ROOTS_FILE` opens, in its order, unresolved; none when there is no such file."""
+    roots_file = _roots_file()
+    try:
+        text = roots_file.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return []
+    folders = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            folder = Path(line).expanduser()
+            folders.append(folder if folder.is_absolute() else roots_file.parent / folder)
+    return folders
+
+
+def model_folders(*, skip: Iterable[str] = ()) -> list[Path]:
+    """Every folder ComfyUI registers a model kind for (its own and ``extra_model_paths.yaml``'s), resolved, never
+    ``custom_nodes`` nor a kind in ``skip``."""
+    left_out = _NEVER_READ | set(skip)
+    return _unique(path for name, (paths, _extensions) in _host().folder_names_and_paths.items()
+                   if name not in left_out for path in paths)
 
 
 def allowed_roots(*, write: bool = False) -> list[Path]:
     """
-    The folders a user-supplied path may resolve into.
+    The folders a user-supplied path may resolve into, resolved.
 
-    Reads and writes: ComfyUI's input, output, temp and user directories, and each folder registered under
-    ``lf_nodes_roots`` in ``extra_model_paths.yaml``. Reads also: ComfyUI's models directory and every model folder it knows (its own and
-    ``extra_model_paths.yaml``'s), never ``custom_nodes``.
+    Writes: ComfyUI's input, output and temp directories, LF Nodes' own folder in its user directory
+    (``user/LF_Nodes``), and every folder :data:`ROOTS_FILE` opens. Reads also: the whole user directory, ComfyUI's
+    models directory and every model folder it knows (:func:`model_folders`). Never ComfyUI's base folder.
     """
     folder_paths = _host()
-    roots = [folder_paths.get_input_directory(), folder_paths.get_output_directory(),
-             folder_paths.get_temp_directory(), folder_paths.get_user_directory()]
-    known = folder_paths.folder_names_and_paths
-    roots += known[EXTRA_ROOTS_KEY][0] if EXTRA_ROOTS_KEY in known else []
+    user = folder_paths.get_user_directory()
+    roots: list[PathText] = [folder_paths.get_input_directory(), folder_paths.get_output_directory(),
+                             folder_paths.get_temp_directory()]
+    roots.append(os.path.join(user, USER_FOLDER) if write else user)
+    roots += opened_roots()
     if not write:
         roots.append(folder_paths.models_dir)  # its folders ComfyUI registers no key for (onnx, intrinsic)
-        for name, (paths, _extensions) in known.items():
-            if name not in _NEVER_READ and name != EXTRA_ROOTS_KEY:
-                roots += paths
-    unique: dict[str, Path] = {}
-    for root in roots:
-        resolved = Path(root).resolve()
-        unique.setdefault(os.path.normcase(str(resolved)), resolved)
-    return list(unique.values())
+        roots += model_folders()
+    return _unique(roots)
+
+
+def inside_roots(path: PathText, *, write: bool = False, roots: Optional[Iterable[Path]] = None) -> bool:
+    """Whether ``path`` resolves inside :func:`allowed_roots` (or the ``roots`` given, computed once by a caller
+    that asks many times); False for a path that cannot be resolved."""
+    resolved = _resolved(path)
+    return resolved is not None and _inside(resolved, allowed_roots(write=write) if roots is None else roots)
 # endregion
 
 # region allowed_path
-def allowed_path(value: Union[str, os.PathLike[str]], *, write: bool = False, what: str = "path",
-                 base: Union[str, os.PathLike[str], None] = None,
-                 within: Union[str, os.PathLike[str], None] = None) -> Path:
+def _refuse(what: str, text: str, reason: str, *, log_detail: str) -> PathOutsideRoots:
+    """The refusal for the caller, which a remote client may read, so it names only the input and its own text;
+    the log line beside it, which the operator reads, names the server's folders."""
+    _log.warning("LF Nodes refused %s %r: %s", what, text, log_detail)
+    return PathOutsideRoots(f"{what}: '{text}' {reason}")
+
+
+def allowed_path(value: PathText, *, write: bool = False, what: str = "path",
+                 base: Optional[PathText] = None,
+                 within: Union[PathText, Iterable[PathText], None] = None) -> Path:
     """
     Resolve a user-supplied path and keep it inside :func:`allowed_roots`.
 
@@ -69,33 +131,107 @@ def allowed_path(value: Union[str, os.PathLike[str]], *, write: bool = False, wh
         write: True when the path is written or deleted, which narrows the roots (see :func:`allowed_roots`).
         what: The input's name, for the error.
         base: The folder a relative ``value`` is read from; ComfyUI's input directory when None.
-        within: A folder the path must also stay inside (an upload folder, the analytics folder), checked after
-            the roots.
+        within: A folder, or several, the path must also stay inside (an upload folder, the model folders),
+            checked after the roots.
 
     Returns:
         The resolved path (symlinks followed, ``..`` collapsed), which may not exist yet.
 
     Raises:
-        PathOutsideRoots: The resolved path is outside every allowed root; its message names the roots and how to
-            add one.
+        PathOutsideRoots: The value is no path (not text, a NUL, unresolvable) or resolves outside every allowed
+            root. Its message names the input, the text given and how to open a folder, never the server's
+            folders; one warning line in the log names those.
     """
-    text = os.fspath(value).strip() if value is not None else ""
+    raw = os.fspath(value) if isinstance(value, (str, os.PathLike)) else value
+    if not isinstance(raw, str):
+        raise PathOutsideRoots(f"{what}: a path must be text, not {type(value).__name__}")
+    text = raw.strip()
     if not text:
         raise PathOutsideRoots(f"{what}: no path was given")
+    if "\0" in text:
+        raise PathOutsideRoots(f"{what}: a path holds no NUL character")
     candidate = Path(text)
     if not candidate.is_absolute():
         candidate = Path(base if base is not None else _host().get_input_directory()) / candidate
-    resolved = candidate.resolve()
+    resolved = _resolved(candidate)
+    if resolved is None:
+        raise _refuse(what, text, "is no path this system can resolve", log_detail="it cannot be resolved")
     roots = allowed_roots(write=write)
-    if any(resolved == root or resolved.is_relative_to(root) for root in roots):
-        if within is not None and not resolved.is_relative_to(Path(within).resolve()):
-            raise PathOutsideRoots(f"{what}: '{text}' is outside {within}")
-        return resolved
-    raise PathOutsideRoots(
-        f"{what}: '{text}' is outside the folders LF Nodes may {'write' if write else 'read'} "
-        f"({', '.join(str(root) for root in roots)}); add its folder under '{EXTRA_ROOTS_KEY}' in "
-        f"ComfyUI's extra_model_paths.yaml to allow it"
-    )
+    verb = "write" if write else "read"
+    if write and resolved == _resolved(_roots_file()):
+        raise _refuse(what, text, f"is {ROOTS_FILE}, which no node may write", log_detail=str(resolved))
+    if not _inside(resolved, roots):
+        raise _refuse(
+            what, text,
+            f"is outside the folders LF Nodes may {verb}; list its folder in {ROOTS_FILE} beside ComfyUI's main.py "
+            f"to allow it",
+            log_detail=f"{resolved} is outside the folders it may {verb} ({', '.join(str(root) for root in roots)})",
+        )
+    if within is not None:
+        folders = _unique([within] if isinstance(within, (str, os.PathLike)) else within)
+        if not _inside(resolved, folders):
+            raise _refuse(what, text, "is outside the folder it must stay in",
+                          log_detail=f"{resolved} is outside {', '.join(str(folder) for folder in folders)}")
+    return resolved
+# endregion
+
+# region Walks
+def allowed_walk(folder: PathText, *, recursive: bool, write: bool = False) -> Iterator[tuple[str, list[str]]]:
+    """
+    Walk ``folder`` top-down as ``os.walk`` does, never leaving :func:`allowed_roots`.
+
+    A subfolder whose resolved path leaves the roots (a junction or a symlink out) is pruned, a file whose resolved
+    path does is skipped, each said in one warning line; a folder reached twice through links is walked once.
+
+    Yields:
+        Each folder walked, as reached under ``folder`` (not resolved), and the names of its files inside the roots.
+
+    Raises:
+        PathOutsideRoots: ``folder`` itself resolves outside the roots.
+    """
+    roots = allowed_roots(write=write)
+    allowed_path(folder, write=write, what="folder")
+    seen: set[str] = set()
+    pending = [os.fspath(folder)]
+    while pending:
+        directory = pending.pop()
+        resolved = _resolved(directory)
+        if resolved is None or not _inside(resolved, roots):
+            _log.warning("LF Nodes skipped folder %s: it leads outside the folders it may read (%s)", directory,
+                         resolved)
+            continue
+        key = os.path.normcase(str(resolved))
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            with os.scandir(directory) as iterator:
+                entries = list(iterator)
+        except OSError:
+            continue  # as os.walk: a folder that cannot be listed holds nothing to read
+        files, subfolders = [], []
+        for entry in entries:
+            try:
+                is_dir, is_file = entry.is_dir(), entry.is_file()
+            except OSError:
+                continue
+            if is_dir:
+                subfolders.append(entry.path)
+            elif is_file:
+                if inside_roots(entry.path, roots=roots):
+                    files.append(entry.name)
+                else:
+                    _log.warning("LF Nodes skipped file %s: it leads outside the folders it may read", entry.path)
+        yield directory, files
+        if recursive:
+            pending.extend(reversed(subfolders))
+
+
+def allowed_files(folder: PathText, *, recursive: bool, write: bool = False) -> Iterator[Path]:
+    """Every file :func:`allowed_walk` finds in ``folder``, as reached under it."""
+    for directory, names in allowed_walk(folder, recursive=recursive, write=write):
+        for name in names:
+            yield Path(directory) / name
 # endregion
 
 # region is_safe_name
