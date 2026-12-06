@@ -317,3 +317,20 @@ def test_row_profile_skips_rows_at_the_image_border():
     profile = luminance_row_profile(luminance, mask)
     assert profile["max_step_l"] == pytest.approx(0.0, abs=1e-9)
     assert profile["rows"] == 50
+
+
+def test_the_torch_lab_is_the_cores_both_ways():
+    import numpy as np
+
+    from modules.utils.core import colour
+    from modules.utils.helpers.torch.region_color_stats import lab_to_srgb
+
+    rng = np.random.default_rng(3)
+    rgb = np.concatenate([rng.random((64, 3)), [[0., 0., 0.], [1., 1., 1.], [0.04045, 0.0404, 0.0405]]])
+    lab = srgb_to_lab(torch.from_numpy(rgb))
+    assert lab.dtype == torch.float64 and lab.device.type == "cpu"
+    np.testing.assert_allclose(lab.numpy(), colour.lab(colour.linear_light(rgb)), rtol=0, atol=1e-12)
+    back = lab_to_srgb(lab)
+    np.testing.assert_allclose(back.numpy(), colour.encoded(colour.linear_from_lab(lab.numpy()), clamp=False),
+                               rtol=0, atol=1e-12)
+    assert not torch.from_numpy(rgb).requires_grad and isinstance(back, torch.Tensor)

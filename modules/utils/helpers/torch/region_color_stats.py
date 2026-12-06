@@ -8,10 +8,19 @@ import torch
 from ...core import colour
 
 
+# The core's Lab both ways (colour.lab over colour.linear_light, and colour.encoded over colour.linear_from_lab), on
+# its numbers, in torch: its threads convert a 2048 square texture several times faster than numpy's one, and a texture
+# grade converts three or four times. test_region_color_stats pins both to the core's.
 def srgb_to_lab(rgb: torch.Tensor) -> torch.Tensor:
     """Decode IEC sRGB and convert to CIE Lab with the D65 2-degree white (float64, on the CPU)."""
     rgb = rgb.detach().to(device="cpu", dtype=torch.float64)
-    return torch.from_numpy(colour.lab(colour.linear_light(rgb.numpy())))
+    linear = torch.where(rgb <= colour.SRGB_LINEAR_THRESHOLD, rgb / colour.SRGB_LINEAR_SCALE,
+                         ((rgb.clamp_min(colour.SRGB_LINEAR_THRESHOLD) + colour.SRGB_POWER_OFFSET)
+                          / colour.SRGB_POWER_SCALE) ** colour.SRGB_POWER)
+    t = (linear @ torch.from_numpy(colour.SRGB_TO_XYZ.T.copy())) / torch.from_numpy(colour.D65_WHITE.copy())
+    knee = colour.LAB_KNEE
+    f = torch.where(t > knee ** 3, t.clamp_min(0).pow(1 / 3), t / (3 * knee ** 2) + 4 / 29)
+    return torch.stack((116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])), dim=-1)
 
 
 def lab_to_srgb(lab: torch.Tensor) -> torch.Tensor:
@@ -21,7 +30,15 @@ def lab_to_srgb(lab: torch.Tensor) -> torch.Tensor:
     caller decides how to clip and report them.
     """
     lab = lab.detach().to(device="cpu", dtype=torch.float64)
-    return torch.from_numpy(colour.encoded(colour.linear_from_lab(lab.numpy()), clamp=False))
+    fy = (lab[..., 0] + 16) / 116
+    f = torch.stack((fy + lab[..., 1] / 500, fy, fy - lab[..., 2] / 200), dim=-1)
+    knee = colour.LAB_KNEE
+    t = torch.where(f > knee, f ** 3, 3 * knee ** 2 * (f - 4 / 29)) * torch.from_numpy(colour.D65_WHITE.copy())
+    linear = t @ torch.from_numpy(colour.XYZ_TO_SRGB.T.copy())
+    edge = colour.SRGB_LINEAR_EDGE
+    return torch.where(linear <= edge, linear * colour.SRGB_LINEAR_SCALE,
+                       colour.SRGB_POWER_SCALE * linear.clamp_min(edge) ** (1 / colour.SRGB_POWER)
+                       - colour.SRGB_POWER_OFFSET)
 
 
 def ciede2000(lab_a: torch.Tensor, lab_b: torch.Tensor) -> torch.Tensor:

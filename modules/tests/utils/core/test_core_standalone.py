@@ -15,27 +15,32 @@ import pytest
 
 LF_NODES_ROOT = Path(__file__).resolve().parents[4]
 CORE = LF_NODES_ROOT / "modules" / "utils" / "core"
-# The package path itself: ``modules`` and ``modules.utils`` are imported on the way to the core.
-ALLOWED = {"numpy", "modules"}
+# The packages on the way to the core, which a core module may load besides numpy and its siblings
+PATH_TO_CORE = {"modules", "modules.utils", "modules.utils.core"}
 
 PROBE = """
 import json, sys
-before = {name.partition('.')[0] for name in sys.modules}
+before = set(sys.modules)
 sys.path.insert(0, sys.argv[1])
 import importlib
 importlib.import_module(sys.argv[2])
-after = {name.partition('.')[0] for name in sys.modules}
-print(json.dumps(sorted(after - before - set(sys.stdlib_module_names))))
+print(json.dumps(sorted(name for name in set(sys.modules) - before
+                        if name.partition('.')[0] not in sys.stdlib_module_names)))
 """
 
 
 def loaded_beside(module: str, root: Path = LF_NODES_ROOT) -> list[str]:
-    """The top-level modules importing ``module`` from ``root`` loads in a fresh interpreter, beyond the standard
-    library."""
+    """The modules importing ``module`` from ``root`` loads in a fresh interpreter, beyond the standard library."""
     run = subprocess.run([sys.executable, "-I", "-c", PROBE, str(root), module], capture_output=True,
                          text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert run.returncode == 0, run.stderr
     return json.loads(run.stdout)
+
+
+def beyond_the_core(names: list[str]) -> list[str]:
+    """The loaded modules a core module may not need: anything but numpy, the core and the packages on its way."""
+    return [name for name in names if name.partition(".")[0] != "numpy" and name not in PATH_TO_CORE
+            and not name.startswith("modules.utils.core.")]
 
 
 def core_modules() -> list[str]:
@@ -47,13 +52,20 @@ def test_the_core_has_modules() -> None:
 
 
 @pytest.mark.parametrize("module", core_modules())
-def test_each_core_module_imports_with_numpy_alone(module: str) -> None:
-    assert set(loaded_beside(module)) <= ALLOWED
+def test_each_core_module_imports_with_numpy_and_its_siblings_alone(module: str) -> None:
+    assert beyond_the_core(loaded_beside(module)) == []
 
 
-def test_the_probe_names_a_module_past_numpy(tmp_path: Path) -> None:
-    package = tmp_path / "package"
-    package.mkdir()
-    (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "heavy.py").write_text("import numpy\nimport pytest\n", encoding="utf-8")
-    assert {"numpy", "package", "pytest"} <= set(loaded_beside("package.heavy", tmp_path))
+def test_the_probe_names_a_module_past_numpy_or_outside_the_core(tmp_path: Path) -> None:
+    core = tmp_path / "modules" / "utils" / "core"
+    core.mkdir(parents=True)
+    for folder in (core.parents[1], core.parent, core):
+        (folder / "__init__.py").write_text("", encoding="utf-8")
+    (core / "fine.py").write_text("import numpy\nfrom . import sibling\n", encoding="utf-8")
+    (core / "sibling.py").write_text("", encoding="utf-8")
+    (core / "heavy.py").write_text("import pytest\n", encoding="utf-8")
+    (core / "reaching.py").write_text("from .. import elsewhere\n", encoding="utf-8")
+    (core.parent / "elsewhere.py").write_text("", encoding="utf-8")
+    assert beyond_the_core(loaded_beside("modules.utils.core.fine", tmp_path)) == []
+    assert "pytest" in beyond_the_core(loaded_beside("modules.utils.core.heavy", tmp_path))
+    assert beyond_the_core(loaded_beside("modules.utils.core.reaching", tmp_path)) == ["modules.utils.elsewhere"]

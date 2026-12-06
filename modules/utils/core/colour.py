@@ -27,13 +27,13 @@ SRGB_POWER = 2.4
 # the linear light at which encoding's power segment begins: decoding's threshold through the linear segment
 SRGB_LINEAR_EDGE = SRGB_LINEAR_THRESHOLD / SRGB_LINEAR_SCALE
 
-# linear-light sRGB to CIE XYZ, and D65's 2-degree white in XYZ
+# linear-light sRGB to CIE XYZ and back, and D65's 2-degree white in XYZ
 SRGB_TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375],
                         [0.2126729, 0.7151522, 0.0721750],
                         [0.0193339, 0.1191920, 0.9503041]])
+XYZ_TO_SRGB = np.linalg.inv(SRGB_TO_XYZ)
 D65_WHITE = np.array([0.95047, 1.0, 1.08883])
-SRGB_TO_XYZ.flags.writeable = D65_WHITE.flags.writeable = False
-_XYZ_TO_SRGB = np.linalg.inv(SRGB_TO_XYZ)
+SRGB_TO_XYZ.flags.writeable = XYZ_TO_SRGB.flags.writeable = D65_WHITE.flags.writeable = False
 # Lab's knee: below LAB_KNEE ** 3 of the white, its cube root gives way to a line
 LAB_KNEE = 6 / 29
 
@@ -78,7 +78,7 @@ def linear_from_lab(values):
     fy = (values[..., 0] + 16) / 116
     f = np.stack((fy + values[..., 1] / 500, fy, fy - values[..., 2] / 200), axis=-1)
     t = np.where(f > LAB_KNEE, f ** 3, 3 * LAB_KNEE ** 2 * (f - 4 / 29))
-    return (t * D65_WHITE) @ _XYZ_TO_SRGB.T
+    return (t * D65_WHITE) @ XYZ_TO_SRGB.T
 
 
 def normal_from_texel(texels):
