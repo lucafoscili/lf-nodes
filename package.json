@@ -14,7 +14,7 @@
     "build:lfw": "node ./web/src/scripts/copy-widgets.js",
     "build:vite": "vite build",
     "build:submit": "node ./web/src/scripts/build-workflow-app.js",
-    "build": "yarn clean && yarn build:scss && yarn build:ts && yarn build:lfw && yarn build:vite && yarn build:submit",
+    "build": "yarn clean temp && yarn build:ts && yarn clean deploy && yarn build:scss && yarn build:lfw && yarn build:vite && yarn build:submit",
     "test": "vitest run web/src web/workflow-runner/src",
     "check:release": "yarn test && yarn test:titanic:unit && yarn test:examples:unit && yarn test:vocabulary && yarn sanitize:examples --check && yarn build",
     "sanitize:examples": "tsx scripts/quality/sanitize_example_workflows.mts",
