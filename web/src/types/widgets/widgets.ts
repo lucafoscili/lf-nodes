@@ -132,6 +132,7 @@ export enum NodeName {
   iconFramer = 'LF_IconFramer',
   imageClassifier = 'LF_ImageClassifier',
   imageGrid = 'LF_ImageGrid',
+  animatedGrid = 'LF_AnimatedGrid',
   imageList = 'LF_ImageList',
   imageListFromJSON = 'LF_ImageListFromJSON',
   imageHistogram = 'LF_ImageHistogram',

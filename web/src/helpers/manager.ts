@@ -97,6 +97,7 @@ export const NODE_WIDGET_MAP: NodeWidgetMap = {
   LF_IconFramer: [CustomWidgetName.compare],
   LF_ImageClassifier: [CustomWidgetName.code],
   LF_ImageGrid: [CustomWidgetName.masonry],
+  LF_AnimatedGrid: [CustomWidgetName.masonry],
   LF_ImageHistogram: [CustomWidgetName.tabBarChart],
   LF_ImageList: [CustomWidgetName.masonry],
   LF_ImageListFromJSON: [CustomWidgetName.masonry],

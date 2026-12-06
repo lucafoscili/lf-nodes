@@ -2,9 +2,9 @@
   "schema": "lf.titanic-e2e.manifest.v1",
   "workflow": {
     "id": "61984e36-9817-42a4-b535-93ed671940a3",
-    "expectedSha256": "ede11c8b4937a09c73db0f2a1505262bdb43b116a53e5e43c8208b5d1e0c90a3",
-    "expectedNodeCount": 483,
-    "expectedLinkCount": 644
+    "expectedSha256": "ddc5bec0dbba0f88f97a16ed5e10ef81871a480858bb2ac7068fe787e2b6a540",
+    "expectedNodeCount": 489,
+    "expectedLinkCount": 649
   },
   "fixtures": [
     {
@@ -103,6 +103,36 @@
     }
   ],
   "coverageCases": [
+    {
+      "id": "cpu.animated-grid",
+      "title": "Animated grid plays a drawn atlas beside a still and saves the board as a WebP",
+      "resourceClass": "cpu",
+      "targets": [
+        727,
+        728
+      ],
+      "timeoutSeconds": 300,
+      "execution": {
+        "requiredNodeIds": [
+          728
+        ],
+        "forbiddenCachedNodeIds": [
+          728
+        ]
+      },
+      "expect": {
+        "728": {
+          "minimumPreviewCount": 1,
+          "minimumLivePreviewCount": 1,
+          "previewStorageType": "output",
+          "requiredNamedValues": {
+            "schema": "lf.animated_grid.receipt.v1",
+            "frames": 2,
+            "columns": 2
+          }
+        }
+      }
+    },
     {
       "id": "model.speech-transcribe",
       "title": "Speech transcribe hears both pinned lines, the first word for word",

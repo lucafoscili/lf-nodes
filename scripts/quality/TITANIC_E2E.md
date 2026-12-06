@@ -403,6 +403,22 @@ them (`--check`), and `modules/tests/test_titanic_sprite_fixture.py` proves
 offline that the ground is cleared to the figure's own pixels in every frame and
 that the sprites use the palette's colours alone.
 
+### Animated grid
+
+```powershell
+corepack yarn test:titanic -- --full --case cpu.animated-grid --accept-warm-cache --reset-cache
+```
+
+Stock nodes alone draw two cells (723 to 726): a 64 × 32 atlas of a red frame
+beside a blue one, and a white still, listed by Image list (727). Animated grid
+(728) plays the atlas (`2x1`) looping beside the still and saves the board as
+a WebP under `output/LF_Nodes/Titanic`, which its widget plays from ComfyUI's
+output. The case requires actual execution of the node and asserts its
+receipt's schema, its two board frames and its two columns.
+`update_titanic_animated_grid_coverage.py` appended them (`--check`), and
+`modules/tests/test_titanic_animated_grid_fixture.py` proves offline that the
+atlas plays red then blue in its cell.
+
 ### Speech transcribe
 
 ```powershell

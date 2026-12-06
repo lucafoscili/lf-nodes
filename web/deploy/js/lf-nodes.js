@@ -1367,6 +1367,7 @@ var NodeName;
   NodeName2["iconFramer"] = "LF_IconFramer";
   NodeName2["imageClassifier"] = "LF_ImageClassifier";
   NodeName2["imageGrid"] = "LF_ImageGrid";
+  NodeName2["animatedGrid"] = "LF_AnimatedGrid";
   NodeName2["imageList"] = "LF_ImageList";
   NodeName2["imageListFromJSON"] = "LF_ImageListFromJSON";
   NodeName2["imageHistogram"] = "LF_ImageHistogram";
@@ -1857,6 +1858,7 @@ const NODE_WIDGET_MAP = {
   LF_IconFramer: [CustomWidgetName.compare],
   LF_ImageClassifier: [CustomWidgetName.code],
   LF_ImageGrid: [CustomWidgetName.masonry],
+  LF_AnimatedGrid: [CustomWidgetName.masonry],
   LF_ImageHistogram: [CustomWidgetName.tabBarChart],
   LF_ImageList: [CustomWidgetName.masonry],
   LF_ImageListFromJSON: [CustomWidgetName.masonry],

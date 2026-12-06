@@ -25,6 +25,24 @@ Changes after [LF Nodes 5.3.0](5.3.0.md).
   front-end sources (`.comfyignore`): the pack runs from the rest, the
   Workflow Runner's configuration and login and not-found pages among it.
 
+## New nodes
+
+- **Animated grid** (`LF_AnimatedGrid`, Image) plays several frame batches
+  side by side, each a captioned cell, in step, and saves the board as an
+  animated WebP (every shade of its cells kept), a GIF (256 colours a frame)
+  or an H.264 MP4 (up to 120 frames a second, past the 50 a WebP or GIF frame
+  plays). A cell is one item of its image list: a batch of frames, or one
+  atlas its `atlases` line splits row-major (`6x4`, or `6x4:22` for its first
+  22 frames), so a list of differently sized atlases stays small. Cells of
+  unequal length each loop on their own or hold their last frame over the
+  board's length (the longest cell's, their least common multiple or a
+  count). Frames fit their cell (by nearest when they grow by a whole factor,
+  so pixel art stays sharp) or stand: each cell scaled by the one factor that
+  stands its first frame's opaque height at `stand_height`, on the cell's
+  floor. Its receipt (`lf.animated_grid.receipt.v1`) gives each cell's box,
+  frames, loops and scale and the saved files; its widget plays the WebP.
+  Titanic case `cpu.animated-grid`.
+
 ## Changed nodes
 
 - **Clean loop cutout** names what it clears that the matte held whole: a
