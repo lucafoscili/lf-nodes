@@ -34,6 +34,8 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/filters/test_background_remover_rmbg3.py",
     "modules/tests/utils/helpers/test_rmbg2.py",
     "modules/tests/utils/helpers/test_rmbg3.py",
+    "modules/tests/utils/core/test_core_colour.py",
+    "modules/tests/utils/core/test_core_standalone.py",
     "modules/tests/helpers/test_generated_preview.py",
     "modules/tests/helpers/test_chart_dataset.py",
     "modules/tests/helpers/test_process_and_save_image_contract.py",
