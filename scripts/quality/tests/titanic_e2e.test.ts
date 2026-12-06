@@ -1,3 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, posix, resolve as resolvePath } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { parseArgs, resetExecutionCache } from '../titanic_e2e.mts';
@@ -6,7 +10,7 @@ import {
   audioPreviewUrl,
   classifyHistoryEntry,
   buildCasePayloads,
-  buildCpuFixturePromptBindings,
+  buildFixturePromptBindings,
   classifyPostCancellation,
   comfyArtifactKey,
   countChartDatasets,
@@ -25,7 +29,11 @@ import {
   normalizeExecutionTargetIds,
   parseQueueSnapshot,
   requiredFlagsForResourceClass,
+  resolveComfyInputDir,
   selectOwnedSubmissionPromptId,
+  stagedInputPath,
+  TITANIC_PATH_INPUTS,
+  TITANIC_STAGED_SOURCES,
   timedOutTerminalClassification,
   unwrapHistoryEntry,
   validateCaseOutputs,
@@ -293,7 +301,7 @@ describe('Titanic E2E pure contracts', () => {
     ]);
   });
 
-  it('binds reviewed CPU fixture inputs without changing the portable prompt', () => {
+  it('binds reviewed CPU fixture inputs to their staged copies without changing the portable prompt', () => {
     const layers = { root: 'scripts/quality/fixtures/titanic-cpu', layers: [{ file: 'lower.png' }] };
     const prompt = {
       '612': { class_type: 'LF_ApplyTextureToGLB', inputs: { source_glb: 'titanic-cpu/synthetic.glb' } },
@@ -301,98 +309,104 @@ describe('Titanic E2E pure contracts', () => {
     };
     const original = structuredClone(prompt);
     const bindings = { fixtureGlbSourceNodeIds: [612], fixtureLayerManifestNodeIds: [622] };
-    const result = buildCpuFixturePromptBindings(prompt, bindings, '/checkout/lf-nodes/');
-    expect(result).toEqual([
+    expect(buildFixturePromptBindings(prompt, bindings)).toEqual([
       { nodeId: '612', classType: 'LF_ApplyTextureToGLB', input: 'source_glb',
-        value: '/checkout/lf-nodes/scripts/quality/fixtures/titanic-cpu/synthetic.glb' },
+        value: 'lf-titanic/titanic-cpu/synthetic.glb' },
       { nodeId: '622', classType: 'LF_WriteJSON', input: 'ui_widget',
-        value: JSON.stringify({ ...layers, root: '/checkout/lf-nodes/scripts/quality/fixtures/titanic-cpu' }) },
+        value: JSON.stringify({ ...layers, root: 'lf-titanic/titanic-cpu' }) },
     ]);
     expect(prompt).toEqual(original);
     prompt['612'].inputs.source_glb = 'other.glb';
-    expect(() => buildCpuFixturePromptBindings(prompt, bindings, '/checkout')).toThrow('GLB fixture binding node 612 drifted');
+    expect(() => buildFixturePromptBindings(prompt, bindings))
+      .toThrow('fixture path node 612 LF_ApplyTextureToGLB.source_glb drifted');
     prompt['612'].inputs.source_glb = original['612'].inputs.source_glb;
     prompt['622'].inputs.ui_widget = JSON.stringify({ ...layers, root: '/private' });
-    expect(() => buildCpuFixturePromptBindings(prompt, bindings, '/checkout')).toThrow('root drifted');
-    expect(buildCpuFixturePromptBindings({}, undefined, '/checkout')).toEqual([]);
+    expect(() => buildFixturePromptBindings(prompt, bindings)).toThrow('fixture path node 622 LF_WriteJSON.ui_widget drifted');
+    expect(buildFixturePromptBindings({}, undefined)).toEqual([]);
+    expect(() => buildFixturePromptBindings({}, bindings)).toThrow('GLB fixture binding node 612 drifted');
   });
-  it('binds the reviewed single-image SAM fixture to the selected checkout', () => {
+  it('binds the reviewed single-image SAM fixture to its staged copy', () => {
     const prompt = { '654': { class_type: 'LF_LoadImages', inputs: {
       dir: 'scripts/quality/fixtures/titanic-sam3', load_cap: 1,
       subdir: false, dummy_output: false, copy_into_input_dir: false,
     } } };
     const original = structuredClone(prompt);
     const bindings = { fixtureImageSourceNodeIds: [654] };
-    expect(buildCpuFixturePromptBindings(prompt, bindings, 'C:\\checkout\\lf-nodes\\')).toEqual([
-      { nodeId: '654', classType: 'LF_LoadImages', input: 'dir',
-        value: 'C:\\checkout\\lf-nodes/scripts/quality/fixtures/titanic-sam3' },
+    expect(buildFixturePromptBindings(prompt, bindings)).toEqual([
+      { nodeId: '654', classType: 'LF_LoadImages', input: 'dir', value: 'lf-titanic/titanic-sam3' },
     ]);
     expect(prompt).toEqual(original);
-    for (const inputs of [{ dir: '/private' }, { load_cap: 0 }, { dummy_output: true },
-      { subdir: true }, { copy_into_input_dir: true }]) {
-      expect(() => buildCpuFixturePromptBindings({ '654': {
+    for (const inputs of [{ load_cap: 0 }, { dummy_output: true }, { subdir: true }, { copy_into_input_dir: true }]) {
+      expect(() => buildFixturePromptBindings({ '654': {
         ...prompt['654'], inputs: { ...prompt['654'].inputs, ...inputs },
-      } }, bindings, '/checkout')).toThrow('image fixture binding node 654 drifted');
+      } }, bindings)).toThrow('image fixture binding node 654 drifted');
     }
-    expect(() => buildCpuFixturePromptBindings({ '654': {
+    expect(() => buildFixturePromptBindings({ '654': {
+      ...prompt['654'], inputs: { ...prompt['654'].inputs, dir: '/private' },
+    } }, bindings)).toThrow('fixture path node 654 LF_LoadImages.dir drifted');
+    expect(() => buildFixturePromptBindings({ '654': {
       ...prompt['654'], class_type: 'LF_LoadFileOnce',
-    } }, bindings, '/checkout')).toThrow('image fixture binding node 654 drifted');
+    } }, bindings)).toThrow('image fixture binding node 654 drifted');
+    expect(() => buildFixturePromptBindings({ '93': prompt['654'] }, { fixtureImageSourceNodeIds: [93] }))
+      .toThrow('fixture path node 93 LF_LoadImages.dir drifted');
   });
-  it('binds the stored-value PNG loader to the pinned stock example by absolute path', () => {
+  it('binds the stored-value PNG loader to the staged stock example, input-relative', () => {
     const image = 'scripts/quality/fixtures/titanic-sam3/comfy-example.png';
     const prompt = { '667': { class_type: 'LF_LoadPNG', inputs: { image } } };
     const original = structuredClone(prompt);
     const bindings = { fixturePngSourceNodeIds: [667] };
-    expect(buildCpuFixturePromptBindings(prompt, bindings, 'C:\\checkout\\lf-nodes\\')).toEqual([
-      { nodeId: '667', classType: 'LF_LoadPNG', input: 'image', value: `C:\\checkout\\lf-nodes/${image}` },
+    expect(buildFixturePromptBindings(prompt, bindings)).toEqual([
+      { nodeId: '667', classType: 'LF_LoadPNG', input: 'image', value: 'lf-titanic/titanic-sam3/comfy-example.png' },
     ]);
     expect(prompt).toEqual(original);
-    expect(() => buildCpuFixturePromptBindings({ '667': { class_type: 'LF_LoadPNG', inputs: { image: '/private.png' } } },
-      bindings, '/checkout')).toThrow('PNG fixture binding node 667 drifted');
-    expect(() => buildCpuFixturePromptBindings({ '667': { class_type: 'LoadImage', inputs: { image } } },
-      bindings, '/checkout')).toThrow('PNG fixture binding node 667 drifted');
+    expect(() => buildFixturePromptBindings({ '667': { class_type: 'LF_LoadPNG', inputs: { image: '/private.png' } } },
+      bindings)).toThrow('fixture path node 667 LF_LoadPNG.image drifted');
+    expect(() => buildFixturePromptBindings({ '667': { class_type: 'LoadImage', inputs: { image } } },
+      bindings)).toThrow('PNG fixture binding node 667 drifted');
   });
-  it('binds only the reviewed two-image face fixture without changing serialized inputs', () => {
-    const prompt = { '673': { class_type: 'LF_LoadImages', inputs: {
+  it('binds only the reviewed two-image face fixture to its staged copy', () => {
+    const prompt = { '676': { class_type: 'LF_LoadImages', inputs: {
       dir: 'scripts/quality/fixtures/titanic-face', load_cap: 2,
       subdir: false, dummy_output: false, copy_into_input_dir: false,
     } } };
     const original = structuredClone(prompt);
-    const bindings = { fixtureFaceSourceNodeIds: [673] };
-    expect(buildCpuFixturePromptBindings(prompt, bindings, 'C:\\checkout\\lf-nodes\\')).toEqual([
-      { nodeId: '673', classType: 'LF_LoadImages', input: 'dir',
-        value: 'C:\\checkout\\lf-nodes/scripts/quality/fixtures/titanic-face' },
+    const bindings = { fixtureFaceSourceNodeIds: [676] };
+    expect(buildFixturePromptBindings(prompt, bindings)).toEqual([
+      { nodeId: '676', classType: 'LF_LoadImages', input: 'dir', value: 'lf-titanic/titanic-face' },
     ]);
     expect(prompt).toEqual(original);
-    for (const inputs of [{ dir: '/private' }, { load_cap: 1 }, { load_cap: 0 },
+    for (const inputs of [{ load_cap: 1 }, { load_cap: 0 },
       { subdir: true }, { dummy_output: true }, { copy_into_input_dir: true }]) {
-      expect(() => buildCpuFixturePromptBindings({ '673': {
-        ...prompt['673'], inputs: { ...prompt['673'].inputs, ...inputs },
-      } }, bindings, '/checkout')).toThrow('face fixture binding node 673 drifted');
+      expect(() => buildFixturePromptBindings({ '676': {
+        ...prompt['676'], inputs: { ...prompt['676'].inputs, ...inputs },
+      } }, bindings)).toThrow('face fixture binding node 676 drifted');
     }
-    expect(() => buildCpuFixturePromptBindings({ '673': {
-      ...prompt['673'], class_type: 'LF_LoadFileOnce',
-    } }, bindings, '/checkout')).toThrow('face fixture binding node 673 drifted');
+    expect(() => buildFixturePromptBindings({ '676': {
+      ...prompt['676'], class_type: 'LF_LoadFileOnce',
+    } }, bindings)).toThrow('face fixture binding node 676 drifted');
+    // A node no staged path names cannot be a fixture node.
+    expect(() => buildFixturePromptBindings({ '673': prompt['676'] }, { fixtureFaceSourceNodeIds: [673] }))
+      .toThrow('face fixture binding node 673 drifted');
   });
-  it('binds the speech transcriber to the pinned recordings folder by absolute path', () => {
+  it('binds the speech transcriber to the staged recordings folder, input-relative', () => {
     const prompt = { '721': { class_type: 'LF_SpeechTranscribe', inputs: {
       dir: 'scripts/quality/fixtures/titanic-speech', subdir: false,
     } } };
     const original = structuredClone(prompt);
     const bindings = { fixtureSpeechSourceNodeIds: [721] };
-    expect(buildCpuFixturePromptBindings(prompt, bindings, 'C:\\checkout\\lf-nodes\\')).toEqual([
-      { nodeId: '721', classType: 'LF_SpeechTranscribe', input: 'dir',
-        value: 'C:\\checkout\\lf-nodes/scripts/quality/fixtures/titanic-speech' },
+    expect(buildFixturePromptBindings(prompt, bindings)).toEqual([
+      { nodeId: '721', classType: 'LF_SpeechTranscribe', input: 'dir', value: 'lf-titanic/titanic-speech' },
     ]);
     expect(prompt).toEqual(original);
-    for (const inputs of [{ dir: '/private' }, { subdir: true }]) {
-      expect(() => buildCpuFixturePromptBindings({ '721': {
-        ...prompt['721'], inputs: { ...prompt['721'].inputs, ...inputs },
-      } }, bindings, '/checkout')).toThrow('speech fixture binding node 721 drifted');
-    }
-    expect(() => buildCpuFixturePromptBindings({ '721': {
+    expect(() => buildFixturePromptBindings({ '721': {
+      ...prompt['721'], inputs: { ...prompt['721'].inputs, subdir: true },
+    } }, bindings)).toThrow('speech fixture binding node 721 drifted');
+    expect(() => buildFixturePromptBindings({ '721': {
+      ...prompt['721'], inputs: { ...prompt['721'].inputs, dir: '/private' },
+    } }, bindings)).toThrow('fixture path node 721 LF_SpeechTranscribe.dir drifted');
+    expect(() => buildFixturePromptBindings({ '721': {
       ...prompt['721'], class_type: 'LF_LoadImages',
-    } }, bindings, '/checkout')).toThrow('speech fixture binding node 721 drifted');
+    } }, bindings)).toThrow('speech fixture binding node 721 drifted');
   });
   it('requires cross-image face identity from the direct two-image receipt', () => {
     const identity = {
@@ -966,3 +980,168 @@ describe('Titanic E2E pure contracts', () => {
     expect(xml).toContain('<skipped message="policy"');
   });
 });
+
+// region Staged fixtures
+const packRoot = resolvePath(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const readPackJson = (path: string) => JSON.parse(readFileSync(resolvePath(packRoot, path), 'utf8'));
+const e2eWorkflow = readPackJson('scripts/quality/fixtures/E2E.json');
+const titanicManifest = readPackJson('scripts/quality/titanic_cases.json');
+
+/** The API prompt the front end compiles from E2E.json, offline: the active nodes (and any named), widget values by
+ * input name where the workflow records them, by index otherwise. */
+const e2ePrompt = (enable: number[] = []): Record<string, any> => Object.fromEntries(e2eWorkflow.nodes
+  .filter((node: any) => ![2, 4].includes(Number(node.mode ?? 0)) || enable.includes(node.id))
+  .map((node: any) => [String(node.id), {
+    class_type: node.type,
+    inputs: structuredClone(node.widgets_values_named ?? (Array.isArray(node.widgets_values)
+      ? Object.fromEntries(node.widgets_values.map((value: unknown, index: number) => [`widget_${index}`, value]))
+      : {})),
+  }]));
+
+/** Every fixture binding any case declares, as one case would. */
+const everyCaseBinding = (): Record<string, number[]> => {
+  const merged: Record<string, number[]> = {};
+  for (const manifestCase of [...titanicManifest.smokeCases, ...titanicManifest.coverageCases]) {
+    for (const [key, ids] of Object.entries(manifestCase.bindings ?? {})) {
+      if (key.startsWith('fixture')) merged[key] = [...new Set([...(merged[key] ?? []), ...(ids as number[])])];
+    }
+  }
+  return merged;
+};
+
+const applyBindings = (prompt: Record<string, any>, bindings: Array<{ nodeId: string; input: string; value: string }>) => {
+  const bound = structuredClone(prompt);
+  for (const binding of bindings) bound[binding.nodeId].inputs[binding.input] = binding.value;
+  return bound;
+};
+
+/** Each path a node input holds: the string itself, or a JSON document's root. */
+const pathValues = (value: unknown): string[] => {
+  if (typeof value !== 'string' || /[\r\n]/.test(value) || value.includes('://')) return [];
+  if (value.trimStart().startsWith('{')) {
+    try {
+      const root = JSON.parse(value)?.root;
+      return typeof root === 'string' ? [root] : [];
+    } catch {
+      return [];
+    }
+  }
+  return /[\\/]/.test(value) || isAbsolute(value) ? [value] : [];
+};
+
+// The pack's nodes read a relative path from ComfyUI's input folder; these stand for its folders.
+const COMFY = '/comfy';
+const COMFY_ROOTS = ['input', 'output', 'temp'].map((name) => posix.join(COMFY, name));
+const resolvesInsideComfy = (value: string): boolean => {
+  const absolute = posix.resolve(posix.join(COMFY, 'input'), value.replaceAll('\\', '/'));
+  return !isAbsolute(value) && COMFY_ROOTS.some((root) => absolute === root || absolute.startsWith(`${root}/`));
+};
+/** Whether the value names a file of the pack itself, from the pack's root or from ComfyUI's. */
+const namesPackFile = (value: string): boolean => {
+  const packRelative = value.replaceAll('\\', '/').replace(/^custom_nodes\/[^/]+\//, '');
+  return !isAbsolute(packRelative) && existsSync(resolvePath(packRoot, packRelative));
+};
+
+// The node inputs E2E.json points at files: each must read Titanic's staged copy under ComfyUI's input.
+const STAGED_PATH_INPUTS: Array<[string, string]> = [
+  ['93', 'dir'], ['100', 'dir'], ['103', 'dir'], ['481', 'dir'], ['240', 'dir'], ['241', 'dir'], ['244', 'url'],
+  ['363', 'dir'], ['612', 'source_glb'], ['622', 'ui_widget'], ['654', 'dir'], ['667', 'image'], ['676', 'dir'],
+  ['721', 'dir'],
+];
+const MOTION_PATH_INPUTS: Array<[string, string]> = [
+  ['677', 'motion_file'], ['677', 'glb_path'], ['677', 'bone_map_path'],
+];
+
+describe('Titanic staged fixtures', () => {
+  it('builds no prompt whose path values leave ComfyUI\'s input, output and temp folders or read the pack', () => {
+    const prompt = e2ePrompt();
+    const bound = applyBindings(prompt, buildFixturePromptBindings(prompt, everyCaseBinding()));
+    const offenders = Object.entries(bound).flatMap(([nodeId, node]) =>
+      Object.entries(node.inputs as Record<string, unknown>).flatMap(([input, value]) => pathValues(value)
+        .filter((path) => !resolvesInsideComfy(path) || namesPackFile(path))
+        .map((path) => `${nodeId} ${node.class_type}.${input} = ${path}`)));
+    expect(offenders).toEqual([]);
+  });
+
+  it('points every file input of the workflow at the staged copy, input-relative', () => {
+    const prompt = e2ePrompt();
+    const bound = applyBindings(prompt, buildFixturePromptBindings(prompt, everyCaseBinding()));
+    const unstaged = STAGED_PATH_INPUTS.flatMap(([nodeId, input]) => pathValues(bound[nodeId]?.inputs?.[input])
+      .filter((path) => !path.startsWith('lf-titanic/') || path.split('/').includes('..'))
+      .map((path) => `${nodeId}.${input} = ${path}`));
+    expect(STAGED_PATH_INPUTS.every(([nodeId]) => bound[nodeId])).toBe(true);
+    expect(unstaged).toEqual([]);
+  });
+
+  it('stages the disabled retarget node\'s files when it is enabled', () => {
+    const prompt = e2ePrompt([677]);
+    const bound = applyBindings(prompt, buildFixturePromptBindings(prompt, everyCaseBinding()));
+    expect(MOTION_PATH_INPUTS.map(([nodeId, input]) => bound[nodeId].inputs[input]))
+      .toEqual(['motion.json', 'rig.glb', 'bone-map.json'].map((name) => `lf-titanic/titanic-motion/${name}`));
+  });
+
+  it('refuses a prompt holding a node whose file Titanic does not stage, or any input still reading the pack', () => {
+    expect(() => buildFixturePromptBindings(e2ePrompt([669]), {}))
+      .toThrow('node 669 LF_VideoToMotion reads scripts/quality/fixtures/motion/source.mp4, which Titanic does not stage');
+    const prompt = { ...e2ePrompt(), '9999': { class_type: 'LF_LoadFileOnce', inputs: { dir: 'custom_nodes/lf-nodes/web' } } };
+    expect(() => buildFixturePromptBindings(prompt, {}))
+      .toThrow("still read the pack's own files, which its nodes refuse; add them to TITANIC_PATH_INPUTS: " +
+        'node 9999 LF_LoadFileOnce.dir = custom_nodes/lf-nodes/web');
+  });
+
+  it('stages a copy of every pack file a bound path or a pinned fixture names', () => {
+    const missing = [
+      ...TITANIC_STAGED_SOURCES.map(({ source }) => source),
+      ...TITANIC_PATH_INPUTS.flatMap(({ packPath }) => (packPath ? [packPath] : [])),
+      ...titanicManifest.fixtures.map(({ path }: { path: string }) => path),
+    ].filter((path) => !existsSync(resolvePath(packRoot, path)));
+    expect(missing).toEqual([]);
+    expect(titanicManifest.fixtures.filter(({ path }: { path: string }) => !stagedInputPath(path))).toEqual([]);
+    expect(stagedInputPath('scripts/quality/fixtures/titanic-cpu/lower.png')).toBe('lf-titanic/titanic-cpu/lower.png');
+    expect(stagedInputPath('web/deploy/assets/svg/check.svg')).toBe('lf-titanic/pack/svg/check.svg');
+    expect(stagedInputPath('scripts/quality/fixtures/titanic-cpu-other/x.png')).toBeNull();
+    expect(stagedInputPath('modules/nodes/seeds')).toBeNull();
+  });
+
+  it('finds ComfyUI\'s input folder from its argv and fails loudly when it cannot', () => {
+    const comfy = resolvePath('/srv/comfy');
+    const pack = resolvePath(comfy, 'custom_nodes', 'lf-nodes');
+    const none = (_path: string) => false;
+    const has = (path: string) => path === resolvePath(comfy, 'main.py');
+    const find = (argv: string[] | null, explicit?: string, isFile = none) =>
+      resolveComfyInputDir(argv, explicit, pack, isFile);
+    expect(find(null, resolvePath('/data/in'))).toEqual({ dir: resolvePath('/data/in'), source: '--comfy-input-dir' });
+    expect(() => find(null, 'data/in')).toThrow('--comfy-input-dir data/in is not absolute');
+    expect(() => find(null)).toThrow("ComfyUI's input folder is unknown: /system_stats reports no argv");
+    const main = resolvePath(comfy, 'main.py');
+    expect(find([main])).toEqual({ dir: resolvePath(comfy, 'input'), source: "ComfyUI's main.py" });
+    expect(find([main, '--base-directory', resolvePath('/data')]))
+      .toEqual({ dir: resolvePath('/data', 'input'), source: 'ComfyUI --base-directory' });
+    expect(find([main, '--base-directory', resolvePath('/data'), `--input-directory=${resolvePath('/in')}`]))
+      .toEqual({ dir: resolvePath('/in'), source: 'ComfyUI --input-directory' });
+    expect(() => find([main, '--input-directory', 'in']))
+      .toThrow('ComfyUI was started with a relative --input-directory in; pass --comfy-input-dir');
+    expect(() => find([main, '--base-directory', 'data'])).toThrow('relative --base-directory data');
+    expect(find(['main.py'], undefined, has))
+      .toEqual({ dir: resolvePath(comfy, 'input'), source: 'the ComfyUI folder holding this pack' });
+    expect(() => find(['main.py'])).toThrow("ComfyUI's main.py is relative (main.py)");
+    expect(() => find(['server.py'])).toThrow("argv names no main.py");
+  });
+
+  it('takes ComfyUI\'s input folder from the command line or the environment', () => {
+    expect(parseArgs(['--comfy-input-dir', '/data/in']).comfyInputDir).toBe('/data/in');
+    vi.stubEnv('LF_COMFY_INPUT_DIR', '/env/in');
+    try {
+      expect(parseArgs([]).comfyInputDir).toBe('/env/in');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    vi.stubEnv('LF_COMFY_INPUT_DIR', '');
+    try {
+      expect(parseArgs([]).comfyInputDir).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+// endregion

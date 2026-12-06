@@ -8,6 +8,7 @@ import sys
 import types
 
 from PIL import Image
+import pytest
 import torch
 
 from modules.nodes.filters.brightness import LF_Brightness
@@ -15,12 +16,18 @@ from modules.nodes.io.apply_texture_to_glb import LF_ApplyTextureToGLB
 from modules.nodes.io.scale_glb_nodes import LF_ScaleGLBNodes
 from modules.nodes.regions.image_layers import LF_LoadImageLayers, LF_ComposeImageLayers
 from modules.nodes.regions.image_regions import LF_ExtractImageRegions, LF_ComposeImageRegions
+from modules.tests.titanic_specimen import open_fixtures
 from modules.utils.glb_texture import read_glb
 
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "scripts/quality/fixtures/titanic-cpu"
 WORKFLOW = json.loads((ROOT / "scripts/quality/fixtures/E2E.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def fixtures_readable(monkeypatch):
+    open_fixtures(monkeypatch)
 
 
 def widgets(identifier):

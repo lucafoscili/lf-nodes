@@ -6,12 +6,19 @@ line reaches the named value the case asserts.
 """
 import hashlib
 
+import pytest
+
 from modules.nodes.speech import speech_transcribe
 from modules.tests.titanic_specimen import MANIFEST, ROOT, assert_named_values, case as manifest_case, generator
-from modules.tests.titanic_specimen import single, widgets
+from modules.tests.titanic_specimen import open_fixtures, single, widgets
 from modules.utils.helpers.speech import models
 
 TRANSCRIBE = generator("transcribe")
+
+
+@pytest.fixture(autouse=True)
+def fixtures_readable(monkeypatch):
+    open_fixtures(monkeypatch)
 
 
 def test_the_pinned_recordings_are_the_manifests():

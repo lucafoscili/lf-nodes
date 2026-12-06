@@ -16,6 +16,14 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = json.loads((ROOT / "scripts/quality/fixtures/E2E.json").read_text(encoding="utf-8"))
 MANIFEST = json.loads((ROOT / "scripts/quality/titanic_cases.json").read_text(encoding="utf-8"))
 STOCK_EXAMPLE = ROOT / "scripts/quality/fixtures/titanic-sam3/comfy-example.png"
+FIXTURES = ROOT / "scripts/quality/fixtures"
+
+
+def open_fixtures(monkeypatch):
+    """Let the nodes read the specimen's fixtures, as the live run does once they are staged into ComfyUI's input."""
+    from modules.tests.path_roots import open_root
+
+    open_root(monkeypatch, FIXTURES)
 
 
 def generator(name):

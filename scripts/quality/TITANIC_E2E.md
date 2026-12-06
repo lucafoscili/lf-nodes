@@ -98,6 +98,19 @@ each node whose widget is still detached into view at scale 1, expanding a
 collapsed node for the look, and records the widget as mounted once its
 element joins the document. The view and collapsed states are restored.
 
+## Staged fixtures
+
+LF Nodes reads paths only inside ComfyUI's folders, never `custom_nodes`, so
+before an executing run (`--execute-smoke`, `--full`) the harness replaces
+`input/lf-titanic/` with copies of the fixture folders and the pack files the
+workflow reads (`TITANIC_STAGED_SOURCES` in `titanic_e2e_core.ts`), checks the
+pinned fixtures' bytes there, and points every path input
+(`TITANIC_PATH_INPUTS`) at its staged copy, input-relative, in the submitted
+prompt only. The input folder comes from `--comfy-input-dir` (or
+`LF_COMFY_INPUT_DIR`), else from Comfy's argv; a probe read back through
+Comfy's `/view` proves it is the running server's, and the run is `BLOCKED`,
+with the reason, when it cannot be found.
+
 ## Bounded CPU experience check
 
 ```powershell
@@ -221,9 +234,8 @@ The region/layer case edits named regions, composes unequal-sized RGBA layers,
 and exercises combined base regions and layer cut masks without model calls.
 
 Inputs are the three pinned assets in `fixtures/titanic-cpu/`, not workstation
-or user media. The harness binds their local repository paths only in the
-submitted prompt, leaving the serialized workflow untouched. This assumes
-Comfy and the harness can access the same repository filesystem.
+or user media. The harness binds their [staged copies](#staged-fixtures) only
+in the submitted prompt, leaving the serialized workflow untouched.
 
 ```powershell
 python -I scripts/quality/update_titanic_cpu_coverage.py --check
@@ -327,8 +339,7 @@ corepack yarn test:titanic -- --full --case cpu.png-stored-values --accept-warm-
 ```
 
 `LF_LoadPNG` (node 667) loads the same pinned stock example; its
-`fixturePngSourceNodeIds` binding replaces the checked-in relative path with the
-checkout's absolute one at run time. `LF_SavePNG` (node 668) writes it back at
+`fixturePngSourceNodeIds` binding points it at the staged copy at run time. `LF_SavePNG` (node 668) writes it back at
 16 bits. The case asserts both receipts' schemas, the example's size, colour
 type and depth, and the 16-bit RGB write. `update_titanic_png_coverage.py`
 appended them (`--check`), and `modules/tests/test_titanic_png_fixture.py`
@@ -400,8 +411,7 @@ corepack yarn test:titanic -- --full --case model.speech-transcribe --allow-gpu 
 
 Speech transcribe (node 721) reads the two pinned
 [generated lines](fixtures/titanic-speech/README.md); its
-`fixtureSpeechSourceNodeIds` binding replaces the checked-in relative folder
-with the checkout's absolute one at run time. Whisper loads from Hugging Face's
+`fixtureSpeechSourceNodeIds` binding points it at the staged folder at run time. Whisper loads from Hugging Face's
 cache at its pinned revision. The case asserts the receipt's schema, a tree of
 both recordings and the first line's transcript word for word; JSON display 722
 shows the receipt. `update_titanic_transcribe_coverage.py` appended them and

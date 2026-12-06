@@ -1,3 +1,5 @@
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+
 export type GateOutcome = 'PASS' | 'FAIL' | 'BLOCKED' | 'SKIPPED' | 'ABORTED';
 export type HistoryClassification = 'success' | 'failure' | 'incomplete' | 'missing';
 export type PostCancellationDisposition =
@@ -126,77 +128,219 @@ export interface FixturePromptBinding {
   value: string;
 }
 
-/** Bind only the reviewed synthetic inputs, without editing serialized widgets. */
-export const buildCpuFixturePromptBindings = (
+// region Staged fixtures
+/**
+ * The folder under ComfyUI's input that Titanic owns. The pack's nodes read only ComfyUI's own folders (never
+ * custom_nodes), so before an executing run Titanic replaces this folder with fresh copies of the pack files the
+ * workflow reads, and every prompt reads them from here, input-relative.
+ */
+export const TITANIC_STAGE_FOLDER = 'lf-titanic';
+
+/** Each pack file or folder the workflow reads (pack-relative) and its copy's place in the stage folder. */
+export const TITANIC_STAGED_SOURCES: ReadonlyArray<{ source: string; staged: string }> = [
+  { source: 'scripts/quality/fixtures/titanic-image', staged: 'titanic-image' },
+  { source: 'scripts/quality/fixtures/titanic-cpu', staged: 'titanic-cpu' },
+  { source: 'scripts/quality/fixtures/titanic-sam3', staged: 'titanic-sam3' },
+  { source: 'scripts/quality/fixtures/titanic-face', staged: 'titanic-face' },
+  { source: 'scripts/quality/fixtures/titanic-speech', staged: 'titanic-speech' },
+  { source: 'scripts/quality/fixtures/titanic-motion', staged: 'titanic-motion' },
+  { source: 'web/deploy/assets/svg', staged: 'pack/svg' },
+  { source: 'package.json', staged: 'pack/package.json' },
+  { source: 'modules/nodes/seeds/sequential_seeds_generator.py', staged: 'pack/sequential_seeds_generator.py' },
+];
+
+/** The input-relative path of a pack file's staged copy, or null when Titanic stages nothing for it. */
+export const stagedInputPath = (packPath: string): string | null => {
+  const normalized = packPath.replaceAll('\\', '/');
+  for (const { source, staged } of TITANIC_STAGED_SOURCES) {
+    if (normalized === source || normalized.startsWith(`${source}/`)) {
+      return `${TITANIC_STAGE_FOLDER}/${staged}${normalized.slice(source.length)}`;
+    }
+  }
+  return null;
+};
+
+export interface TitanicPathInput {
+  nodeId: string;
+  classType: string;
+  input: string;
+  /** The value E2E.json saves, which the compiled prompt must still hold. */
+  saved: string;
+  /** The pack file it means; null when Titanic stages none, so the node must stay out of every prompt. */
+  packPath: string | null;
+  /** The input is a JSON document and the path is its `root`. */
+  jsonRoot?: boolean;
+}
+
+// E2E.json saves some paths from ComfyUI's folder (where the pack used to be readable) and some from the pack's.
+const fromComfy = (packPath: string) => ({ saved: `custom_nodes/lf-nodes/${packPath}`, packPath });
+const fromPack = (packPath: string) => ({ saved: packPath, packPath });
+
+/** Every node input of E2E.json that names a file, and the pack file it means. */
+export const TITANIC_PATH_INPUTS: ReadonlyArray<TitanicPathInput> = [
+  ...['93', '100', '103'].map((nodeId) => ({ nodeId, classType: 'LF_LoadImages', input: 'dir',
+    ...fromComfy('scripts/quality/fixtures/titanic-image') })),
+  { nodeId: '481', classType: 'LF_LoadFileOnce', input: 'dir', ...fromComfy('scripts/quality/fixtures/titanic-image') },
+  ...['240', '241'].map((nodeId) => ({ nodeId, classType: 'LF_LoadFileOnce', input: 'dir',
+    ...fromComfy('web/deploy/assets/svg') })),
+  { nodeId: '244', classType: 'LF_LoadLocalJSON', input: 'url', ...fromComfy('package.json') },
+  { nodeId: '363', classType: 'LF_RegionExtractor', input: 'dir',
+    ...fromComfy('modules/nodes/seeds/sequential_seeds_generator.py') },
+  { nodeId: '612', classType: 'LF_ApplyTextureToGLB', input: 'source_glb', saved: 'titanic-cpu/synthetic.glb',
+    packPath: 'scripts/quality/fixtures/titanic-cpu/synthetic.glb' },
+  { nodeId: '622', classType: 'LF_WriteJSON', input: 'ui_widget', jsonRoot: true,
+    ...fromPack('scripts/quality/fixtures/titanic-cpu') },
+  { nodeId: '654', classType: 'LF_LoadImages', input: 'dir', ...fromPack('scripts/quality/fixtures/titanic-sam3') },
+  { nodeId: '667', classType: 'LF_LoadPNG', input: 'image',
+    ...fromPack('scripts/quality/fixtures/titanic-sam3/comfy-example.png') },
+  { nodeId: '669', classType: 'LF_VideoToMotion', input: 'video_path',
+    saved: 'scripts/quality/fixtures/motion/source.mp4', packPath: null },
+  { nodeId: '676', classType: 'LF_LoadImages', input: 'dir', ...fromPack('scripts/quality/fixtures/titanic-face') },
+  ...([['motion_file', 'motion.json'], ['glb_path', 'rig.glb'], ['bone_map_path', 'bone-map.json']] as const)
+    .map(([input, file]) => ({ nodeId: '677', classType: 'LF_RetargetMotion', input,
+      ...fromPack(`scripts/quality/fixtures/titanic-motion/${file}`) })),
+  { nodeId: '721', classType: 'LF_SpeechTranscribe', input: 'dir',
+    ...fromPack('scripts/quality/fixtures/titanic-speech') },
+];
+
+// What each case-declared fixture node must be, beyond its path.
+const CASE_FIXTURE_NODES: Record<string, { what: string; classType: string; inputs?: Record<string, unknown> }> = {
+  fixtureGlbSourceNodeIds: { what: 'GLB', classType: 'LF_ApplyTextureToGLB' },
+  fixtureLayerManifestNodeIds: { what: 'layer', classType: 'LF_WriteJSON' },
+  fixtureImageSourceNodeIds: { what: 'image', classType: 'LF_LoadImages',
+    inputs: { load_cap: 1, subdir: false, dummy_output: false, copy_into_input_dir: false } },
+  fixturePngSourceNodeIds: { what: 'PNG', classType: 'LF_LoadPNG' },
+  fixtureFaceSourceNodeIds: { what: 'face', classType: 'LF_LoadImages',
+    inputs: { load_cap: 2, subdir: false, dummy_output: false, copy_into_input_dir: false } },
+  fixtureSpeechSourceNodeIds: { what: 'speech', classType: 'LF_SpeechTranscribe', inputs: { subdir: false } },
+};
+
+const jsonRootOf = (value: unknown): unknown => {
+  if (typeof value !== 'string' || !value.trimStart().startsWith('{')) return undefined;
+  try {
+    return JSON.parse(value)?.root;
+  } catch {
+    return undefined;
+  }
+};
+
+// A value that still names the pack's own files, from ComfyUI's folder or the pack's.
+const PACK_PATH = /^(?:custom_nodes[\\/]|scripts[\\/]quality[\\/])/;
+
+/**
+ * The prompt inputs that read Titanic's staged copies instead of the pack's files, without editing serialized
+ * widgets: every path input of {@link TITANIC_PATH_INPUTS} the prompt holds (a disabled or bypassed node is compiled
+ * out), checked against E2E.json's saved value, plus the case's own fixture nodes checked for what the case relies on.
+ *
+ * Throws when a node drifted, when a node whose file Titanic does not stage is in the prompt, or when any input
+ * would still read the pack's files.
+ */
+export const buildFixturePromptBindings = (
   prompt: Record<string, any>,
   bindings: ManifestCase['bindings'],
-  repoRoot: string,
 ): FixturePromptBinding[] => {
-  const root = `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-cpu`;
+  for (const [key, ids] of Object.entries(bindings ?? {})) {
+    const expected = CASE_FIXTURE_NODES[key];
+    if (!expected) continue;
+    for (const id of ids as number[]) {
+      const node = prompt[String(id)];
+      const flagsHold = Object.entries(expected.inputs ?? {}).every(([name, value]) => node?.inputs?.[name] === value);
+      const staged = TITANIC_PATH_INPUTS.some((entry) => entry.nodeId === String(id) && entry.packPath);
+      if (node?.class_type !== expected.classType || !flagsHold || !staged) {
+        throw new Error(`${expected.what} fixture binding node ${id} drifted`);
+      }
+    }
+  }
   const result: FixturePromptBinding[] = [];
-  for (const id of bindings?.fixtureGlbSourceNodeIds ?? []) {
-    const node = prompt[String(id)];
-    if (node?.class_type !== 'LF_ApplyTextureToGLB' ||
-        node.inputs?.source_glb !== 'titanic-cpu/synthetic.glb') {
-      throw new Error(`GLB fixture binding node ${id} drifted`);
+  for (const entry of TITANIC_PATH_INPUTS) {
+    const node = prompt[entry.nodeId];
+    if (!node) continue;
+    const raw = node.inputs?.[entry.input];
+    const current = entry.jsonRoot ? jsonRootOf(raw) : raw;
+    if (node.class_type !== entry.classType || current !== entry.saved) {
+      throw new Error(`fixture path node ${entry.nodeId} ${entry.classType}.${entry.input} drifted from E2E.json's ` +
+        `saved value ${JSON.stringify(entry.saved)}`);
     }
-    result.push({ nodeId: String(id), classType: node.class_type,
-      input: 'source_glb', value: `${root}/synthetic.glb` });
+    const staged = entry.packPath ? stagedInputPath(entry.packPath) : null;
+    if (!staged) {
+      throw new Error(`node ${entry.nodeId} ${entry.classType} reads ${entry.saved}, which Titanic does not stage; ` +
+        'keep it disabled or stage its file');
+    }
+    result.push({ nodeId: entry.nodeId, classType: entry.classType, input: entry.input,
+      value: entry.jsonRoot ? JSON.stringify({ ...JSON.parse(raw), root: staged }) : staged });
   }
-  for (const id of bindings?.fixtureLayerManifestNodeIds ?? []) {
-    const node = prompt[String(id)];
-    if (node?.class_type !== 'LF_WriteJSON' || typeof node.inputs?.ui_widget !== 'string') {
-      throw new Error(`layer fixture binding node ${id} is not LF_WriteJSON`);
-    }
-    const document = JSON.parse(node.inputs.ui_widget);
-    if (document.root !== 'scripts/quality/fixtures/titanic-cpu') {
-      throw new Error(`layer fixture binding node ${id} root drifted`);
-    }
-    result.push({ nodeId: String(id), classType: node.class_type,
-      input: 'ui_widget', value: JSON.stringify({ ...document, root }) });
-  }
-  for (const id of bindings?.fixtureImageSourceNodeIds ?? []) {
-    const node = prompt[String(id)];
-    if (node?.class_type !== 'LF_LoadImages' ||
-        node.inputs?.dir !== 'scripts/quality/fixtures/titanic-sam3' ||
-        node.inputs?.load_cap !== 1 || node.inputs?.subdir !== false ||
-        node.inputs?.dummy_output !== false || node.inputs?.copy_into_input_dir !== false) {
-      throw new Error(`image fixture binding node ${id} drifted`);
-    }
-    result.push({ nodeId: String(id), classType: node.class_type,
-      input: 'dir', value: `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-sam3` });
-  }
-  for (const id of bindings?.fixturePngSourceNodeIds ?? []) {
-    const node = prompt[String(id)];
-    if (node?.class_type !== 'LF_LoadPNG' ||
-        node.inputs?.image !== 'scripts/quality/fixtures/titanic-sam3/comfy-example.png') {
-      throw new Error(`PNG fixture binding node ${id} drifted`);
-    }
-    result.push({ nodeId: String(id), classType: node.class_type, input: 'image',
-      value: `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-sam3/comfy-example.png` });
-  }
-  for (const id of bindings?.fixtureFaceSourceNodeIds ?? []) {
-    const node = prompt[String(id)];
-    if (node?.class_type !== 'LF_LoadImages' ||
-        node.inputs?.dir !== 'scripts/quality/fixtures/titanic-face' ||
-        node.inputs?.load_cap !== 2 || node.inputs?.subdir !== false ||
-        node.inputs?.dummy_output !== false || node.inputs?.copy_into_input_dir !== false) {
-      throw new Error(`face fixture binding node ${id} drifted`);
-    }
-    result.push({ nodeId: String(id), classType: node.class_type,
-      input: 'dir', value: `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-face` });
-  }
-  for (const id of bindings?.fixtureSpeechSourceNodeIds ?? []) {
-    const node = prompt[String(id)];
-    if (node?.class_type !== 'LF_SpeechTranscribe' ||
-        node.inputs?.dir !== 'scripts/quality/fixtures/titanic-speech' || node.inputs?.subdir !== false) {
-      throw new Error(`speech fixture binding node ${id} drifted`);
-    }
-    result.push({ nodeId: String(id), classType: node.class_type,
-      input: 'dir', value: `${repoRoot.replace(/[\\/]+$/, '')}/scripts/quality/fixtures/titanic-speech` });
+  const unstaged = Object.entries(prompt).flatMap(([nodeId, node]) =>
+    Object.entries((node?.inputs ?? {}) as Record<string, unknown>).flatMap(([input, value]) => {
+      const bound = result.find((binding) => binding.nodeId === nodeId && binding.input === input)?.value ?? value;
+      return [bound, jsonRootOf(bound)]
+        .filter((path): path is string => typeof path === 'string' && PACK_PATH.test(path))
+        .map((path) => `node ${nodeId} ${node?.class_type}.${input} = ${path}`);
+    }));
+  if (unstaged.length) {
+    throw new Error(`prompt inputs still read the pack's own files, which its nodes refuse; add them to ` +
+      `TITANIC_PATH_INPUTS: ${unstaged.join('; ')}`);
   }
   return result;
 };
+
+export interface ComfyInputDir {
+  dir: string;
+  /** How the folder was found, for the run's summary. */
+  source: string;
+}
+
+// argparse's last occurrence wins, as `--name value` or `--name=value`.
+const argValue = (argv: string[], name: string): string | undefined => {
+  let value: string | undefined;
+  argv.forEach((arg, index) => {
+    if (arg === name) value = argv[index + 1];
+    else if (arg.startsWith(`${name}=`)) value = arg.slice(name.length + 1);
+  });
+  return value;
+};
+
+/**
+ * ComfyUI's input folder, where Titanic stages its fixtures: the one named explicitly, else the one the running
+ * ComfyUI's argv implies (`--input-directory`, `--base-directory`, or `input` beside its main.py, as ComfyUI's
+ * folder_paths decides), else, when its main.py was given relative, the ComfyUI folder holding this pack if that
+ * holds main.py. The caller proves the folder is the server's before writing to it.
+ *
+ * Throws, naming the reason, when the folder cannot be determined.
+ */
+export const resolveComfyInputDir = (
+  argv: string[] | null,
+  explicit: string | undefined,
+  packRoot: string,
+  isFile: (path: string) => boolean,
+): ComfyInputDir => {
+  const unknown = (reason: string) =>
+    new Error(`ComfyUI's input folder is unknown: ${reason}; pass --comfy-input-dir <absolute folder>`);
+  if (explicit) {
+    if (!isAbsolute(explicit)) throw unknown(`--comfy-input-dir ${explicit} is not absolute`);
+    return { dir: resolve(explicit), source: '--comfy-input-dir' };
+  }
+  if (!argv) throw unknown("/system_stats reports no argv naming ComfyUI's main.py");
+  // ComfyUI makes a relative folder absolute against its own working folder, which /system_stats does not report.
+  const input = argValue(argv, '--input-directory');
+  if (input !== undefined) {
+    if (!isAbsolute(input)) throw unknown(`ComfyUI was started with a relative --input-directory ${input}`);
+    return { dir: resolve(input), source: 'ComfyUI --input-directory' };
+  }
+  const base = argValue(argv, '--base-directory');
+  if (base !== undefined) {
+    if (!isAbsolute(base)) throw unknown(`ComfyUI was started with a relative --base-directory ${base}`);
+    return { dir: join(resolve(base), 'input'), source: 'ComfyUI --base-directory' };
+  }
+  const main = argv.find(isComfyMainPath);
+  if (!main) throw unknown("/system_stats' argv names no main.py");
+  if (isAbsolute(main)) return { dir: join(dirname(resolve(main)), 'input'), source: "ComfyUI's main.py" };
+  const comfyRoot = resolve(packRoot, '..', '..');
+  if (!isFile(join(comfyRoot, 'main.py'))) {
+    throw unknown(`ComfyUI's main.py is relative (${main}) and ${comfyRoot}, which holds this pack, has no main.py`);
+  }
+  return { dir: join(comfyRoot, 'input'), source: 'the ComfyUI folder holding this pack' };
+};
+// endregion
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value)

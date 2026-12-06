@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { statSync } from 'node:fs';
+import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import playwright from 'playwright';
@@ -9,7 +10,7 @@ import type { Browser, Page } from 'playwright';
 import {
   classifyHistoryEntry,
   buildCasePayloads,
-  buildCpuFixturePromptBindings,
+  buildFixturePromptBindings,
   classifyPostCancellation,
   audioPreviewUrl,
   collectAudioPreviews,
@@ -26,7 +27,9 @@ import {
   parseQueueSnapshot,
   queueIds,
   requiredFlagsForResourceClass,
+  resolveComfyInputDir,
   selectOwnedSubmissionPromptId,
+  stagedInputPath,
   timedOutTerminalClassification,
   unwrapHistoryEntry,
   validateCaseOutputs,
@@ -37,6 +40,8 @@ import {
   validateEditorClientBinding,
   validateLifecycleModelFixture,
   validateLoadedModelFixture,
+  TITANIC_STAGE_FOLDER,
+  TITANIC_STAGED_SOURCES,
   type ExecutionTrace,
   type GateOutcome,
   type ManifestCase,
@@ -51,6 +56,8 @@ const { chromium } = playwright;
 interface CliOptions {
   workflowPath: string;
   comfyUrl: string;
+  /** ComfyUI's input folder, where fixtures are staged; found from the server's argv when not given. */
+  comfyInputDir?: string;
   lmStudioUrl: string;
   localModelId?: string;
   localInstanceId?: string;
@@ -134,6 +141,8 @@ Execution authority is explicit:
   --allow-models           Permit local model-loading cases (never downloads).
   --allow-writes           Permit declared durable-output cases.
   --allow-unpinned-inputs  Permit workstation-owned input fixtures.
+  --comfy-input-dir <dir>  ComfyUI's input folder, where executing runs stage
+                           their fixtures (default: from Comfy's argv).
   --allow-local-llm        Permit localhost:5001 cases.
   --local-model-id <key>   Require exactly this LM Studio model key.
   --local-instance-id <id> Optionally require this loaded instance ID.
@@ -152,6 +161,7 @@ export const parseArgs = (argv: string[]): CliOptions => {
   const options: CliOptions = {
     workflowPath: process.env.LF_TITANIC_WORKFLOW || defaultWorkflow,
     comfyUrl: process.env.LF_COMFY_URL || 'http://127.0.0.1:8188',
+    comfyInputDir: process.env.LF_COMFY_INPUT_DIR || undefined,
     lmStudioUrl: process.env.LF_LM_STUDIO_URL || 'http://127.0.0.1:5001',
     localModelId: process.env.LF_TITANIC_LOCAL_MODEL_ID,
     localInstanceId: process.env.LF_TITANIC_LOCAL_INSTANCE_ID,
@@ -194,6 +204,10 @@ export const parseArgs = (argv: string[]): CliOptions => {
         break;
       case '--lm-studio-url':
         options.lmStudioUrl = takeValue(index, arg).replace(/\/$/, '');
+        index += 1;
+        break;
+      case '--comfy-input-dir':
+        options.comfyInputDir = takeValue(index, arg);
         index += 1;
         break;
       case '--local-model-id':
@@ -354,6 +368,57 @@ const captureNodeShots = async (
 
 const sha256 = (value: string | Buffer): string =>
   createHash('sha256').update(value).digest('hex');
+
+const isFile = (path: string): boolean => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Replace Titanic's folder under ComfyUI's input with fresh copies of the pack files the workflow reads, once a
+ * probe written there comes back through the server's own /view (so the folder is that server's input, and ours to
+ * replace), and check the pinned fixtures' staged bytes. Returns the staged folder.
+ */
+const stageFixtures = async (comfyUrl: string, inputDir: string, manifest: TitanicManifest): Promise<string> => {
+  const stageRoot = join(inputDir, TITANIC_STAGE_FOLDER);
+  await mkdir(stageRoot, { recursive: true });
+  const probe = `probe-${randomUUID()}.txt`;
+  const token = randomUUID();
+  await writeFile(join(stageRoot, probe), token);
+  let served: string;
+  try {
+    const query = new URLSearchParams({ filename: probe, subfolder: TITANIC_STAGE_FOLDER, type: 'input' });
+    const response = await fetch(`${comfyUrl}/view?${query}`, { signal: AbortSignal.timeout(10_000) });
+    served = response.ok ? await response.text() : `HTTP ${response.status}`;
+  } catch (error) {
+    served = String(error);
+  } finally {
+    await rm(join(stageRoot, probe), { force: true });
+  }
+  if (served !== token) {
+    throw new Error(`${inputDir} is not the input folder of the ComfyUI at ${comfyUrl}: its /view did not serve ` +
+      `a probe written to ${stageRoot} (${served.slice(0, 120)}); pass --comfy-input-dir`);
+  }
+  await rm(stageRoot, { recursive: true, force: true });
+  for (const { source, staged } of TITANIC_STAGED_SOURCES) {
+    const target = join(stageRoot, staged);
+    await mkdir(dirname(target), { recursive: true });
+    await cp(resolve(repoRoot, source), target, { recursive: true, errorOnExist: true, force: false });
+  }
+  const drift: string[] = [];
+  for (const fixture of manifest.fixtures ?? []) {
+    const staged = stagedInputPath(fixture.path);
+    if (!staged) drift.push(`${fixture.path} has no staged copy`);
+    else if (sha256(await readFile(join(inputDir, staged))) !== fixture.expectedSha256) {
+      drift.push(`${staged} does not hold ${fixture.path}'s pinned bytes`);
+    }
+  }
+  if (drift.length) throw new Error(`staged fixtures drifted: ${drift.join('; ')}`);
+  return stageRoot;
+};
 
 const jsonFetch = async (
   url: string,
@@ -2835,7 +2900,7 @@ const executeCase = async (
       manifestCase.bindings,
       options.localModelId,
       `${options.lmStudioUrl}/api/v1/chat`,
-      buildCpuFixturePromptBindings(prompt, manifestCase.bindings, repoRoot),
+      buildFixturePromptBindings(prompt, manifestCase.bindings),
     );
   } catch (error) {
     submissionError = String(error);
@@ -3473,6 +3538,22 @@ const main = async () => {
               );
         if (options.mode === 'full' && options.caseIds.some((id) => !manifest.coverageCases.some((item) => item.id === id))) {
           throw new Error('one or more --case values are absent from the manifest');
+        }
+        try {
+          const input = resolveComfyInputDir(argv, options.comfyInputDir, repoRoot, isFile);
+          summary.environment.comfyInputDir = input.dir;
+          summary.environment.comfyInputDirSource = input.source;
+          summary.environment.stagedFixtures = await stageFixtures(options.comfyUrl, input.dir, manifest);
+          results.push({
+            id: 'fixture-staging', title: "Fixtures staged into ComfyUI's input", outcome: 'PASS',
+            durationSeconds: 0, message: `${summary.environment.stagedFixtures} (input folder from ${input.source})`,
+          });
+        } catch (error) {
+          results.push({
+            id: 'fixture-staging', title: "Fixtures staged into ComfyUI's input", outcome: 'BLOCKED',
+            durationSeconds: 0, message: String(error),
+          });
+          throw new Error(`STAGING_FAILED: ${String(error)}`);
         }
         for (const manifestCase of cases) {
           const result = await executeCase(manifestCase, page, prompt, objectInfo, options);

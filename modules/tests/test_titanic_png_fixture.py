@@ -22,6 +22,7 @@ ROOT = titanic.ROOT
 def comfy_dirs(monkeypatch, tmp_path):
     monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
     monkeypatch.setattr(save_png, "get_comfy_dir", lambda _kind: str(tmp_path / "output"))
+    titanic.open_fixtures(monkeypatch)
 
     def resolve(filename_prefix, base_output_path, extension, **_kwargs):
         target = Path(base_output_path) / f"{filename_prefix}_00001.{extension}"
