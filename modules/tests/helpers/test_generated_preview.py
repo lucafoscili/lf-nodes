@@ -99,6 +99,24 @@ def test_corrupt_hash_path_is_atomically_repaired(input_root: Path) -> None:
     assert not list(path.parent.glob("*.tmp"))
 
 
+def test_a_preview_is_stored_on_a_volume_that_refuses_a_flush(
+    input_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An external input volume waking from idle can refuse a flush to disk, which Windows reports as EBADF from
+    # os.fsync on a handle that wrote fine. The preview is a disposable cache, checked byte for byte on each read,
+    # so its store never asks the disk for durability.
+    def refuse(_descriptor: int) -> None:
+        raise OSError(9, "Bad file descriptor")
+
+    monkeypatch.setattr(preview_module.os, "fsync", refuse)
+    image = torch.rand((1, 4, 4, 3), generator=torch.Generator().manual_seed(3))
+
+    stored = preview_module.cache_generated_preview(image)
+
+    assert Path(stored.absolute_path).is_file()
+    assert not list(input_root.rglob("*.tmp"))
+
+
 @pytest.mark.parametrize(
     "image, message",
     [
