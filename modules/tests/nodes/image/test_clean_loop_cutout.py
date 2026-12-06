@@ -201,6 +201,52 @@ def test_leaves_the_subject_itself_as_it_was() -> None:
         assert torch.equal(cleaned[t][body], source[t][body])
 
 
+GLOVE = (slice(30, 38), slice(72, 82))
+
+
+def _with_glove(batch: torch.Tensor) -> torch.Tensor:
+    """A white glove on the white ground beside the body's right outline, no outline of its own between it and the
+    ground: the matte holds it whole in every frame, and its colour is the ground's."""
+    batch[:, GLOVE[0], GLOVE[1], 3] = 1.0
+    return batch
+
+
+def test_names_each_region_it_clears_that_the_matte_held_whole(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING", logger=cleaner_module.__name__):
+        cleaned, receipt = cleaner_module.clean_loop_cutout(_loop(edit=_with_glove))
+    for t in range(FRAMES):
+        assert float(cleaned[t][GLOVE][..., 3].max()) == 0.0  # the colour cannot tell it from the ground
+        regions = {tuple(region["box"]): region for region in receipt["frames"][t]["heldClearedRegions"]}
+        assert regions[(72, 30, 82, 38)] == {"rule": "outside", "pixels": 80, "box": [72, 30, 82, 38]}
+        assert regions[(58, 44, 72, 52)]["rule"] == "outside"  # the pocket the matte keeps, said the same way
+        gap = regions.get((24, 60, 34, 70))
+        assert (gap is not None) == (t in (1, 4))  # the gap the matte holds in two frames, cleared by its track
+        assert gap is None or gap["rule"] == "islandCleared"
+        assert receipt["frames"][t]["heldClearedPixels"] == sum(r["pixels"] for r in regions.values())
+    assert receipt["summary"]["heldClearedFrames"] == FRAMES
+    assert receipt["summary"]["heldClearedRegions"] == 2 * FRAMES + 2
+    assert receipt["settings"]["minimumHeldAlpha"] == cleaner_module._HELD_WHOLE
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert len(warnings) == 1, "one line a run, not one a frame"
+    assert "the matte held whole" in warnings[0]
+    assert "14 regions in 6 of 6 frames" in warnings[0]
+    assert "frame 0: outside, 112 pixels at x 58-71, y 44-51" in warnings[0]
+
+
+def test_says_nothing_when_it_clears_nothing_the_matte_held(caplog: pytest.LogCaptureFixture) -> None:
+    def honest(batch: torch.Tensor) -> torch.Tensor:
+        batch[:, SLOT[0], SLOT[1], 3] = 0.0
+        batch[:, GAP[0], GAP[1], 3] = 0.0
+        return batch
+
+    with caplog.at_level("WARNING", logger=cleaner_module.__name__):
+        _, receipt = cleaner_module.clean_loop_cutout(_loop(edit=honest))
+    assert all(frame["heldClearedRegions"] == [] for frame in receipt["frames"])
+    assert all(frame["heldClearedPixels"] == 0 for frame in receipt["frames"])
+    assert receipt["summary"]["heldClearedRegions"] == 0
+    assert not [record for record in caplog.records if record.levelname == "WARNING"]
+
+
 def test_receipt_names_the_background_and_its_settings() -> None:
     _, receipt = cleaner_module.clean_loop_cutout(_loop())
     assert receipt["schema"] == "lf.clean_loop_cutout.receipt.v1"

@@ -38,16 +38,21 @@ three, frame by frame and across the loop:
   where the matte holds it, and is itself a reference for the rest of the band.
 * Inside the subject, past the band, the matte's soft values are its uncertainty, not transparency: a pixel is
   opaque where the matte holds it over one half and clear elsewhere, so the subject never shows the ground through.
+* What the colour cannot settle is said: a part of the subject in the ground's own colour that touches the ground with
+  no outline between (a white glove on white) is the ground to the flood, and a region the matte held whole that the
+  cleaner clears (``_HELD_WHOLE``, at least ``_MIN_ISLAND_PIXELS`` past a 3-pixel opening) is named in the receipt,
+  its rule, pixels and box, and in one warning line a run, so a cleared glove is seen, never only counted.
 
 A receipt reports per frame the background colour, its spread and whether it is a key, the pixels cleared, restored
-and decided, and the light flicker and halo before and after; and per island track (the largest) its frames, size,
-hold, opening, decision and box, the share of the subject around it that is light (a light part's shading, against
-an outline's dark), its wall (the fewest pixels between it and the outside) and how far its colour lies from the
+and decided, the regions the matte held whole that were cleared, and the light flicker and halo before and after; and
+per island track (the largest) its frames, size, hold, opening, decision and box, the share of the subject around it
+that is light (a light part's shading, against an outline's dark), its wall (the fewest pixels between it and the outside) and how far its colour lies from the
 background's.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import cv2
@@ -66,6 +71,7 @@ from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
 
 
 CLEAN_LOOP_CUTOUT_RECEIPT_SCHEMA = "lf.clean_loop_cutout.receipt.v1"
+_LOG = logging.getLogger(__name__)
 _MAX_PREVIEWS = 8
 _BORDER_WIDTH = 8
 _MIN_PLAIN_BORDER_SHARE = 0.95
@@ -84,6 +90,8 @@ _MIN_ISLAND_PIXELS = 24
 _TRACK_REPORT_LIMIT = 24
 _RING_RADIUS = 2
 _HALF = 0.5
+_HELD_WHOLE = 0.99
+_HELD_REPORT_LIMIT = 8
 FOLD, KEEP, CLEAR = 0, 1, 2
 
 
@@ -666,6 +674,53 @@ class _Loop:
         rgb[..., channel] = np.where(near, np.minimum(rgb[..., channel], ceiling), rgb[..., channel])
         return rgb
 
+
+def _held_cleared(alpha: np.ndarray, cleaned: np.ndarray, classes: np.ndarray) -> list[dict[str, Any]]:
+    """The regions the matte held whole (``_HELD_WHOLE``) that the cleaner cleared, largest first: each 4-connected
+    piece of them, past a 3-pixel opening (a rim one or two pixels wide, where a matte runs past an outline, is no
+    part), of at least ``_MIN_ISLAND_PIXELS``, with the rule that cleared most of it and its box (x0, y0, x1, y1,
+    exclusive)."""
+    held = ((alpha >= _HELD_WHOLE) & (cleaned <= _HALF)).astype(np.uint8)
+    core = cv2.morphologyEx(held, cv2.MORPH_OPEN, _KERNEL3)
+    if not core.any():
+        return []
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(core, connectivity=4)
+    regions = []
+    for label in range(1, count):
+        pixels = int(stats[label, cv2.CC_STAT_AREA])
+        if pixels < _MIN_ISLAND_PIXELS:
+            continue
+        x, y, w, h = (int(v) for v in stats[label, :4])
+        rule = int(np.bincount(classes[labels == label], minlength=len(CLASS_NAMES)).argmax())
+        regions.append({"rule": CLASS_NAMES[rule], "pixels": pixels, "box": [x, y, x + w, y + h]})
+    regions.sort(key=lambda region: -region["pixels"])
+    return regions
+
+
+def _say_held_cleared(frame_receipts: list[dict[str, Any]], counts: list[int]) -> None:
+    """One warning line a run naming what the cleaner cleared that the matte held whole (COUNTS: each frame's regions,
+    its receipt listing the largest ``_HELD_REPORT_LIMIT``), its largest regions first."""
+    found = [(entry["index"], region) for entry in frame_receipts for region in entry["heldClearedRegions"]]
+    if not found:
+        return
+    frames = sum(1 for count in counts if count)
+    named = sorted(found, key=lambda item: (-item[1]["pixels"], item[0]))[:3]
+    places = "; ".join(
+        f"frame {t}: {region['rule']}, {region['pixels']} pixels at x {region['box'][0]}-{region['box'][2] - 1}, "
+        f"y {region['box'][1]}-{region['box'][3] - 1}"
+        for t, region in named
+    )
+    _LOG.warning(
+        "Clean loop cutout cleared what the matte held whole: %d regions in %d of %d frames (a part of the "
+        "subject in the ground's colour with no outline between, or ground the matte kept); the largest: %s. "
+        "Check them in the receipt's heldClearedRegions.",
+        sum(counts),
+        frames,
+        len(frame_receipts),
+        places,
+    )
+
+
 # endregion
 
 
@@ -704,6 +759,7 @@ def clean_loop_cutout(
     out = np.zeros((frames, height, width, 4), dtype=np.float32)
     cleaned_alpha = np.zeros_like(alpha)
     frame_receipts = []
+    held_counts = []
     for t in range(frames):
         a, rgb, classes = state.clean(t)
         if class_maps is not None:
@@ -712,6 +768,8 @@ def clean_loop_cutout(
         if not after.any():
             raise ValueError(f"frame {t}: nothing of the subject is left after cleaning: the frame is empty.")
         cleaned_alpha[t] = a
+        held = _held_cleared(alpha[t], a, classes)
+        held_counts.append(len(held))
         out[t, ..., :3] = rgb / 255.0
         out[t, ..., 3] = a
         frame_receipts.append(
@@ -721,6 +779,8 @@ def clean_loop_cutout(
                 "outsidePixels": int((classes == OUTSIDE).sum()),
                 "clearedPixels": int((before & ~after).sum()),
                 "clearedOutsidePixels": int((before & (classes == OUTSIDE)).sum()),
+                "heldClearedPixels": sum(region["pixels"] for region in held),
+                "heldClearedRegions": held[:_HELD_REPORT_LIMIT],
                 "restoredPixels": int((~before & after).sum()),
                 "islands": int(state.counts[t] - 1),
                 "islandPixelsKept": int((classes == ISLAND_KEPT).sum()),
@@ -734,6 +794,7 @@ def clean_loop_cutout(
                 "haloAfter": _halo(rgb, a, state.backgrounds[t], light_levels),
             }
         )
+    _say_held_cleared(frame_receipts, held_counts)
     flicker_before = _light_flicker(state.light, alpha, bool(loop))
     flicker_after = _light_flicker(state.light, cleaned_alpha, bool(loop))
     for t, entry in enumerate(frame_receipts):
@@ -763,6 +824,7 @@ def clean_loop_cutout(
             "maxBlendResidual": _MAX_BLEND_RESIDUAL,
             "openPeak": _OPEN_PEAK,
             "minimumIslandPixels": _MIN_ISLAND_PIXELS,
+            "minimumHeldAlpha": _HELD_WHOLE,
         },
         "summary": {
             "lightFlickerBefore": mean("lightFlickerBefore"),
@@ -771,6 +833,8 @@ def clean_loop_cutout(
             "haloAfter": mean("haloAfter"),
             "clearedPixels": mean("clearedPixels"),
             "restoredPixels": mean("restoredPixels"),
+            "heldClearedRegions": sum(held_counts),
+            "heldClearedFrames": sum(1 for count in held_counts if count),
             "islandTracks": state.track_count,
             "islandTracksKept": sum(1 for track in state.tracks if track["kept"]),
             "islandPixelsKept": mean("islandPixelsKept"),
@@ -890,7 +954,8 @@ class LF_CleanLoopCutout:
     OUTPUT_TOOLTIPS = (
         "Cleaned RGBA frames as one batch, in the input's order: straight colour with the background unblended.",
         "lf.clean_loop_cutout.receipt.v1: per frame the background colour and spread, the pixels cleared, restored "
-        "and decided, the light flicker and halo before and after.",
+        "and decided, each region the matte held whole that was cleared (a part in the ground's own colour), the "
+        "light flicker and halo before and after.",
         "The same cleaned frames as an authoritative list.",
     )
     OUTPUT_IS_LIST = (False, False, True)

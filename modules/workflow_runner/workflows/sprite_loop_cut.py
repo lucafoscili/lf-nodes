@@ -25,6 +25,9 @@ _DEFAULT_CONTENT_HEIGHT = 144
 _DEFAULT_BOTTOM_PADDING = 20
 _MAX_CANVAS_SIZE = 2048
 _MAX_FRAME_COUNT = 240
+_DEFAULT_CUTOUT_TOLERANCE = 8
+# the cleaner refuses a tolerance past its light_levels, which the graph sets to 48
+_MAX_CUTOUT_TOLERANCE = 48
 
 _RMBG2_MODEL_ASSETS = (
     WorkflowModelAsset(
@@ -97,6 +100,9 @@ def settings(inputs: Dict[str, Any]) -> dict[str, Any]:
         "canvas_size": canvas_size,
         "content_height": content_height,
         "bottom_padding": bottom_padding,
+        "cutout_tolerance": _integer(
+            inputs, "cutout_tolerance", _DEFAULT_CUTOUT_TOLERANCE, 1, _MAX_CUTOUT_TOLERANCE
+        ),
     }
 
 
@@ -118,6 +124,7 @@ def apply_settings(prompt: Dict[str, Any], values: dict[str, Any]) -> None:
             "bottom_padding": values["bottom_padding"],
         }
     )
+    prompt["clean_cutout"]["inputs"]["tolerance"] = values["cutout_tolerance"]
     prefix = (
         "LF_Nodes/SpriteLoopCut/"
         f"{values['canvas_size']}px-content-{values['content_height']}px-"
@@ -245,6 +252,13 @@ inputs = [
         "normalize", "bottom_padding", "Bottom padding", _DEFAULT_BOTTOM_PADDING, 0, _MAX_CANVAS_SIZE - 1, 1,
         "Transparent rows below every frame's lowest opaque pixel (the runtime's grounding row).",
     ),
+    _number_cell(
+        "clean_cutout", "cutout_tolerance", "Ground tolerance", _DEFAULT_CUTOUT_TOLERANCE, 1,
+        _MAX_CUTOUT_TOLERANCE, 1,
+        "Levels (0-255, per channel) within which a pixel counts as the plain background when the cutout is "
+        "cleaned. Raise it for a noisy or compressed ground; lower it when a light part of the subject near the "
+        "ground's colour is cleared (the clean receipt names each region the matte held whole that was cleared).",
+    ),
 ]
 
 outputs = [
@@ -273,8 +287,8 @@ outputs = [
         id="clean_receipt",
         shape="code",
         description=(
-            "Per frame the background colour, the pixels cleared, restored and decided, and the light "
-            "flicker and halo before and after the loop cleaning."
+            "Per frame the background colour, the pixels cleared, restored and decided, each region the "
+            "matte held whole that was cleared, and the light flicker and halo before and after the loop cleaning."
         ),
         props={"lfLanguage": "json"},
     ),

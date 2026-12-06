@@ -48,6 +48,7 @@ def test_block_declares_a_video_upload_and_atlas_outputs() -> None:
         "canvas_size",
         "content_height",
         "bottom_padding",
+        "cutout_tolerance",
     ]
     upload = WORKFLOW.inputs[0]
     assert upload.shape == "upload" and upload.required
@@ -89,6 +90,7 @@ def test_graph_feeds_decoded_frames_and_fps_into_the_loop_picker() -> None:
     assert prompt["clean_cutout"]["inputs"]["image"] == ["validated_cutout", 0]
     assert prompt["clean_cutout"]["inputs"]["loop"] is True
     assert prompt["clean_cutout"]["inputs"]["background_color"] == ""
+    assert prompt["clean_cutout"]["inputs"]["tolerance"] == 8
     assert prompt["normalize"]["inputs"]["image"] == ["clean_cutout", 0]
     assert prompt["save_frames"]["inputs"]["images"] == ["normalize", 0]
     assert prompt["sprite_grid"]["inputs"]["image"] == ["normalize", 0]
@@ -119,6 +121,18 @@ def test_configure_registers_the_upload_and_the_grid(monkeypatch: pytest.MonkeyP
         "LF_Nodes/SpriteLoopCut/384px-content-200px-bottom-20px-f30/frames"
     )
     assert prompt["save_atlas"]["inputs"]["filename_prefix"].endswith("/atlas-5x6")
+
+
+def test_the_cut_hands_the_cleaner_its_ground_tolerance() -> None:
+    prompt = WORKFLOW.load_prompt()
+    WORKFLOW.configure_download(prompt, {"frame_count": "24", "columns": "6", "cutout_tolerance": "20"})
+    assert prompt["clean_cutout"]["inputs"]["tolerance"] == 20
+    prompt = WORKFLOW.load_prompt()
+    WORKFLOW.configure_download(prompt, {"frame_count": "24", "columns": "6"})
+    assert prompt["clean_cutout"]["inputs"]["tolerance"] == 8
+    cell = next(cell for cell in WORKFLOW.inputs if cell.id == "cutout_tolerance")
+    assert cell.node_id == "clean_cutout"
+    assert cell.props["lfHtmlAttributes"]["max"] == 48, "never past the cleaner's light_levels"
 
 
 def test_download_keeps_the_placeholder_upload() -> None:
@@ -177,6 +191,8 @@ def test_model_readiness_requires_the_local_rmbg2_package() -> None:
         ({"max_period_frames": "6"}, "max_period_frames"),
         ({"content_height": "250"}, "content_height"),
         ({"motion_floor": "7"}, "motion_floor"),
+        ({"cutout_tolerance": "0"}, "cutout_tolerance"),
+        ({"cutout_tolerance": "49"}, "cutout_tolerance"),
     ],
 )
 def test_incoherent_controls_are_refused_by_field(overrides: dict, field: str) -> None:

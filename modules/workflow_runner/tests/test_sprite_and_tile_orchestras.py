@@ -79,6 +79,7 @@ def test_sprite_loop_orchestra_chains_restage_into_cut_by_video() -> None:
         "canvas_size",
         "content_height",
         "bottom_padding",
+        "cutout_tolerance",
     )
     direction = _cell(sequence, "direction")
     assert "no resting pose" in direction.props["lfValue"]

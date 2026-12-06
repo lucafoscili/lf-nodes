@@ -510,6 +510,7 @@ sprite_loop_orchestra = WorkflowOrchestraNode(
         _input_cell(sprite_loop_cut, "canvas_size"),
         _input_cell(sprite_loop_cut, "content_height"),
         _input_cell(sprite_loop_cut, "bottom_padding"),
+        _input_cell(sprite_loop_cut, "cutout_tolerance"),
     ),
     stages=(
         WorkflowSequenceStage(
@@ -564,6 +565,7 @@ sprite_loop_orchestra = WorkflowOrchestraNode(
                         "canvas_size",
                         "content_height",
                         "bottom_padding",
+                        "cutout_tolerance",
                     )
                 ),
             ),
