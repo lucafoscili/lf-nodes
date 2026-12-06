@@ -62,7 +62,7 @@ def test_headless_node_returns_live_and_durable_artifacts(tmp_path, monkeypatch)
     output.update(engine="ExMR", frame_count=4, fps=30)
     calls = []
     def run(path, output_root, **options):
-        assert path == "source.mp4"
+        assert path == str(Path(node_module.folder_paths.get_input_directory(), "source.mp4").resolve())
         assert options["include_shape"] is False
         assert options["stage_timeout_seconds"] == 0.0
         assert options["motion_correction"] is True
@@ -614,3 +614,14 @@ def test_clip_duration_reads_real_video_metadata(tmp_path):
         for packet in stream.encode():
             video.mux(packet)
     assert adapter._clip_duration(source) == pytest.approx(0.2)
+
+
+def test_a_video_outside_the_roots_is_refused_before_capture(tmp_path, monkeypatch):
+    from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+
+    video = tmp_path / "source.mp4"
+    video.write_bytes(b"video")
+    monkeypatch.setattr(node_module, "run_video_to_motion", lambda *_a, **_k: pytest.fail("an outside video was captured"))
+    for given in (str(video), "../" * 12 + "source.mp4"):
+        with pytest.raises(PathOutsideRoots, match=r"^video_path: .*lf_nodes_roots"):
+            node_module.LF_VideoToMotion().on_exec(given)

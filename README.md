@@ -64,6 +64,7 @@ current visual-novel node inputs and identity contract, see
   - [Workflow Runner](#workflow-runner)
     - [Adding New Workflows](#adding-new-workflows)
   - [Image editor](#image-editor)
+  - [Folders the nodes may read and write](#folders-the-nodes-may-read-and-write)
   - [Notes](#notes)
   - [Contributing](#contributing)
   - [License](#license)
@@ -199,6 +200,24 @@ The image editor node (`LF_LoadAndEditImages`) allows users to load images from 
 It's possible to select the images from the file system tree and then send them downstream to other nodes for further processing.
 
 ![Load and Edit Images](https://github.com/lucafoscili/lucafoscili/blob/e59725f22c9d0c965a291fd735729d0b57166199/lf-nodes/screenshots/LoadAndEditImages.png "Load and Edit Images")
+
+## Folders the nodes may read and write
+
+A path a node input or an LF route is given (Load Images' folder, a motion file, a model path, a JSON file) must
+resolve inside a folder LF Nodes may touch: ComfyUI's `input`, `output`, `temp` and `user` folders, and, for reading,
+every model folder ComfyUI knows. A relative path reads from `input`. Anything else is refused, naming the input and
+the folders allowed. To open more folders, list them under `lf_nodes_roots` in ComfyUI's `extra_model_paths.yaml`
+and restart ComfyUI:
+
+```yaml
+my_lf_folders:
+  base_path: D:/projects
+  lf_nodes_roots: |
+    photos
+    recordings
+```
+
+Load Images' folder browser starts from these folders.
 
 ## Notes
 

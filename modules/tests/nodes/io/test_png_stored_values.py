@@ -4,12 +4,15 @@ from __future__ import annotations
 import io
 import types
 
+import folder_paths
 import numpy as np
 import pytest
 import torch
 from PIL import Image
 
 from modules.nodes.io import load_png, save_png
+from modules.tests.path_roots import open_root
+from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
 from modules.utils import stored_png
 from modules.utils.helpers.ui import generated_preview
 
@@ -20,6 +23,8 @@ def comfy_dirs(monkeypatch, tmp_path):
     for root in roots.values():
         root.mkdir()
     monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(roots["input"]))
+    monkeypatch.setattr(folder_paths, "get_input_directory", lambda: str(roots["input"]))
+    monkeypatch.setattr(folder_paths, "get_output_directory", lambda: str(roots["output"]))
 
     def annotated(name):
         reference = name[:-len(" [input]")] if name.endswith(" [input]") else name
@@ -209,13 +214,25 @@ def test_load_without_alpha_gives_an_opaque_mask(comfy_dirs, events):
     assert image.shape[-1] == 3 and bool((alpha == 1).all()) and receipt["alpha"] is False and bit_depth == 8
 
 
-def test_load_accepts_an_absolute_path(tmp_path, events):
+def test_load_accepts_an_absolute_path_inside_an_opened_root(tmp_path, events, monkeypatch):
+    open_root(monkeypatch, tmp_path)
     path = tmp_path / "elsewhere.png"
     path.write_bytes(stored_png.write_png(_levels(np.uint16, 1)))
     assert load_png.LF_LoadPNG.VALIDATE_INPUTS(str(path)) is True
     image, _alpha, bit_depth, receipt, _ = load_png.LF_LoadPNG().on_exec(image=str(path))["result"]
     assert image.shape[-1] == 3 and bit_depth == 16 and receipt["color_type"] == "grey"
     assert load_png.LF_LoadPNG.VALIDATE_INPUTS(str(tmp_path / "absent.png")) != True
+
+
+def test_load_refuses_a_png_outside_the_roots(tmp_path, events):
+    path = tmp_path / "elsewhere.png"
+    path.write_bytes(stored_png.write_png(_levels(np.uint8, 3)))
+    for given in (str(path), "../elsewhere.png", "../elsewhere.png [input]"):
+        with pytest.raises(PathOutsideRoots, match=r"^image: .*lf_nodes_roots"):
+            load_png.LF_LoadPNG().on_exec(image=given)
+        with pytest.raises(PathOutsideRoots, match=r"^image: "):
+            load_png.LF_LoadPNG.IS_CHANGED(given)
+        assert load_png.LF_LoadPNG.VALIDATE_INPUTS(given).startswith("image: ")
 
 
 def test_save_refuses_an_unknown_bit_depth_and_a_missing_image(events):

@@ -5,6 +5,8 @@ from typing import List, Optional
 
 import json
 
+from ..comfy.allowed_path import allowed_path
+
 # region load_label_map
 def load_label_map(model_path: Path) -> Optional[List[str]]:
     """
@@ -25,6 +27,9 @@ def load_label_map(model_path: Path) -> Optional[List[str]]:
 
     Returns:
         Optional[List[str]]: A list of label names if a valid label map is found, otherwise None.
+
+    Raises:
+        PathOutsideRoots: A sidecar candidate resolves outside the folders LF Nodes may read.
     """
     if not model_path:
         return None
@@ -40,7 +45,7 @@ def load_label_map(model_path: Path) -> Optional[List[str]]:
 
     seen: set[Path] = set()
     for candidate in candidates:
-        candidate = candidate.resolve()
+        candidate = allowed_path(candidate, what="model_path's label sidecar")
         if candidate in seen:
             continue
         seen.add(candidate)

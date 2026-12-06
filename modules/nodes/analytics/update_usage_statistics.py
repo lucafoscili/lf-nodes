@@ -3,7 +3,7 @@ import os
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, get_usage_filename, get_usage_title, Input
-from ...utils.helpers.comfy import get_comfy_dir, safe_send_sync
+from ...utils.helpers.comfy import allowed_path, get_comfy_dir, safe_send_sync
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
 
 # region LF_UpdateUsageStatistics
@@ -14,7 +14,7 @@ class LF_UpdateUsageStatistics:
             "required": {
                 "datasets_dir": (Input.STRING, {
                     "default": "Workflow_name",
-                    "tooltip": "The files are saved in the user directory of ComfyUI under LF_Nodes. This field can be used to add additional folders."
+                    "tooltip": "The files are saved in the user directory of ComfyUI under LF_Nodes. This field can be used to add additional folders inside it."
                 }),
                 "dataset": (Input.JSON, {
                     "tooltip": "Dataset including the resources (produced by CivitAIMetadataSetup)."
@@ -90,7 +90,8 @@ class LF_UpdateUsageStatistics:
         datasets_dir: str = normalize_list_to_value(kwargs.get("datasets_dir"))
         dataset: dict = normalize_json_input(kwargs.get("dataset"))
 
-        actual_path = os.path.join(get_comfy_dir("base"), datasets_dir)
+        base = get_comfy_dir("base")
+        actual_path = str(allowed_path(datasets_dir or ".", write=True, what="datasets_dir", base=base, within=base))
 
         log_title = "# Update summary\n"
         log = ""

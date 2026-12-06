@@ -147,6 +147,8 @@ def resolve_upload_paths(
   It flattens the raw value, filters out None and empty strings, and resolves each candidate path.
   Portable Comfy references such as ``portrait.png [input]`` are resolved
   beneath their named storage root with traversal and symlink containment.
+  Any other path must resolve (links followed) inside the folders LF Nodes may
+  read (``allowed_path``); a relative one is read from Comfy's input folder.
   If 'must_exist' is True, it checks that each path exists on the filesystem.
   If 'allow_multiple' is False, only the first valid path is returned.
 
@@ -161,8 +163,13 @@ def resolve_upload_paths(
 
   Raises:
     InputValidationError: If the input value is None, empty, or contains invalid types (not str or Path).
+    PathOutsideRoots: If an unannotated path resolves outside the folders LF Nodes may read; the message names the
+      ``lf_nodes_roots`` setting that would open its folder.
     FileNotFoundError: If 'must_exist' is True and any resolved path does not exist.
   """
+  # Imported here: allowed_path needs the Comfy host's folder_paths (see _comfy_image_directories).
+  from ...utils.helpers.comfy.allowed_path import allowed_path
+
   raw_value = inputs.get(name)
   if raw_value is None:
     raise InputValidationError(name)
@@ -198,7 +205,7 @@ def resolve_upload_paths(
       if _contained_relative_path(resolved_path, resolved_root) is None:
         raise InputValidationError(name)
     else:
-      resolved_path = Path(candidate).expanduser()
+      resolved_path = allowed_path(Path(candidate).expanduser(), what=name)
 
     if must_exist and not resolved_path.exists():
       raise FileNotFoundError(f"Input path does not exist: {resolved_path}")

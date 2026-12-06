@@ -7,6 +7,7 @@ from typing import List, Optional, Sequence, Tuple, Union
 import numpy as np
 import torch
 
+from ..comfy.allowed_path import allowed_path
 from ..conversion import tensor_to_pil
 from .tag_image import tag_image
 
@@ -94,11 +95,14 @@ def get_tags_to_exclude(tags_to_exclude_string: str) -> List[str]:
 def _load_onnx_and_tags(model_id: str) -> Tuple["ort.InferenceSession", List[str], List[int], List[int], List[int]]:
     """
     Load WD14 ONNX model and selected_tags.csv either from a local directory or HuggingFace Hub.
+
+    A local directory is relative to ComfyUI's input folder or absolute, and must lie inside the folders LF Nodes may
+    read (:func:`allowed_path`); a repo ID such as ``owner/name`` that names no local folder there is downloaded.
     """
     _ensure_ort()
     _ensure_hf()
 
-    model_dir = Path(model_id)
+    model_dir = allowed_path(model_id, what="model_id")
 
     model_path = model_dir / "model.onnx"
     if not model_path.is_file():

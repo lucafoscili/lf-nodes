@@ -9,6 +9,7 @@ import torch
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
 from ...utils.glb_texture import apply_texture_to_glb
+from ...utils.helpers.comfy import allowed_path
 from ...utils.helpers.logic.normalize_input_image import normalize_input_image
 from ...utils.helpers.conversion.tensor_to_pil import tensor_to_pil
 
@@ -25,11 +26,12 @@ def _source_path(source):
     source = _single(source, 'source_glb')
     if not isinstance(source, str) or not source.strip():
         raise ValueError('source_glb requires an existing GLB filepath.')
-    # Explicit external paths are the read-only LF file-input seam; relative
-    # names use Core annotation/containment rules without bypassing them.
+    # An absolute path is the read-only LF file-input seam; a relative name uses Core's annotation rules. Either is
+    # kept inside the folders LF Nodes may read.
     path = Path(source)
     if not path.is_absolute():
         path = Path(folder_paths.get_annotated_filepath(source))
+    path = allowed_path(path, what='source_glb')
     if path.suffix.lower() != '.glb' or not path.is_file():
         raise ValueError('source_glb must identify an existing .glb file.')
     return path
@@ -39,7 +41,7 @@ class LF_ApplyTextureToGLB:
     @classmethod
     def INPUT_TYPES(cls):
         return {'required': {
-            'source_glb': (Input.STRING, {'default': '', 'tooltip': 'Existing absolute GLB filepath or Comfy input filename. Read only; no source copies.'}),
+            'source_glb': (Input.STRING, {'default': '', 'tooltip': "Existing GLB: a Comfy input filename, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml. Read only; no source copies."}),
             'texture': (Input.IMAGE, {'tooltip': 'Exactly one RGB/RGBA texture. Preserves supplied alpha and material alpha mode.'}),
             'material_index': (Input.INTEGER, {'default': 0, 'min': 0, 'tooltip': 'Replace only this material base-color map; shared maps on other materials stay unchanged.'}),
         }}

@@ -513,3 +513,19 @@ def test_failed_glb_override_never_falls_back(monkeypatch, tmp_path, synthetic_m
         render.render_motion(path, tmp_path / "model.npz", "female", "0", 64, 64,
                              tmp_path / "failed.mp4", body_glb=str(tmp_path / "missing.glb"))
     assert not (tmp_path / "failed.mp4").exists()
+
+
+@pytest.mark.parametrize("name", ["motion_file", "source_video", "body_glb"])
+def test_a_path_outside_the_roots_is_refused_before_rendering(monkeypatch, tmp_path, tmp_path_factory, name) -> None:
+    from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+
+    outside = tmp_path_factory.mktemp("outside") / "file"
+    outside.write_bytes(b"x")
+    (tmp_path / "motion.json").write_bytes(b"x")
+    monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda _: tmp_path / "model.npz")
+    monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
+    monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(tmp_path / "preview.mp4"), None, None))
+    monkeypatch.setattr(motion_to_video, "render_motion", lambda *_: pytest.fail("an outside path reached the renderer"))
+    inputs = {"motion_file": str(tmp_path / "motion.json"), name: str(outside)}
+    with pytest.raises(PathOutsideRoots, match=rf"^{name}: .*lf_nodes_roots"):
+        LF_MotionToVideo().on_exec(**inputs)

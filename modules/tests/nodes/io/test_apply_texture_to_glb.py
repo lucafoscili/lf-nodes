@@ -10,7 +10,9 @@ import pytest
 import torch
 from PIL import Image
 
+from modules.tests.path_roots import open_root
 from modules.utils.glb_texture import apply_texture_to_glb, read_glb
+from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
 
 
 def source_document():
@@ -116,7 +118,8 @@ def node(monkeypatch):
     return LF_ApplyTextureToGLB()
 
 
-def test_node_headless_in_memory_and_no_source_write(node, tmp_path):
+def test_node_headless_in_memory_and_no_source_write(node, tmp_path, monkeypatch):
+    open_root(monkeypatch, tmp_path)
     source = tmp_path / 'source.glb'
     source.write_bytes(pack())
     before = source.read_bytes()
@@ -149,7 +152,8 @@ def test_public_schema(node):
     assert node.OUTPUT_IS_LIST == (False,)
 
 
-def test_source_changes_invalidate_cache(node, tmp_path):
+def test_source_changes_invalidate_cache(node, tmp_path, monkeypatch):
+    open_root(monkeypatch, tmp_path)
     source = tmp_path / 'source.glb'
     source.write_bytes(pack())
     old = node.IS_CHANGED([str(source)])
@@ -161,6 +165,7 @@ def test_source_changes_invalidate_cache(node, tmp_path):
 
 def test_relative_source_uses_core_annotated_resolver(node, tmp_path, monkeypatch):
     import folder_paths
+    open_root(monkeypatch, tmp_path)
     source = tmp_path / 'source.glb'
     source.write_bytes(pack())
     seen = []
@@ -170,3 +175,15 @@ def test_relative_source_uses_core_annotated_resolver(node, tmp_path, monkeypatc
     monkeypatch.setattr(folder_paths, 'get_annotated_filepath', resolve, raising=False)
     node.on_exec('source.glb [input]', torch.zeros(1, 2, 2, 3))
     assert seen == ['source.glb [input]']
+
+
+def test_a_source_outside_the_roots_is_refused(node, tmp_path, monkeypatch):
+    import folder_paths
+    source = tmp_path / 'source.glb'
+    source.write_bytes(pack())
+    monkeypatch.setattr(folder_paths, 'get_annotated_filepath', lambda _value: str(source), raising=False)
+    for given in (str(source), 'source.glb [input]'):
+        with pytest.raises(PathOutsideRoots, match=r"^source_glb: .*lf_nodes_roots"):
+            node.on_exec(given, torch.zeros(1, 2, 2, 3))
+        with pytest.raises(PathOutsideRoots, match=r"^source_glb: "):
+            node.IS_CHANGED(given)

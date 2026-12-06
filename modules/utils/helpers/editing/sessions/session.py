@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ...api import get_resource_url
-from ...comfy import get_comfy_dir, resolve_filepath
+from ...comfy import allowed_path, get_comfy_dir, resolve_filepath
 from ...conversion import pil_to_tensor, tensor_to_pil
 from ...logic import normalize_output_image
 from ...temp_cache import TempFileCache
@@ -321,7 +321,8 @@ class EditingSession:
         if not filename or not file_type:
             raise ValueError("Image URL is missing filename or type.")
 
-        return os.path.join(get_comfy_dir(file_type), subfolder or "", filename)
+        # The URL comes from the dataset the client saved: its parts must not lead out of LF's folders.
+        return str(allowed_path(os.path.join(get_comfy_dir(file_type), subfolder or "", filename), what="image url"))
 
     def _resolve_selected_entry(self, dataset: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         columns = dataset.get("columns", [])

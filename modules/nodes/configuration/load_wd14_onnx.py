@@ -14,7 +14,7 @@ class LF_LoadWD14Onnx:
                     Input.STRING,
                     {
                         "default": "SmilingWolf/wd-vit-large-tagger-v3",
-                        "tooltip": "HuggingFace WD14 ONNX repo ID or local directory containing model.onnx and selected_tags.csv.",
+                        "tooltip": "HuggingFace WD14 ONNX repo ID, or a local folder containing model.onnx and selected_tags.csv: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml.",
                     },
                 ),
                 "min_probability": (

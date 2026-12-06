@@ -81,6 +81,15 @@ def _write_dataset(
     return path
 
 
+def _open_as_comfy_folder(json_api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every ComfyUI folder is ``tmp_path``, which LF Nodes may read (get-json refuses others)."""
+    import folder_paths
+    from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY
+
+    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    monkeypatch.setitem(folder_paths.folder_names_and_paths, EXTRA_ROOTS_KEY, ([str(tmp_path)], set()))
+
+
 def _same_path_with_dot_segment(path: str) -> str:
     """Return a textually distinct path to the same target on Windows and POSIX."""
     return os.path.join(os.path.dirname(path), ".", os.path.basename(path))
@@ -131,7 +140,7 @@ def test_get_json_authorizes_edit_datasets_but_keeps_generic_json_compatible(
         mtime=20,
         owner_client_id=None,
     )
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     wrong = asyncio.run(
         json_api.get_json_data(
@@ -187,7 +196,7 @@ def test_get_json_cannot_bypass_editor_owner_with_windows_path_alias(
     )
     alias = f"{target}{alias_suffix}"
     assert os.path.exists(alias), "Windows should resolve this alias to the target file."
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     response = asyncio.run(
         json_api.get_json_data(
@@ -494,7 +503,7 @@ def test_recovery_route_requires_exact_context_for_same_node_loader_snapshots(
         mtime=20,
         prefix="load_and_edit",
     )
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     first_response = asyncio.run(
         json_api.recover_edit_dataset(
@@ -546,7 +555,7 @@ def test_recovery_route_uses_caller_client_id_for_exact_and_node_scan(
         mtime=10,
         owner_client_id="client-a",
     )
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     exact_wrong = asyncio.run(
         json_api.recover_edit_dataset(
@@ -599,7 +608,7 @@ def test_exact_context_failure_does_not_fall_back_to_same_node_scan(
         marker="pending-breakpoint",
         mtime=10,
     )
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     response = asyncio.run(
         json_api.recover_edit_dataset(
@@ -863,7 +872,7 @@ def test_update_route_authorizes_against_persisted_owner_before_payload(
     payload = json.loads(target.read_text(encoding="utf-8"))
     payload["owner_client_id"] = "client-b"
     payload["marker"] = "forged"
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     response = asyncio.run(
         json_api.update_json_data(
@@ -931,7 +940,7 @@ def test_update_route_freezes_authority_and_requires_exact_status_path_columns(
     )
     payload = json.loads(target.read_text(encoding="utf-8"))
     mutation(payload)
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     response = asyncio.run(
         json_api.update_json_data(
@@ -988,7 +997,7 @@ def test_update_route_allows_ownerless_headless_exact_context(
     )
     payload = json.loads(target.read_text(encoding="utf-8"))
     payload["marker"] = "after"
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
 
     response = asyncio.run(
         json_api.update_json_data(
@@ -1221,7 +1230,7 @@ def test_update_then_cleanup_is_serialized_without_leaving_an_orphan(
     context_module = importlib.import_module(
         "modules.utils.helpers.editing.context"
     )
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
     monkeypatch.setattr(session_module, "get_comfy_dir", lambda _kind: str(tmp_path))
     target = _write_dataset(
         tmp_path,
@@ -1306,7 +1315,7 @@ def test_cleanup_then_update_is_serialized_without_recreating_session_file(
     context_module = importlib.import_module(
         "modules.utils.helpers.editing.context"
     )
-    monkeypatch.setattr(json_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(json_api, tmp_path, monkeypatch)
     monkeypatch.setattr(session_module, "get_comfy_dir", lambda _kind: str(tmp_path))
     target = _write_dataset(
         tmp_path,
@@ -1455,6 +1464,9 @@ def test_collect_results_preserves_rgba_and_never_drops_broken_entries(
     session_module = importlib.import_module(
         "modules.utils.helpers.editing.sessions.session"
     )
+    from modules.tests.path_roots import open_root
+
+    open_root(monkeypatch, tmp_path)  # the test's temp folder stands in for ComfyUI's
     monkeypatch.setattr(session_module, "get_comfy_dir", lambda _kind: str(tmp_path))
     rgba_path = tmp_path / "rgba.png"
     Image.new("RGBA", (3, 2), (10, 20, 30, 64)).save(rgba_path)

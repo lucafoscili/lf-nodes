@@ -11,7 +11,11 @@ import numpy as np
 import pytest
 import torch
 
+import folder_paths
+
 from modules.nodes.speech import speech_match, speech_transcribe, voice_clone_speech, voice_convert
+from modules.tests.path_roots import open_root
+from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
 from modules.utils.helpers.ui import generated_preview
 from modules.utils.helpers.speech import models, prosody
 from modules.utils.helpers.speech.text import word_error_rate, words
@@ -20,6 +24,7 @@ from modules.utils.helpers.speech.text import word_error_rate, words
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
     monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
+    open_root(monkeypatch, tmp_path)  # the recordings a test writes are in a folder listed under lf_nodes_roots
 
 
 def tone(seconds=1.0, rate=16000, channels=1, batch=1):
@@ -316,10 +321,25 @@ def test_transcribe_refuses_a_folder_it_cannot_read(tmp_path):
     node = speech_transcribe.LF_SpeechTranscribe()
     with pytest.raises(ValueError, match="needs a revision"):
         node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", " ")
-    with pytest.raises(ValueError, match="not an absolute path"):
+    with pytest.raises(ValueError, match="is not a folder"):
         node.on_exec("relative/folder", False, "english", False, "openai/whisper-large-v3-turbo", "r2")
     with pytest.raises(ValueError, match="holds no recording"):
         node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+
+
+def test_transcribe_reads_only_inside_the_roots_and_a_relative_dir_from_input(monkeypatch, tmp_path,
+                                                                            tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    write_tone(outside / "a.wav", 0.5, 220)
+    node = speech_transcribe.LF_SpeechTranscribe()
+    monkeypatch.setattr(models, "transcribe_many", lambda recordings, **_: (["line" for _ in recordings], {"seconds": 1}))
+    with pytest.raises(PathOutsideRoots, match=r"^dir: .*lf_nodes_roots"):
+        node.on_exec(str(outside), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+    monkeypatch.setattr(folder_paths, "get_input_directory", lambda: str(tmp_path / "input"))
+    (tmp_path / "input" / "takes").mkdir(parents=True)
+    write_tone(tmp_path / "input" / "takes" / "a.wav", 0.5, 220)
+    receipt = node.on_exec("takes", False, "english", False, "openai/whisper-large-v3-turbo", "r2")["result"][1]
+    assert receipt["dir"] == str((tmp_path / "input" / "takes").resolve()) and len(receipt["recordings"]) == 1
 
 
 class Interrupted(BaseException):

@@ -18,6 +18,8 @@ import re
 import numpy as np
 import torch
 
+from ..comfy.allowed_path import is_safe_name
+
 LOG = logging.getLogger(__name__)
 SCHEMA = 'lf.intrinsic-layers.v1'
 _STAGE = re.compile(r'^stage_([0-4])(?:_(v\w+))?\.pt$')
@@ -49,6 +51,8 @@ def available_releases(roots=None) -> list[str]:
 
 
 def stage_paths(release: str, roots=None) -> list[str]:
+    if not is_safe_name(release):  # the COMBO's value goes into a filename: one name, never a path
+        raise ValueError(f"release: {release!r} is not a release name (letters, digits, '_' or '-', such as v2 or v21).")
     for root in roots if roots is not None else intrinsic_roots():
         suffix = '' if release == 'v2' else f'_{release}'
         paths = [os.path.join(root, f'stage_{stage}{suffix}.pt') for stage in range(5)]

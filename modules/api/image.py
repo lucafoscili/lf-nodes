@@ -9,6 +9,7 @@ import torch
 
 from aiohttp import web
 from PIL import Image
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 from server import PromptServer
@@ -17,6 +18,10 @@ from ..utils.constants import API_ROUTE_PREFIX, IMAGE_FILE_EXTENSIONS
 from ..utils.filters.processors import UnknownFilterError, process_filter
 from ..utils.helpers.api import get_resource_url, resolve_url
 from ..utils.helpers.comfy import (
+    EXTRA_ROOTS_KEY,
+    PathOutsideRoots,
+    allowed_path,
+    allowed_roots,
     ensure_external_preview,
     get_comfy_dir,
     resolve_filepath,
@@ -49,7 +54,10 @@ async def get_images_in_directory(request):
         r: dict = await request.post()
 
         raw_directory: str = r.get("directory")
-        images_dir, resolved_directory, is_external = resolve_input_directory_path(raw_directory)
+        try:
+            images_dir, resolved_directory, is_external = resolve_input_directory_path(raw_directory)
+        except PathOutsideRoots as refused:
+            return web.Response(status=403, text=str(refused))
         if images_dir is None or not os.path.exists(images_dir):
             return web.Response(status=404, text="Directory not found.")
 
@@ -100,7 +108,10 @@ async def explore_filesystem(request):
                 status=200,
             )
 
-        images_dir, resolved_directory, is_external = resolve_input_directory_path(raw_directory)
+        try:
+            images_dir, resolved_directory, is_external = resolve_input_directory_path(raw_directory)
+        except PathOutsideRoots as refused:
+            return web.Response(status=403, text=str(refused))
         if images_dir is None or not os.path.exists(images_dir):
             return web.Response(status=404, text="Directory not found.")
 
@@ -130,6 +141,10 @@ async def explore_filesystem(request):
 
             if node_path:
                 candidate_path = os.path.abspath(node_path)
+                try:
+                    allowed_path(candidate_path, what="node")
+                except PathOutsideRoots as refused:
+                    return web.Response(status=403, text=str(refused))
                 if not os.path.isdir(candidate_path):
                     return web.Response(status=404, text="Node not found.")
 
@@ -214,7 +229,15 @@ async def process_image(request):
         if not filename or not file_type:
             return web.Response(status=400, text="Missing required URL parameters.")
 
-        images_dir = os.path.join(get_comfy_dir(file_type), subfolder or "", filename)
+        type_dir = get_comfy_dir(file_type)
+        if not type_dir:
+            return web.Response(status=400, text=f"Unknown image type '{file_type}'.")
+        try:
+            image_path = allowed_path(os.path.join(subfolder or "", filename), what="url", base=type_dir,
+                                      within=type_dir)
+        except PathOutsideRoots as refused:
+            return web.Response(status=403, text=str(refused))
+        images_dir = str(image_path)
 
         if not os.path.exists(images_dir):
             return web.Response(status=404, text="Image not found.")
@@ -237,12 +260,20 @@ async def process_image(request):
 
         save_type: str = str(settings.get("resource_type") or settings.get("output_type") or "temp")
         base_output_path = get_comfy_dir(save_type)
+        if not base_output_path:
+            return web.Response(status=400, text=f"Unknown resource type '{save_type}'.")
 
         custom_subfolder_raw = settings.get("subfolder")
         if isinstance(custom_subfolder_raw, str) and custom_subfolder_raw.strip():
             normalized_subfolder = os.path.normpath(custom_subfolder_raw.strip()).strip("\\/")
             if normalized_subfolder.startswith(".."):
                 return web.Response(status=400, text="Invalid subfolder path.")
+            # Joined to the type's folder, a drive-qualified or absolute subfolder replaces it: either branch below
+            # writes only where LF Nodes may write.
+            try:
+                allowed_path(normalized_subfolder, write=True, what="subfolder", base=base_output_path)
+            except PathOutsideRoots as refused:
+                return web.Response(status=403, text=str(refused))
         else:
             normalized_subfolder = ""
 
@@ -262,6 +293,10 @@ async def process_image(request):
             _, ext = os.path.splitext(filename_value)
 
             output_folder = os.path.join(base_output_path, normalized_subfolder) if normalized_subfolder else base_output_path
+            try:
+                allowed_path(os.path.join(output_folder, filename_value), write=True, what="filename")
+            except PathOutsideRoots as refused:
+                return web.Response(status=403, text=str(refused))
             os.makedirs(output_folder, exist_ok=True)
 
             output_file = os.path.join(output_folder, filename_value)
@@ -434,26 +469,39 @@ async def lf_nodes_upload(request: web.Request) -> web.Response:
 # endregion
 
 # region helpers
+def _root_labels() -> dict[str, str]:
+    """Readable names for the allowed roots, keyed by their normalized resolved path: ComfyUI's own folders by
+    their role, a model folder by its kind, an ``lf_nodes_roots`` folder by its name."""
+    labels: dict[str, str] = {}
+
+    def label(path: str, name: str) -> None:
+        labels.setdefault(os.path.normcase(str(Path(path).resolve())), name)
+
+    for name, path in (
+        ("Input", folder_paths.get_input_directory()),
+        ("Output", folder_paths.get_output_directory()),
+        ("Temp", folder_paths.get_temp_directory()),
+        ("User", folder_paths.get_user_directory()),
+        ("Models", folder_paths.models_dir),
+    ):
+        label(path, name)
+    for kind, (paths, _extensions) in folder_paths.folder_names_and_paths.items():
+        for path in paths:
+            label(path, Path(path).name if kind == EXTRA_ROOTS_KEY else kind)
+    return labels
+
+
 def _list_root_directories() -> List[dict]:
+    """The folders LF Nodes may read, each an entry at the browser's top level (never the drives)."""
     nodes: List[dict] = []
+    labels = _root_labels()
+    roots = [root for root in allowed_roots() if root.is_dir()]
+    named = [labels.get(os.path.normcase(str(root)), root.name or str(root)) for root in roots]
 
-    candidates: List[tuple[str, str]] = []
-    if os.name == "nt":
-        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
-            drive_path = f"{letter}:\\"
-            if os.path.isdir(drive_path):
-                candidates.append((drive_path, f"{letter}:"))
-    else:
-        root_path = os.path.abspath(os.sep)
-        candidates.append((root_path, root_path))
-
-    seen: set[str] = set()
-
-    for path, label in candidates:
-        abs_path = os.path.abspath(path)
-        if abs_path in seen:
-            continue
-        seen.add(abs_path)
+    for root, name in zip(roots, named):
+        abs_path = str(root)
+        # Two roots of one name (a model kind in two places) are told apart by their path.
+        label = name if named.count(name) == 1 else f"{name} ({abs_path})"
 
         image_count, dir_count = _summarize_directory(abs_path)
 
@@ -485,7 +533,7 @@ def _list_root_directories() -> List[dict]:
                 },
                 "type": {
                     "shape": "text",
-                    "value": "Drive" if os.name == "nt" else "Root",
+                    "value": "Root",
                 },
                 "lfCode": {
                     "shape": "code",
@@ -497,7 +545,7 @@ def _list_root_directories() -> List[dict]:
 
         nodes.append(node)
 
-    nodes.sort(key=lambda entry: str(entry.get("value", "")).lower())
+    # allowed_roots' order: ComfyUI's folders, then the opened ones, then the model folders.
     return nodes
 
 def _build_root_tree_dataset() -> dict:

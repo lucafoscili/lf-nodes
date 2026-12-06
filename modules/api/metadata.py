@@ -9,7 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from io import BytesIO
 
 from ..utils.constants import API_ROUTE_PREFIX, BASE64_PNG_PREFIX
-from ..utils.helpers.comfy import get_comfy_list
+from ..utils.helpers.comfy import PathOutsideRoots, allowed_path, get_comfy_list
 
 from server import PromptServer
 
@@ -52,6 +52,19 @@ async def clear_model_info(_):
         return web.Response(status=500, text=f"Error: {str(e)}")
 # endregion
 
+# region Helpers
+def _model_info_path(model_path: str) -> tuple[str | None, web.Response | None]:
+    """The .info beside ``model_path``, which must be a file inside the folders LF Nodes may read (the model
+    folders among them); otherwise the refusal to answer with."""
+    try:
+        model_file = allowed_path(model_path, what="model_path")
+    except PathOutsideRoots as refused:
+        return None, web.Response(status=403, text=str(refused))
+    if not model_file.is_file():
+        return None, web.Response(status=404, text=f"Model file not found: {model_path}")
+    return os.path.splitext(str(model_file))[0] + ".info", None
+# endregion
+
 # region save-metadata
 @PromptServer.instance.routes.post(f"{API_ROUTE_PREFIX}/save-metadata")
 async def save_model_info(request):
@@ -65,11 +78,12 @@ async def save_model_info(request):
         if not model_path or not metadata:
             return web.Response(status=400, text="Missing 'model_path' or 'metadata'.")
 
+        info_file_path, refusal = _model_info_path(model_path)
+        if refusal is not None:
+            return refusal
+
         metadata_json = json.loads(metadata)
         image_url = metadata_json.get("nodes", [])[0].get("cells", {}).get("lfImage", {}).get("value")
-
-        file_no_ext = os.path.splitext(model_path)[0]
-        info_file_path = file_no_ext + ".info"
 
         if os.path.exists(info_file_path):
             if bool(forced_save):
@@ -135,11 +149,12 @@ async def update_metadata_cover(request):
         if not model_path or not base64_image:
             return web.Response(status=400, text="Missing 'model_path' or 'base64_image'.")
 
-        file_no_ext = os.path.splitext(model_path)[0]
-        info_file_path = file_no_ext + ".info"
+        info_file_path, refusal = _model_info_path(model_path)
+        if refusal is not None:
+            return refusal
 
         if not os.path.exists(info_file_path):
-            sha_file_path = file_no_ext + ".sha256"
+            sha_file_path = os.path.splitext(info_file_path)[0] + ".sha256"
             if os.path.exists(sha_file_path):
                 with open(sha_file_path, "r") as sha_file:
                     model_hash = sha_file.read().strip()

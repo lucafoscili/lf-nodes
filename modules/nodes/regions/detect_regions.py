@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input, SELECTION_STRATEGY_COMBO
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import allowed_path, safe_send_sync
 from ...utils.helpers.detection import append_compare_entry, build_overlay, detect_regions, load_label_map, load_yolo_session, parse_class_filter, parse_class_labels, select_region
 from ...utils.helpers.logic import normalize_input_image, normalize_json_input, normalize_list_to_value
 
@@ -20,7 +20,7 @@ class LF_DetectRegions:
                 }),
                 "model_path": (Input.ONNX_PATH, {
                     "default": "",
-                    "tooltip": "Absolute path to a YOLO ONNX model (use LF_ONNXSelector; files live under ComfyUI/models/onnx).",
+                    "tooltip": "Path to a YOLO ONNX model (use LF_ONNXSelector; files live under ComfyUI/models/onnx): inside ComfyUI's model, input, output, temp or user folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml.",
                 }),
             },
             "optional": {
@@ -99,7 +99,7 @@ class LF_DetectRegions:
         if not model_path_raw:
             raise ValueError("Provide a YOLO ONNX model path (use LF_ONNXSelector).")
 
-        model_path = Path(str(model_path_raw)).expanduser()
+        model_path = allowed_path(Path(str(model_path_raw)).expanduser(), what="model_path")
         if not model_path.is_file():
             raise FileNotFoundError(
                 f"YOLO detector model not found at '{model_path}'. Place the ONNX file under ComfyUI/models/onnx."

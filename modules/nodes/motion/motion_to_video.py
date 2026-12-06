@@ -8,7 +8,7 @@ import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input, USER_FOLDER
-from ...utils.helpers.comfy import resolve_filepath, safe_send_sync
+from ...utils.helpers.comfy import allowed_path, resolve_filepath, safe_send_sync
 from ...utils.helpers.motion.render import DEFAULT_BETAS, DEFAULT_IMAGE_FRAME_LIMIT, render_motion, resolve_body_model
 
 
@@ -17,17 +17,17 @@ class LF_MotionToVideo:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file."}),
+                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
                 "body": (["female", "neutral", "male"], {"default": "female"}),
                 "betas": (Input.STRING, {"default": DEFAULT_BETAS, "tooltip": "1 to 10 SMPL-X shape coefficients; remaining coefficients are zero."}),
                 "width": (Input.INTEGER, {"default": 320, "min": 64, "max": 2048, "step": 2, "tooltip": "Width of each view."}),
                 "height": (Input.INTEGER, {"default": 560, "min": 64, "max": 2048, "step": 2, "tooltip": "Height of the preview."}),
             },
             "optional": {
-                "source_video": (Input.STRING, {"default": "", "tooltip": "Optional source video path for a synchronized comparison."}),
+                "source_video": (Input.STRING, {"default": "", "tooltip": "Optional source video path for a synchronized comparison: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
                 "ui_widget": (Input.LF_CODE, {"default": ""}),
                 "image_frame_limit": (Input.INTEGER, {"default": DEFAULT_IMAGE_FRAME_LIMIT, "min": 0, "tooltip": "Maximum evenly spaced IMAGE frames, including first and last when at least two are selected. 0 requests all. Combined uint8/float32 selection is limited to 256 MiB; MP4 always retains every frame."}),
-                "body_glb": (Input.STRING, {"default": "", "tooltip": "Optional GLB from LF_RetargetMotion, replacing the sample body. A failed override raises."}),
+                "body_glb": (Input.STRING, {"default": "", "tooltip": "Optional GLB from LF_RetargetMotion, replacing the sample body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml. A failed override raises."}),
             },
             "hidden": {"node_id": "UNIQUE_ID"},
         }
@@ -46,6 +46,11 @@ class LF_MotionToVideo:
     )
 
     def on_exec(self, motion_file, body="female", betas=DEFAULT_BETAS, width=320, height=560, source_video="", image_frame_limit=DEFAULT_IMAGE_FRAME_LIMIT, body_glb="", **kwargs):
+        motion_file = str(allowed_path(motion_file, what="motion_file"))
+        if isinstance(source_video, str) and source_video.strip():
+            source_video = str(allowed_path(source_video, what="source_video"))
+        if isinstance(body_glb, str) and body_glb.strip():
+            body_glb = str(allowed_path(body_glb, what="body_glb"))
         model_path = resolve_body_model(body)
         output_root = Path(folder_paths.get_output_directory()).resolve()
         output_file, _, _ = resolve_filepath(

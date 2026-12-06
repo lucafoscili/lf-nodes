@@ -6,17 +6,53 @@ const mocks = vi.hoisted(() => ({
   callerClientId: undefined as string | undefined,
   fetchApi: vi.fn(),
   log: vi.fn(),
+  showError: vi.fn(),
 }));
 
 vi.mock('../utils/common', () => ({
   getComfyAPI: () => ({ fetchApi: mocks.fetchApi }),
   getComfyClientId: () => mocks.callerClientId,
   getLfManager: () => ({ log: mocks.log }),
+  showComfyError: mocks.showError,
 }));
 
 beforeEach(() => {
   mocks.callerClientId = undefined;
   mocks.fetchApi.mockReset();
+  mocks.showError.mockReset();
+});
+
+describe('a folder outside the allowed folders', () => {
+  const refusal =
+    "directory: 'D:/private' is outside the folders LF Nodes may read (...); add its folder under 'lf_nodes_roots' in ComfyUI's extra_model_paths.yaml to allow it";
+
+  it.each([
+    ['get', () => IMAGE_API.get('D:/private')],
+    ['explore', () => IMAGE_API.explore('D:/private', { scope: 'dataset' })],
+  ])('is refused on screen with the reason the server gives (%s)', async (_route, call) => {
+    mocks.fetchApi.mockResolvedValueOnce({
+      status: 403,
+      statusText: 'Forbidden',
+      text: async () => refusal,
+    } as Response);
+
+    const payload = await call();
+
+    expect(payload.status).toBe('error');
+    expect(mocks.showError).toHaveBeenCalledWith(refusal);
+  });
+
+  it('stays off screen when the folder is merely missing', async () => {
+    mocks.fetchApi.mockResolvedValueOnce({
+      status: 404,
+      statusText: 'Not Found',
+      text: async () => 'Directory not found.',
+    } as Response);
+
+    await IMAGE_API.get('missing');
+
+    expect(mocks.showError).toHaveBeenCalledTimes(0);
+  });
 });
 
 describe('image editor processing authority', () => {

@@ -9,6 +9,8 @@ Adds:
 import os
 import sys
 import asyncio
+import importlib.abc
+import importlib.machinery
 import pytest
 from typing import Any, Dict
 from pathlib import Path
@@ -19,6 +21,30 @@ comfy_root = pkg_root.parents[1]
 for import_root in (comfy_root, pkg_root):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
+
+
+class _ComfyHelpersBesideAStub(importlib.abc.MetaPathFinder):
+    """Finds ``modules.utils.helpers.comfy`` while a test file has stubbed ``modules.utils.helpers`` (an empty
+    ``__path__``, to skip the helpers' heavy imports).
+
+    The workflows keep upload paths inside LF Nodes' folders with ``comfy.allowed_path``, which needs only
+    ``folder_paths``: beside the stub the comfy folder is a namespace, its submodules importable without its
+    package imports. Beside the real helpers package this finder steps aside.
+    """
+
+    _NAME = "modules.utils.helpers.comfy"
+    _FOLDER = pkg_root / "modules" / "utils" / "helpers" / "comfy"
+
+    def find_spec(self, fullname, path=None, target=None):
+        parent = sys.modules.get("modules.utils.helpers")
+        if fullname != self._NAME or parent is None or list(getattr(parent, "__path__", ())):
+            return None
+        spec = importlib.machinery.ModuleSpec(fullname, None, is_package=True)
+        spec.submodule_search_locations = [str(self._FOLDER)]
+        return spec
+
+
+sys.meta_path.insert(0, _ComfyHelpersBesideAStub())
 
 
 @pytest.fixture(autouse=True)

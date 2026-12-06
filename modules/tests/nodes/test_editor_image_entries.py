@@ -38,6 +38,9 @@ def test_invalid_entries_fail(entries):
 def test_labels_order_snapshot_identity_and_legacy_collection(tmp_path, monkeypatch):
     for name, color in [("red.png", (255, 0, 0, 64)), ("blue.png", (0, 0, 255, 128)), ("edited.png", (0, 255, 0, 64))]:
         Image.new("RGBA", (2, 2), color).save(tmp_path / name)
+    from modules.tests.path_roots import open_root
+
+    open_root(monkeypatch, tmp_path)  # the test's temp folder stands in for ComfyUI's
     monkeypatch.setattr(sessions, "get_comfy_dir", lambda _: str(tmp_path))
     dataset = {"context_id": str(tmp_path / "session.json"), "nodes": [
         {"id": str(index), "cells": {"lfImage": {"value": f"/view?filename={name}&type=temp", "htmlProps": {"id": name}}}}
@@ -73,3 +76,20 @@ def test_labels_order_snapshot_identity_and_legacy_collection(tmp_path, monkeypa
         with pytest.raises(ValueError, match=message):
             session.collect_results({**dataset, "nodes": nodes})
     session.cleanup(dataset)
+
+
+@pytest.mark.parametrize("query", ["filename=../outside/secret.png&type=temp",
+                                   "filename=secret.png&subfolder=../outside&type=temp",
+                                   "filename={absolute}&type=temp"])
+def test_an_image_url_cannot_reach_outside_the_roots(tmp_path, monkeypatch, query):
+    from modules.tests.path_roots import open_root
+
+    (tmp_path / "temp").mkdir()
+    (tmp_path / "outside").mkdir()
+    Image.new("RGBA", (2, 2), (255, 0, 0, 255)).save(tmp_path / "outside" / "secret.png")
+    open_root(monkeypatch, tmp_path / "temp")
+    monkeypatch.setattr(sessions, "get_comfy_dir", lambda _: str(tmp_path / "temp"))
+    url = "/view?" + query.format(absolute=(tmp_path / "outside" / "secret.png").as_posix())
+    dataset = {"nodes": [{"id": "0", "cells": {"lfImage": {"value": url}}}]}
+    with pytest.raises(ValueError, match=r"could not be loaded: image url: .*lf_nodes_roots"):
+        sessions.EditingSession("escape").collect_results(dataset)

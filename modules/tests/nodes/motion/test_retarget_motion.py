@@ -1,6 +1,8 @@
 """Headless retarget-node orchestration; geometry has separate core tests."""
 import json
+from pathlib import Path
 
+import folder_paths
 import pytest
 
 from modules.nodes.motion import retarget_motion as node_module
@@ -54,7 +56,9 @@ def test_headless_artifacts_and_shared_live_history(monkeypatch, tmp_path, node_
         "motion.json", "neutral", "0,1", str(source), "bones.json",
         keep_rest_facing='["left_foot"]', flatten_slope='["right_foot"]', node_id=node_id,
     )
-    assert calls == [(("motion.json", tmp_path / "neutral.npz", "neutral", "0,1", str(source), "bones.json"),
+    given = Path(folder_paths.get_input_directory()).resolve()
+    assert calls == [((str(given / "motion.json"), tmp_path / "neutral.npz", "neutral", "0,1", str(source.resolve()),
+                       str(given / "bones.json")),
                       {"keep_rest_facing": ("left_foot",), "flatten_slope": ("right_foot",)})]
     assert response["result"][0] == str(output)
     payload = response["ui"]["lf_output"][0]
@@ -91,7 +95,7 @@ def test_failed_retarget_does_not_allocate_or_publish_outputs(monkeypatch):
     monkeypatch.setattr(node_module, "resolve_filepath", unexpected)
     monkeypatch.setattr(node_module, "safe_send_sync", unexpected)
     with pytest.raises(ValueError, match="Synthetic retarget failure"):
-        node_module.LF_RetargetMotion().on_exec("motion.json")
+        node_module.LF_RetargetMotion().on_exec("motion.json", glb_path="source.glb", bone_map_path="bones.json")
 
 
 def test_output_path_escape_is_rejected_before_artifact_write(monkeypatch, tmp_path):
@@ -102,6 +106,31 @@ def test_output_path_escape_is_rejected_before_artifact_write(monkeypatch, tmp_p
     monkeypatch.setattr(node_module, "retarget_motion", lambda *_a, **_k: (b"GLB", {}))
     monkeypatch.setattr(node_module.folder_paths, "get_output_directory", lambda: str(root))
     monkeypatch.setattr(node_module, "resolve_filepath", lambda **_: (str(outside), None, None))
-    with pytest.raises(ValueError):
-        node_module.LF_RetargetMotion().on_exec("motion.json")
+    with pytest.raises(ValueError, match="does not start with|not in the subpath|is not relative"):
+        node_module.LF_RetargetMotion().on_exec("motion.json", glb_path="source.glb", bone_map_path="bones.json")
     assert not outside.exists()
+
+
+@pytest.mark.parametrize("name", ["motion_file", "glb_path", "bone_map_path"])
+def test_a_path_outside_the_roots_is_refused_before_retargeting(monkeypatch, tmp_path, tmp_path_factory, name):
+    from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+
+    outside = tmp_path_factory.mktemp("outside") / "file"
+    outside.write_bytes(b"x")
+    monkeypatch.setattr(node_module, "resolve_body_model", lambda body: tmp_path / f"{body}.npz")
+    monkeypatch.setattr(node_module.folder_paths, "get_output_directory", lambda: str(tmp_path))
+    monkeypatch.setattr(node_module, "retarget_motion", lambda *_a, **_k: pytest.fail("an outside path was read"))
+    inputs = {"motion_file": "motion.json", "glb_path": "source.glb", "bone_map_path": "bones.json", name: str(outside)}
+    with pytest.raises(PathOutsideRoots, match=rf"^{name}: .*lf_nodes_roots"):
+        node_module.LF_RetargetMotion().on_exec(**inputs)
+
+
+def test_a_glb_given_as_bytes_is_not_a_path(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(node_module, "resolve_body_model", lambda body: tmp_path / f"{body}.npz")
+    monkeypatch.setattr(node_module.folder_paths, "get_output_directory", lambda: str(tmp_path))
+    monkeypatch.setattr(node_module, "resolve_filepath", lambda **_: (str(tmp_path / "retarget.glb"), None, None))
+    monkeypatch.setattr(node_module, "safe_send_sync", lambda *_args: None)
+    monkeypatch.setattr(node_module, "retarget_motion", lambda *args, **_k: seen.append(args) or (b"glb", {}))
+    node_module.LF_RetargetMotion().on_exec("motion.json", glb_path=b"glTF blob", bone_map_path="bones.json")
+    assert seen[0][4] == b"glTF blob"

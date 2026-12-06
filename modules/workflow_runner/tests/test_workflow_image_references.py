@@ -18,6 +18,7 @@ conversion_module.json_safe = lambda value: value
 sys.modules.setdefault("modules.utils.helpers", helpers_module)
 sys.modules.setdefault("modules.utils.helpers.conversion", conversion_module)
 
+from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
 from modules.workflow_runner.services.registry import InputValidationError
 from modules.workflow_runner.workflows import utils as workflow_utils
 from modules.workflow_runner.workflows.utils import resolve_load_image_reference, resolve_upload_paths
@@ -36,7 +37,34 @@ def comfy_image_directories(tmp_path, monkeypatch) -> dict[str, Path]:
         "_comfy_image_directories",
         lambda: tuple(roots.items()),
     )
+    import folder_paths
+
+    for storage_type, root in roots.items():
+        monkeypatch.setattr(folder_paths, f"get_{storage_type}_directory", lambda root=root: str(root))
+    # The test's own folder is opened to LF Nodes, as a user lists a folder under lf_nodes_roots.
+    monkeypatch.setattr(folder_paths, "folder_names_and_paths", {EXTRA_ROOTS_KEY: ([str(tmp_path)], set())}, raising=False)
     return roots
+
+
+def test_an_unannotated_path_outside_the_roots_is_refused_naming_the_setting(
+    tmp_path_factory, comfy_image_directories
+) -> None:
+    outside = tmp_path_factory.mktemp("elsewhere") / "secret.png"
+    outside.write_bytes(b"secret")
+
+    with pytest.raises(PathOutsideRoots, match=EXTRA_ROOTS_KEY):
+        resolve_upload_paths({"source_path": str(outside)}, "source_path")
+
+
+def test_a_load_image_source_outside_the_roots_is_refused_and_nothing_is_staged(
+    tmp_path_factory, comfy_image_directories
+) -> None:
+    outside = tmp_path_factory.mktemp("elsewhere") / "secret.png"
+    outside.write_bytes(b"secret")
+
+    with pytest.raises(PathOutsideRoots):
+        resolve_load_image_reference({"source_path": str(outside)}, "source_path")
+    assert not (comfy_image_directories["input"] / "lf-workflow-runner").exists()
 
 
 @pytest.mark.parametrize("storage_type", ["input", "temp", "output"])
@@ -157,19 +185,23 @@ def test_symlink_inside_comfy_root_is_not_misclassified_as_contained(
     assert reference.endswith(".jpg [input]")
 
 
-@pytest.mark.parametrize(
-    "value",
-    [None, "", Path("relative.png")],
-)
-def test_missing_empty_or_relative_source_is_rejected(
-    tmp_path, comfy_image_directories, monkeypatch, value
-) -> None:
-    if isinstance(value, Path):
-        (tmp_path / value).write_bytes(b"relative")
-        monkeypatch.chdir(tmp_path)
-
+@pytest.mark.parametrize("value", [None, ""])
+def test_missing_or_empty_source_is_rejected(comfy_image_directories, value) -> None:
     with pytest.raises(InputValidationError):
         resolve_load_image_reference({"source_path": value}, "source_path")
+
+
+def test_a_relative_source_is_read_from_comfy_input_never_the_working_directory(
+    tmp_path, comfy_image_directories, monkeypatch
+) -> None:
+    (tmp_path / "relative.png").write_bytes(b"working directory")
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(FileNotFoundError):
+        resolve_load_image_reference({"source_path": Path("relative.png")}, "source_path")
+
+    (comfy_image_directories["input"] / "relative.png").write_bytes(b"input")
+    assert resolve_load_image_reference({"source_path": Path("relative.png")}, "source_path") == "relative.png [input]"
 
 
 def test_directory_source_is_rejected(tmp_path, comfy_image_directories) -> None:

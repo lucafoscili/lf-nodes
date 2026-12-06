@@ -6,7 +6,7 @@ from aiohttp import web
 from server import PromptServer
 
 from ..utils.constants import API_ROUTE_PREFIX, BACKUP_FOLDER
-from ..utils.helpers.comfy import get_comfy_dir
+from ..utils.helpers.comfy import PathOutsideRoots, allowed_path, get_comfy_dir, is_safe_name
 
 # region clear-analytics
 @PromptServer.instance.routes.post(f"{API_ROUTE_PREFIX}/clear-analytics")
@@ -16,8 +16,9 @@ async def clear_usage_analytics(request):
         
         analytics_type: str = r.get("type")
 
-        if not analytics_type:
-            return web.Response(status=404, text=f"Missing type (received {analytics_type}).")
+        # The type picks the files deleted by their name: an empty one would match every *.json.
+        if not is_safe_name(analytics_type):
+            return web.Response(status=400, text=f"Invalid type (received {analytics_type!r}): one name of letters, digits, '_' or '-'.")
         
         deleted_files: list[str] = []
         
@@ -58,8 +59,13 @@ async def get_usage_analytics(request):
         if not directory or not analytics_type:
             return web.Response(status=500, text=f"Missing directory (received {directory}) or type (received {analytics_type}).")
 
-        analytics_dir = os.path.join(get_comfy_dir("base"), directory)
-        
+        base = get_comfy_dir("base")
+        try:
+            analytics_path = allowed_path(directory, what="directory", base=base, within=base)
+        except PathOutsideRoots as refused:
+            return web.Response(status=403, text=str(refused))
+        analytics_dir = str(analytics_path)
+
         if not os.path.exists(analytics_dir):
             return web.Response(status=404, text="Directory not found.")
 

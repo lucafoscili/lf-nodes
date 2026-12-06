@@ -9,6 +9,7 @@ from aiohttp import web
 
 from server import PromptServer
 from ..utils.constants import API_ROUTE_PREFIX
+from ..utils.helpers.comfy.allowed_path import PathOutsideRoots, allowed_path
 from ..utils.helpers.comfy.get_comfy_dir import get_comfy_dir
 from ..utils.helpers.editing.file_lock import edit_dataset_lock
 from ..utils.helpers.editing.ownership import (
@@ -285,7 +286,13 @@ async def get_json_data(request):
 
         file_path: str = r.get("file_path")
 
-        if not file_path or not os.path.exists(file_path):
+        if not file_path:
+            return web.Response(status=404, text="JSON file not found.")
+        try:
+            file_path = str(allowed_path(file_path, what="file_path"))
+        except PathOutsideRoots as refused:
+            return web.Response(status=403, text=str(refused))
+        if not os.path.exists(file_path):
             return web.Response(status=404, text="JSON file not found.")
 
         # Classify the resolved target, not the caller-controlled spelling.

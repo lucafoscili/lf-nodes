@@ -3,7 +3,7 @@ import os
 import pytest
 
 import folder_paths
-from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots, allowed_path, allowed_roots
+from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots, allowed_path, allowed_roots, is_safe_name
 
 
 @pytest.fixture
@@ -73,3 +73,28 @@ def test_extra_model_paths_opens_more_folders_to_read_and_write(host, monkeypatc
     folder_paths.folder_names_and_paths[EXTRA_ROOTS_KEY] = ([str(host["extra"])], set())
     assert allowed_path(host["extra"] / "take.wav", write=True) == (host["extra"] / "take.wav").resolve()
     assert host["extra"].resolve() in allowed_roots(write=True)
+
+
+@pytest.mark.parametrize("value", ["usage", "manual_2", "a-b"])
+def test_a_safe_name_is_one_plain_word(value):
+    assert is_safe_name(value)
+
+
+@pytest.mark.parametrize("value", ["", " ", "..", "a/b", "C:", "a.b", None, 3])
+def test_a_name_with_a_separator_drive_dot_or_nothing_is_not_safe(value):
+    assert not is_safe_name(value)
+
+
+def test_within_keeps_a_path_inside_one_folder_of_the_roots(host):
+    uploads = host["input"] / "uploads"
+    assert allowed_path("a.png", base=uploads, within=uploads) == (uploads / "a.png").resolve()
+    with pytest.raises(PathOutsideRoots, match="name: '../b.png' is outside"):
+        allowed_path("../b.png", base=uploads, within=uploads, what="name")
+
+
+def test_the_models_directory_is_read_whole(host, monkeypatch):
+    models = host["models"].parent
+    monkeypatch.setattr(folder_paths, "models_dir", str(models))
+    assert allowed_path(models / "onnx" / "face.onnx") == (models / "onnx" / "face.onnx").resolve()
+    with pytest.raises(PathOutsideRoots):
+        allowed_path(models / "onnx" / "face.onnx", write=True)

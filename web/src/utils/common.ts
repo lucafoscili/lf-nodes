@@ -104,6 +104,14 @@ export const getComfyClientId = (): string | undefined => {
 export const getComfyAPP = () => {
   return comfyAPI['app'].app;
 };
+/** Puts an error on screen as a ComfyUI toast; where the toast is missing, the error goes to the log instead. */
+export const showComfyError = (detail: string) => {
+  try {
+    getComfyAPP().extensionManager.toast.add({ detail, life: 10000, severity: 'error', summary: 'LF Nodes' });
+  } catch (error) {
+    getLfManager().log(`Not shown on screen (${error}): ${detail}`, { error }, LogSeverity.Error);
+  }
+};
 export const getLfData = () => {
   return getLfManager().getManagers().lfFramework?.data;
 };

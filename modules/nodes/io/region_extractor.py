@@ -3,7 +3,7 @@ import re
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import allowed_path, safe_send_sync
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
 from ...utils.helpers.ui import create_history_node
 
@@ -14,7 +14,7 @@ class LF_RegionExtractor:
         return {
             "required": {
                 "dir": (Input.STRING, {
-                    "tooltip": "Path to the directory or file containing the Python files."
+                    "tooltip": "Folder or file of the sources: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml."
                 }),
                 "subdir": (Input.BOOLEAN, {
                     "default": False,
@@ -73,7 +73,7 @@ class LF_RegionExtractor:
 
             return missing_constants, missing_functions
 
-        dir_path: str = normalize_list_to_value(kwargs.get("dir"))
+        dir_path: str = str(allowed_path(normalize_list_to_value(kwargs.get("dir")), what="dir"))
         subdir: bool = normalize_list_to_value(kwargs.get("subdir"))
         enable_history: bool = normalize_list_to_value(kwargs.get("enable_history"))
         extension: str = normalize_list_to_value(kwargs.get("extension"))

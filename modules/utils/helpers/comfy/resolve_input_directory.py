@@ -5,6 +5,7 @@ from typing import NamedTuple, Union
 
 from ...constants import EXTERNAL_PREVIEW_SUBDIR
 from ..logic import SAFE_EXT_FALLBACK, SAFE_FILENAME_FALLBACK, sanitize_filename
+from .allowed_path import allowed_path
 from .get_comfy_dir import get_comfy_dir
 
 class ResolvedDirectory(NamedTuple):
@@ -96,6 +97,9 @@ def resolve_input_directory_path(
         resolution fails and the helper returns ``ResolvedDirectory(None, "", False)``.
     - The returned relative path uses forward slashes and uses "" for the base
       directory itself (not ".").
+    - Every directory found, inside the base or not, must resolve (links followed) into
+      :func:`allowed_roots`; one that does not raises :class:`PathOutsideRoots`, whose
+      message names the folder and the ``lf_nodes_roots`` setting that would open it.
 
     Notes and edge cases:
     - This function depends on get_comfy_dir(base_type) to obtain the base directory.
@@ -104,11 +108,13 @@ def resolve_input_directory_path(
       matches depending on that sanitizer).
         - The function never raises on normal failure modes (missing entries, permission
             errors); instead it returns ``ResolvedDirectory(None, "", False)`` for failure cases.
+            It raises :class:`PathOutsideRoots` for a directory outside the allowed roots.
 
     Examples:
         - directory = None -> ``ResolvedDirectory(abs_base_dir, "", False)``
         - directory = "subdir/inner" -> ``ResolvedDirectory(abs_base_dir/subdir/inner, "subdir/inner", False)`` if matched
-        - directory = "C:/Other/Folder" (exists outside base) -> ``ResolvedDirectory("C:/Other/Folder", "", True)``
+        - directory = "C:/Other/Folder" (exists outside base, inside an allowed root) -> ``ResolvedDirectory("C:/Other/Folder", "", True)``
+        - directory = "C:/Other/Folder" (exists outside every allowed root) -> raises ``PathOutsideRoots``
         - directory = "/non/existent/dir" -> ``ResolvedDirectory(None, "", False)``
     """
     base_dir = get_comfy_dir(base_type)
@@ -129,6 +135,7 @@ def resolve_input_directory_path(
 
     abs_candidate = os.path.abspath(candidate_path)
     if os.path.isdir(abs_candidate):
+        allowed_path(abs_candidate, what="directory")
         try:
             common = os.path.commonpath([base_abs, abs_candidate])
         except ValueError:
@@ -180,6 +187,7 @@ def resolve_input_directory_path(
         current_dir = os.path.join(current_dir, match_entry)
         actual_components.append(match_entry)
 
+    allowed_path(current_dir, what="directory")
     rel_path = "/".join(actual_components)
     return ResolvedDirectory(current_dir, rel_path, False)
 

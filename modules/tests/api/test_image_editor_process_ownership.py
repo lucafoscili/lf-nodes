@@ -64,6 +64,14 @@ def _process_form(
     return form
 
 
+def _open_as_comfy_folder(image_api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every ComfyUI folder is ``tmp_path``, which LF Nodes may read and write (process-image refuses others)."""
+    import folder_paths
+
+    monkeypatch.setattr(image_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    monkeypatch.setitem(folder_paths.folder_names_and_paths, image_api.EXTRA_ROOTS_KEY, ([str(tmp_path)], set()))
+
+
 def _configure_success_path(
     image_api,
     tmp_path: Path,
@@ -85,7 +93,7 @@ def _configure_success_path(
             else None
         ),
     )
-    monkeypatch.setattr(image_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(image_api, tmp_path, monkeypatch)
     monkeypatch.setattr(
         image_api,
         "resolve_url",
@@ -178,7 +186,7 @@ def test_process_image_keeps_stateless_filters_context_free_but_not_inpaint(
     source = tmp_path / "source.png"
     Image.new("RGB", (2, 2), (10, 20, 30)).save(source)
     calls: list[str] = []
-    monkeypatch.setattr(image_api, "get_comfy_dir", lambda _kind: str(tmp_path))
+    _open_as_comfy_folder(image_api, tmp_path, monkeypatch)
     monkeypatch.setattr(
         image_api,
         "resolve_url",

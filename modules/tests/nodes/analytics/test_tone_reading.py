@@ -169,6 +169,16 @@ def test_intrinsic_releases_need_all_five_stages(tmp_path):
         intrinsic_helper.stage_paths("v2", [str(partial)])
 
 
+@pytest.mark.parametrize("release", ["../v21", "v21/../../x", "..", "", "a/b", "C:", None])
+def test_an_intrinsic_release_is_one_name_and_never_a_path(tmp_path, release):
+    complete = tmp_path / "models" / "intrinsic"
+    complete.mkdir(parents=True)
+    for stage in range(5):
+        (tmp_path / "models" / f"stage_{stage}_x.pt").write_bytes(b"")
+    with pytest.raises(ValueError, match=r"^release: .* is not a release name"):
+        intrinsic_helper.stage_paths(release, [str(complete)])
+
+
 def test_intrinsic_layers_come_back_at_the_source_size(monkeypatch):
     calls = {}
 

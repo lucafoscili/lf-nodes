@@ -3,7 +3,7 @@ import requests
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import allowed_path, safe_send_sync
 from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_LoadLocalJSON
@@ -14,7 +14,7 @@ class LF_LoadLocalJSON:
             "required": {
                 "url": (Input.STRING, {
                     "default": "",
-                    "tooltip": "The local URL where the JSON file is stored (i.e.: file://C:/myjson.json)."
+                    "tooltip": "The JSON file, as a path or a file:// URL (i.e.: file://C:/ComfyUI/input/myjson.json): relative to ComfyUI's input folder, or inside ComfyUI's input, output, temp, user or model folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml."
                 }),
             },
             "optional": {
@@ -41,7 +41,7 @@ class LF_LoadLocalJSON:
         if not url.startswith("file://"):
             url = f"file://{url}"
 
-        file_path = requests.utils.unquote(url[7:])
+        file_path = allowed_path(requests.utils.unquote(url[7:]), what="url")
         with open(file_path, 'r', encoding='utf-8') as file:
             data = json.load(file)
 

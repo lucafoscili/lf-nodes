@@ -5,7 +5,7 @@ import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import allowed_path, safe_send_sync
 from ...utils.helpers.ui import create_cached_masonry_node
 from ...utils.stored_png import ROUNDING, read_png, sha256, to_tensor
 
@@ -28,19 +28,15 @@ def _input_pngs() -> list[str]:
                   if name.lower().endswith(".png") and os.path.isfile(os.path.join(directory, name)))
 
 
-def _exists(image) -> bool:
-    if not isinstance(image, str) or not image.strip():
-        return False
-    if os.path.isabs(image):
-        return os.path.isfile(image)
-    return bool(_folder_paths().exists_annotated_filepath(image))
-
-
 def _resolve(image: str) -> str:
-    """A Comfy reference (``name.png``, ``sub/name.png [output]``) or an absolute file path."""
-    if not _exists(image):
+    """A Comfy reference (``name.png``, ``sub/name.png [output]``) or an absolute file path, kept inside the folders
+    LF Nodes may read (:func:`allowed_path`)."""
+    if not isinstance(image, str) or not image.strip():
         raise ValueError(f"Invalid image file: {image}")
-    return image if os.path.isabs(image) else _folder_paths().get_annotated_filepath(image)
+    path = allowed_path(image if os.path.isabs(image) else _folder_paths().get_annotated_filepath(image), what="image")
+    if not path.is_file():
+        raise ValueError(f"Invalid image file: {image}")
+    return str(path)
 
 
 # region LF_LoadPNG
@@ -52,7 +48,9 @@ class LF_LoadPNG:
                 "image": (_input_pngs(), {
                     "image_upload": True,
                     "tooltip": ("PNG to load from ComfyUI's input (or an annotated temp/output reference, or an absolute "
-                                "path). Its stored values are kept: 8 or 16 bits, alpha as a channel."),
+                                "path inside ComfyUI's input, output, temp, user or model folders or a folder listed "
+                                "under lf_nodes_roots in extra_model_paths.yaml). Its stored values are kept: 8 or 16 "
+                                "bits, alpha as a channel."),
                 }),
             },
             "optional": {
@@ -125,8 +123,10 @@ class LF_LoadPNG:
 
     @classmethod
     def VALIDATE_INPUTS(cls, image, **_kwargs):
-        if not _exists(image):
-            return f"Invalid image file: {image}"
+        try:
+            _resolve(image)
+        except ValueError as error:
+            return str(error)
         return True
 # endregion
 

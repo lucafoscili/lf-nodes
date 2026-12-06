@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 import torch
 
+from .helpers.comfy import allowed_path
 from .helpers.conversion import pil_to_tensor
 from .helpers.logic import normalize_json_input, normalize_masks_for_images
 from .image_regions import (
@@ -66,10 +67,7 @@ def _identity(row, identifiers):
 def _root(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError('manifest root must be a non-empty directory path.')
-    try:
-        resolved = Path(value).resolve(strict=True)
-    except (OSError, RuntimeError) as error:
-        raise ValueError('manifest root must resolve to an existing directory.') from error
+    resolved = allowed_path(value, what='manifest root')  # relative to ComfyUI's input, kept inside LF's roots
     if not resolved.is_dir():
         raise ValueError('manifest root must resolve to an existing directory.')
     return resolved

@@ -7,7 +7,7 @@ import folder_paths
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import allowed_path, safe_send_sync
 from ...utils.helpers.motion.rgb_mocap import run_video_to_motion
 
 
@@ -16,7 +16,7 @@ class LF_VideoToMotion:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "video_path": (Input.STRING, {"default": "", "tooltip": "Existing local video file with a visible full body."}),
+                "video_path": (Input.STRING, {"default": "", "tooltip": "Existing local video file with a visible full body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
                 "engine": (["ExMR"], {"default": "ExMR", "tooltip": "Uses the installed RGB MoCap ExMR runtime and registered models."}),
                 "static_camera": (Input.BOOLEAN, {"default": True, "tooltip": "Use a fixed camera; disable for ExMR SimpleVO camera estimation."}),
                 "smoothing": (Input.BOOLEAN, {"default": True, "tooltip": "Apply ExMR global motion smoothing."}),
@@ -56,6 +56,7 @@ class LF_VideoToMotion:
             if event.get("type") == "progress":
                 safe_send_sync("videotomotion", {"value": event.get("message", "Processing motion...")}, node_id)
 
+        video_path = str(allowed_path(video_path, what="video_path"))
         output = run_video_to_motion(video_path, folder_paths.get_output_directory(), engine=engine,
             static_camera=static_camera, smoothing=smoothing, gpu_index=gpu_index,
             include_shape=include_shape, progress=progress, stage_timeout_seconds=stage_timeout_seconds,

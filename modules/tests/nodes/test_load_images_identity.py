@@ -43,3 +43,22 @@ def test_file_identity_wins_over_stale_index_in_fresh_and_cached_listing(tmp_pat
     ):
         with pytest.raises(ValueError, match="Selected image"):
             node.on_exec(**controls, ui_widget={"index": 0, "file_identity": invalid})
+
+
+def test_a_folder_outside_the_roots_is_refused_naming_the_setting(tmp_path, monkeypatch):
+    import folder_paths
+    from modules.utils.helpers.comfy import resolve_input_directory as resolver
+    from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
+
+    comfy_input = tmp_path / "input"
+    comfy_input.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    Image.new("RGB", (2, 2), "red").save(elsewhere / "secret.png")
+    monkeypatch.setattr(folder_paths, "get_input_directory", lambda: str(comfy_input))
+    monkeypatch.setattr(folder_paths, "folder_names_and_paths", {}, raising=False)
+    monkeypatch.setattr(resolver, "get_comfy_dir", lambda _kind: str(comfy_input))
+    controls = dict(subdir=False, strip_ext=True, load_cap=0, dummy_output=False, cache_images=False, copy_into_input_dir=False)
+
+    with pytest.raises(PathOutsideRoots, match=EXTRA_ROOTS_KEY):
+        load_images.LF_LoadImages().on_exec(dir=str(elsewhere), **controls)

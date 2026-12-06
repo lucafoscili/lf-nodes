@@ -18,6 +18,7 @@ except ImportError as exc:  # pragma: no cover - handled at runtime
 else:
     _ORT_IMPORT_ERROR = None
 
+from ..comfy.allowed_path import allowed_path
 from ..conversion import tensor_to_numpy
 
 
@@ -594,6 +595,7 @@ def load_yolo_session(
 
     Raises:
         FileNotFoundError: If the specified model file does not exist.
+        PathOutsideRoots: If the model file lies outside the folders LF Nodes may read.
         RuntimeError: If the ONNX session fails to initialize.
 
     Notes:
@@ -602,7 +604,7 @@ def load_yolo_session(
         - The ONNX model file should be placed inside 'ComfyUI/models/onnx'.
     """
     _ensure_ort()
-    path = Path(model_path)
+    path = allowed_path(model_path, what="model_path")
     if not path.exists():
         raise FileNotFoundError(
             f"YOLO detector model not found at '{path}'. Place the ONNX file inside ComfyUI/models/onnx."

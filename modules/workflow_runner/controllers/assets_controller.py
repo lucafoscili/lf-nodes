@@ -12,11 +12,22 @@ from ..services.auth_service import _ENABLE_GOOGLE_OAUTH, _require_auth
 
 # region Helpers
 def _sanitize_rel_path(raw_path: str) -> Optional[Path]:
+    """The request's path as a relative path, or None when it climbs (``..``), is absolute, or names a drive or a
+    stream (a ``:`` in a segment, which pathlib reads as a drive and joins over the root)."""
     normalized = raw_path.replace("\\", "/")
     if ".." in normalized or normalized.startswith("/"):
         return None
     parts = [part for part in normalized.split("/") if part]
+    if any(":" in part for part in parts):
+        return None
     return Path(*parts)
+
+def _within_root(root: Path, rel_path: Path) -> Optional[Path]:
+    """``root / rel_path`` with links followed, or None when that leaves ``root``. The asset roots are fixed
+    folders of the runner's own files, not a user's path roots."""
+    real_root = root.resolve()
+    candidate = (real_root / rel_path).resolve()
+    return candidate if candidate.is_relative_to(real_root) else None
 
 def _serve_first_existing(paths: Iterable[Path]) -> Optional[web.FileResponse]:
     for candidate in paths:
@@ -42,7 +53,9 @@ def _serve_static(
         return web.Response(status=400, text='Invalid path')
 
     try:
-        response = _serve_first_existing(root / rel_path for root in roots)
+        response = _serve_first_existing(
+            candidate for candidate in (_within_root(root, rel_path) for root in roots) if candidate is not None
+        )
         if response is not None:
             return response
     except Exception:
@@ -128,7 +141,8 @@ async def route_fonts(request: web.Request) -> web.Response:
         return web.Response(status=400, text='Invalid path')
 
     try:
-        response = _serve_first_existing((RUNNER_CONFIG.deploy_root / 'assets' / 'fonts' / rel_path,))
+        font = _within_root(RUNNER_CONFIG.deploy_root / 'assets' / 'fonts', rel_path)
+        response = _serve_first_existing((font,) if font is not None else ())
         if response is not None:
             return response
     except Exception:

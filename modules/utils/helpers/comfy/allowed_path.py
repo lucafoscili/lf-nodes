@@ -1,10 +1,11 @@
 import os
+import re
 from pathlib import Path
 from typing import Union
 
 import folder_paths
 
-__all__ = ["EXTRA_ROOTS_KEY", "PathOutsideRoots", "allowed_path", "allowed_roots"]
+__all__ = ["EXTRA_ROOTS_KEY", "PathOutsideRoots", "allowed_path", "allowed_roots", "is_safe_name"]
 
 # region Roots
 EXTRA_ROOTS_KEY = "lf_nodes_roots"
@@ -18,6 +19,7 @@ EXTRA_ROOTS_KEY = "lf_nodes_roots"
 """
 
 _NEVER_READ = frozenset({"custom_nodes"})
+_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class PathOutsideRoots(ValueError):
@@ -29,7 +31,7 @@ def allowed_roots(*, write: bool = False) -> list[Path]:
     The folders a user-supplied path may resolve into.
 
     Reads and writes: ComfyUI's input, output, temp and user directories, and each folder registered under
-    ``lf_nodes_roots`` in ``extra_model_paths.yaml``. Reads also: every model folder ComfyUI knows (its own and
+    ``lf_nodes_roots`` in ``extra_model_paths.yaml``. Reads also: ComfyUI's models directory and every model folder it knows (its own and
     ``extra_model_paths.yaml``'s), never ``custom_nodes``.
     """
     roots = [folder_paths.get_input_directory(), folder_paths.get_output_directory(),
@@ -37,6 +39,7 @@ def allowed_roots(*, write: bool = False) -> list[Path]:
     known = folder_paths.folder_names_and_paths
     roots += known[EXTRA_ROOTS_KEY][0] if EXTRA_ROOTS_KEY in known else []
     if not write:
+        roots.append(folder_paths.models_dir)  # its folders ComfyUI registers no key for (onnx, intrinsic)
         for name, (paths, _extensions) in known.items():
             if name not in _NEVER_READ and name != EXTRA_ROOTS_KEY:
                 roots += paths
@@ -49,7 +52,8 @@ def allowed_roots(*, write: bool = False) -> list[Path]:
 
 # region allowed_path
 def allowed_path(value: Union[str, os.PathLike[str]], *, write: bool = False, what: str = "path",
-                 base: Union[str, os.PathLike[str], None] = None) -> Path:
+                 base: Union[str, os.PathLike[str], None] = None,
+                 within: Union[str, os.PathLike[str], None] = None) -> Path:
     """
     Resolve a user-supplied path and keep it inside :func:`allowed_roots`.
 
@@ -58,6 +62,8 @@ def allowed_path(value: Union[str, os.PathLike[str]], *, write: bool = False, wh
         write: True when the path is written or deleted, which narrows the roots (see :func:`allowed_roots`).
         what: The input's name, for the error.
         base: The folder a relative ``value`` is read from; ComfyUI's input directory when None.
+        within: A folder the path must also stay inside (an upload folder, the analytics folder), checked after
+            the roots.
 
     Returns:
         The resolved path (symlinks followed, ``..`` collapsed), which may not exist yet.
@@ -75,10 +81,19 @@ def allowed_path(value: Union[str, os.PathLike[str]], *, write: bool = False, wh
     resolved = candidate.resolve()
     roots = allowed_roots(write=write)
     if any(resolved == root or resolved.is_relative_to(root) for root in roots):
+        if within is not None and not resolved.is_relative_to(Path(within).resolve()):
+            raise PathOutsideRoots(f"{what}: '{text}' is outside {within}")
         return resolved
     raise PathOutsideRoots(
         f"{what}: '{text}' is outside the folders LF Nodes may {'write' if write else 'read'} "
         f"({', '.join(str(root) for root in roots)}); add its folder under '{EXTRA_ROOTS_KEY}' in "
         f"ComfyUI's extra_model_paths.yaml to allow it"
     )
+# endregion
+
+# region is_safe_name
+def is_safe_name(value: object) -> bool:
+    """Whether ``value`` is one name a route may put into a file or folder name: letters, digits, ``_`` and ``-``
+    only, so never a separator, a drive, ``..`` or empty."""
+    return isinstance(value, str) and _SAFE_NAME.fullmatch(value) is not None
 # endregion

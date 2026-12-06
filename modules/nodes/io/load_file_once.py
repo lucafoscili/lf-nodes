@@ -3,7 +3,7 @@ import os
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.comfy import allowed_path, safe_send_sync
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
 from ...utils.helpers.ui import create_history_node
 
@@ -14,7 +14,7 @@ class LF_LoadFileOnce:
         return {
             "required": {
                 "dir": (Input.STRING, {
-                    "tooltip": "Path to the directory containing the images to load."
+                    "tooltip": "Folder of the files to load: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders, or a folder listed under lf_nodes_roots in extra_model_paths.yaml."
                 }),
                 "subdir": (Input.BOOLEAN, {
                     "default": False,
@@ -58,7 +58,7 @@ class LF_LoadFileOnce:
     RETURN_TYPES = (Input.FILE_BLOB, Input.STRING, Input.STRING, Input.FILE_BLOB, Input.STRING, Input.STRING)
 
     def on_exec(self, **kwargs: dict):
-        dir: str = normalize_list_to_value(kwargs.get("dir"))
+        dir: str = str(allowed_path(normalize_list_to_value(kwargs.get("dir")), what="dir"))
         subdir: bool = normalize_list_to_value(kwargs.get("subdir"))
         strip_ext: bool = normalize_list_to_value(kwargs.get("strip_ext"))
         enable_history: bool = normalize_list_to_value(kwargs.get("enable_history"))

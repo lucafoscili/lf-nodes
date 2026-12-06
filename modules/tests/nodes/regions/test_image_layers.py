@@ -13,6 +13,14 @@ from modules.nodes.regions.image_layers import LF_LoadImageLayers, LF_ComposeIma
 from modules.utils.helpers.conversion import pil_to_tensor
 from modules.utils.image_layers import load_image_layers, compose_image_layers
 from modules.utils.constants import Input
+from modules.tests.path_roots import open_root
+from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+
+
+@pytest.fixture(autouse=True)
+def layers_root(monkeypatch, tmp_path):
+    """Each test's layers are in a folder listed under lf_nodes_roots."""
+    open_root(monkeypatch, tmp_path)
 
 
 def save_rgba(path: Path, size, seed, *, opaque=False):
@@ -174,6 +182,12 @@ def test_absolute_layer_path_and_sha_mismatch_fail(tmp_path):
     manifest['layers'][0]['file'] = 'first.png'
     manifest['layers'][0]['sha256'] = '0' * 64
     with pytest.raises(ValueError, match='does not match'):
+        load_image_layers(manifest, 16)
+
+
+def test_a_manifest_root_outside_the_roots_is_refused(tmp_path_factory):
+    _, manifest = fixture(tmp_path_factory.mktemp('outside'))
+    with pytest.raises(PathOutsideRoots, match=r"^manifest root: .*lf_nodes_roots"):
         load_image_layers(manifest, 16)
 
 

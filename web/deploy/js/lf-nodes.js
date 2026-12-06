@@ -405,6 +405,11 @@ const IMAGE_API = {
             lfManager.log(payload.message, { payload }, payload.status);
           }
           break;
+        case 403:
+          payload.message = await response.text().catch(() => response.statusText);
+          payload.status = LogSeverity.Error;
+          showComfyError(payload.message);
+          break;
         default:
           {
             const errorText = await response.text().catch(() => "");
@@ -455,6 +460,11 @@ const IMAGE_API = {
             payload.status = LogSeverity.Success;
             lfManager.log(payload.message, { payload }, payload.status);
           }
+          break;
+        case 403:
+          payload.message = await response.text().catch(() => response.statusText);
+          payload.status = LogSeverity.Error;
+          showComfyError(payload.message);
           break;
         default:
           {
@@ -11580,6 +11590,13 @@ const getComfyClientId = () => {
 };
 const getComfyAPP = () => {
   return comfyAPI["app"].app;
+};
+const showComfyError = (detail) => {
+  try {
+    getComfyAPP().extensionManager.toast.add({ detail, life: 1e4, severity: "error", summary: "LF Nodes" });
+  } catch (error) {
+    getLfManager().log(`Not shown on screen (${error}): ${detail}`, { error }, LogSeverity.Error);
+  }
 };
 const getLfData = () => {
   var _a;

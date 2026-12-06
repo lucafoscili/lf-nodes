@@ -9,7 +9,7 @@ import {
   UploadImageAPIPayload,
 } from '../types/api/api';
 import { LogSeverity } from '../types/manager/manager';
-import { getComfyAPI, getComfyClientId, getLfManager } from '../utils/common';
+import { getComfyAPI, getComfyClientId, getLfManager, showComfyError } from '../utils/common';
 import { UNBOUNDED_FETCH } from './fetchOptions';
 
 export const IMAGE_API: ImageAPIs = {
@@ -45,6 +45,12 @@ export const IMAGE_API: ImageAPIs = {
             payload.status = LogSeverity.Success;
             lfManager.log(payload.message, { payload }, payload.status);
           }
+          break;
+        case 403:
+          // A folder outside the ones LF Nodes may read: the reason names the setting that opens it.
+          payload.message = await response.text().catch(() => response.statusText);
+          payload.status = LogSeverity.Error;
+          showComfyError(payload.message);
           break;
         default:
           {
@@ -106,6 +112,12 @@ export const IMAGE_API: ImageAPIs = {
             payload.status = LogSeverity.Success;
             lfManager.log(payload.message, { payload }, payload.status);
           }
+          break;
+        case 403:
+          // A folder outside the ones LF Nodes may read: the reason names the setting that opens it.
+          payload.message = await response.text().catch(() => response.statusText);
+          payload.status = LogSeverity.Error;
+          showComfyError(payload.message);
           break;
         default:
           {

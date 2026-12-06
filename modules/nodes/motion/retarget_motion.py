@@ -7,7 +7,7 @@ import folder_paths
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input, USER_FOLDER
-from ...utils.helpers.comfy import resolve_filepath, safe_send_sync
+from ...utils.helpers.comfy import allowed_path, resolve_filepath, safe_send_sync
 from ...utils.helpers.motion.render import DEFAULT_BETAS, resolve_body_model
 from ...utils.helpers.motion.retarget_smplx import retarget_motion
 
@@ -27,11 +27,11 @@ class LF_RetargetMotion:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file."}),
+                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
                 "body": (["female", "neutral", "male"], {"default": "female"}),
                 "betas": (Input.STRING, {"default": DEFAULT_BETAS, "tooltip": "1 to 10 source SMPL-X shape coefficients; remaining coefficients are zero."}),
-                "glb_path": (Input.STRING, {"default": "", "tooltip": "Path to a rigged GLB with embedded skin and mesh data."}),
-                "bone_map_path": (Input.STRING, {"default": "", "tooltip": "Path to the explicit SMPL-X to target bone map JSON."}),
+                "glb_path": (Input.STRING, {"default": "", "tooltip": "Path to a rigged GLB with embedded skin and mesh data: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
+                "bone_map_path": (Input.STRING, {"default": "", "tooltip": "Path to the explicit SMPL-X to target bone map JSON: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed under lf_nodes_roots in extra_model_paths.yaml."}),
             },
             "optional": {
                 "keep_rest_facing": (Input.STRING, {"default": "[]", "tooltip": "JSON array of target bone names whose rest facing is preserved."}),
@@ -57,6 +57,10 @@ class LF_RetargetMotion:
                 keep_rest_facing="[]", flatten_slope="[]", **kwargs):
         facing = _policy_names(keep_rest_facing, "keep_rest_facing")
         slope = _policy_names(flatten_slope, "flatten_slope")
+        motion_file = str(allowed_path(motion_file, what="motion_file"))
+        if not isinstance(glb_path, (bytes, bytearray, memoryview)):  # a GLB's bytes are no path
+            glb_path = str(allowed_path(glb_path, what="glb_path"))
+        bone_map_path = str(allowed_path(bone_map_path, what="bone_map_path"))
         model_path = resolve_body_model(body)
         blob, report = retarget_motion(
             motion_file, model_path, body, betas, glb_path, bone_map_path,

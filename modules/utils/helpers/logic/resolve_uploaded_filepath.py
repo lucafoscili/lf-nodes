@@ -1,7 +1,10 @@
 import os
 from typing import Tuple
 
+from ..comfy.allowed_path import allowed_path
 from .sanitize_filename import sanitize_filename
+
+__all__ = ["resolve_uploaded_filepath"]
 
 # region resolve_uploaded_filepath
 def resolve_uploaded_filepath(directory: str, file_name: str) -> Tuple[str, str]:
@@ -15,7 +18,12 @@ def resolve_uploaded_filepath(directory: str, file_name: str) -> Tuple[str, str]
 
     Returns a tuple (file_path, actual_filename) where actual_filename is the
     basename found on disk (or the sanitized candidate if not found).
+
+    Raises:
+        PathOutsideRoots: ``file_name`` is absolute or climbs out of ``directory``.
     """
+
+    allowed_path(file_name, base=directory, within=directory, what="file_name")
 
     sanitized_name = sanitize_filename(file_name) or file_name
     candidate_paths = [os.path.join(directory, sanitized_name), os.path.join(directory, file_name)]
