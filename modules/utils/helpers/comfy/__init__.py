@@ -1,3 +1,4 @@
+from .allowed_path import *
 from .get_comfy_dir import *
 from .get_comfy_list import *
 from .get_tokenizer_from_clip import *

@@ -4,6 +4,8 @@ from typing import Union
 
 import folder_paths
 
+__all__ = ["EXTRA_ROOTS_KEY", "PathOutsideRoots", "allowed_path", "allowed_roots"]
+
 # region Roots
 EXTRA_ROOTS_KEY = "lf_nodes_roots"
 """The ``extra_model_paths.yaml`` key that opens more folders to LF Nodes' path inputs, one folder a line:
