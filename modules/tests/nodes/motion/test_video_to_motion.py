@@ -248,8 +248,14 @@ def test_worker_error_names_stage_and_retains_log(tmp_path, bridge_worker):
     assert "prepare required models first" in (tmp_path / "capture.log").read_text(encoding="utf-8")
 
 
-def test_worker_timeout_stops_real_sleeping_worker_and_child(tmp_path, bridge_worker):
-    child_code = "import pathlib,time; pathlib.Path('child_ready').touch(); time.sleep(120)"
+# A child that starts late stands in for a loaded machine, where two interpreters' start-up alone outlasted the
+# 2 second limit and the child was never there to stop (two red runs beside a GPU build, 6 December 2026).
+@pytest.mark.parametrize("child_start_delay", [0.0, 3.0], ids=["prompt-child", "late-child"])
+def test_worker_timeout_stops_real_sleeping_worker_and_child(tmp_path, bridge_worker, monkeypatch, child_start_delay):
+    from contextlib import contextmanager
+
+    child_code = (f"import pathlib,time; time.sleep({child_start_delay}); "
+                  "pathlib.Path('child_ready').touch(); time.sleep(120)")
     calls = bridge_worker(
         "import json, pathlib, subprocess, sys, time\n"
         f"child = subprocess.Popen([sys.executable, '-B', '-I', '-c', {child_code!r}])\n"
@@ -257,12 +263,29 @@ def test_worker_timeout_stops_real_sleeping_worker_and_child(tmp_path, bridge_wo
         "print('sleeping worker with child', flush=True)\n"
         "time.sleep(120)\n"
     )
-    started = time.monotonic()
+    contain = adapter._worker_tree
+    ready = {}
+
+    @contextmanager
+    def after_child_start(process):
+        # The limit is checked only once the stop is in hand: hold it back until both processes are up, so the test
+        # proves the tree is stopped, not how fast this machine starts Python.
+        with contain(process) as stop:
+            deadline = time.monotonic() + 60
+            while not all((tmp_path / name).exists() for name in ("pids.json", "child_ready")):
+                if process.poll() is not None:
+                    pytest.fail(f"worker exited {process.returncode} before its child started")
+                if time.monotonic() > deadline:
+                    pytest.fail("worker and child not started within 60 seconds")
+                time.sleep(0.02)
+            ready["at"] = time.monotonic()
+            yield stop
+
+    monkeypatch.setattr(adapter, "_worker_tree", after_child_start)
     with pytest.raises(RuntimeError, match=r"capture timed out after .*limit 2 seconds.*no retry.*capture.log"):
         adapter._run_bridge(tmp_path, tmp_path, "capture", {"gpu_index": 0, "stage_timeout_seconds": 2}, "exmr", None)
-    assert time.monotonic() - started < 8
+    assert time.monotonic() - ready["at"] < 8
     assert len(calls) == 1
-    assert (tmp_path / "child_ready").exists()
     pids = json.loads((tmp_path / "pids.json").read_text(encoding="utf-8"))
     for pid in pids:
         if os.name == "nt":
