@@ -111,6 +111,7 @@ def _install_host_stubs() -> None:
     folder_paths.get_user_directory = lambda: str(host_root / "user")
     folder_paths.get_directory_by_type = lambda _kind: None
     folder_paths.get_filename_list = lambda _kind: []
+    folder_paths.folder_names_and_paths = {}
     folder_paths.get_folder_paths = lambda _kind: []
     folder_paths.get_full_path = lambda _kind, _name: None
 
