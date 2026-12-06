@@ -193,3 +193,123 @@ def test_multiple_sources_are_rejected_instead_of_using_only_the_first(
             {"source_path": [str(first), str(second)]},
             "source_path",
         )
+
+
+def _staged_path(input_root: Path, payload: bytes, suffix: str = ".png") -> Path:
+    digest = hashlib.sha256(payload).hexdigest()
+    return input_root / "lf-workflow-runner" / "staged-images" / f"sha256-{digest}{suffix}"
+
+
+def test_a_replace_denied_while_another_run_holds_the_same_bytes_counts_as_staged(
+    tmp_path, comfy_image_directories, monkeypatch
+) -> None:
+    """Two runs staging one picture at once on Windows: the second's replace is denied
+    (WinError 5) while the first's copy, the same bytes, is open; it is staged already."""
+    payload = b"one picture, two runs"
+    source = tmp_path / "shot.png"
+    source.write_bytes(payload)
+    staged = _staged_path(comfy_image_directories["input"], payload)
+    real_replace = workflow_utils.os.replace
+    held = []
+
+    def replace_as_the_other_run_holds_its_copy(source_path, target_path):
+        Path(target_path).write_bytes(payload)  # the other run staged it first...
+        held.append(Path(target_path).open("rb"))  # ...and reads it now
+        try:
+            real_replace(source_path, target_path)  # denied on Windows
+        except PermissionError:
+            raise
+        raise PermissionError(13, "Permission denied", str(target_path))  # as Windows says it elsewhere
+
+    monkeypatch.setattr(workflow_utils.os, "replace", replace_as_the_other_run_holds_its_copy)
+    try:
+        reference = resolve_load_image_reference({"source_path": str(source)}, "source_path")
+    finally:
+        for handle in held:
+            handle.close()
+
+    assert reference == f"{staged.relative_to(comfy_image_directories['input']).as_posix()} [input]"
+    assert staged.read_bytes() == payload
+    assert list(staged.parent.glob(".staging-*.tmp")) == []
+
+
+def test_a_replace_denied_for_an_instant_is_tried_again(
+    tmp_path, comfy_image_directories, monkeypatch
+) -> None:
+    payload = b"a copy being swapped"
+    source = tmp_path / "shot.png"
+    source.write_bytes(payload)
+    staged = _staged_path(comfy_image_directories["input"], payload)
+    staged.parent.mkdir(parents=True)
+    staged.write_bytes(b"corrupt")
+    real_replace = workflow_utils.os.replace
+    denials = []
+
+    def denied_twice(source_path, target_path):
+        if len(denials) < 2:
+            denials.append(target_path)
+            raise PermissionError(13, "Permission denied", str(target_path))
+        real_replace(source_path, target_path)
+
+    monkeypatch.setattr(workflow_utils.os, "replace", denied_twice)
+    monkeypatch.setattr(workflow_utils.time, "sleep", lambda seconds: None)
+
+    reference = resolve_load_image_reference({"source_path": str(source)}, "source_path")
+
+    assert reference.endswith(f"{staged.name} [input]") and len(denials) == 2
+    assert staged.read_bytes() == payload
+    assert list(staged.parent.glob(".staging-*.tmp")) == []
+
+
+def test_a_staged_copy_unreadable_for_an_instant_is_staged_again_not_refused(
+    tmp_path, comfy_image_directories, monkeypatch
+) -> None:
+    """Reading the staged copy while another run replaces it is denied (Errno 13)."""
+    payload = b"a copy pending its replace"
+    source = tmp_path / "shot.png"
+    source.write_bytes(payload)
+    staged = _staged_path(comfy_image_directories["input"], payload)
+    staged.parent.mkdir(parents=True)
+    staged.write_bytes(payload)
+    real_hash = workflow_utils._hash_file
+    reads = []
+
+    def denied_once(path):
+        reads.append(path)
+        if len(reads) == 1:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_hash(path)
+
+    monkeypatch.setattr(workflow_utils, "_hash_file", denied_once)
+    monkeypatch.setattr(workflow_utils.time, "sleep", lambda seconds: None)
+
+    reference = resolve_load_image_reference({"source_path": str(source)}, "source_path")
+
+    assert reference.endswith(f"{staged.name} [input]")
+    assert staged.read_bytes() == payload
+    assert list(staged.parent.glob(".staging-*.tmp")) == []
+
+
+def test_a_replace_windows_keeps_denying_is_refused_naming_the_copy_and_the_tries(
+    tmp_path, comfy_image_directories, monkeypatch
+) -> None:
+    payload = b"held open for good"
+    source = tmp_path / "shot.png"
+    source.write_bytes(payload)
+    staged = _staged_path(comfy_image_directories["input"], payload)
+    staged.parent.mkdir(parents=True)
+    staged.write_bytes(b"different bytes")
+
+    def always_denied(source_path, target_path):
+        raise PermissionError(13, "Permission denied", str(target_path))
+
+    monkeypatch.setattr(workflow_utils.os, "replace", always_denied)
+    monkeypatch.setattr(workflow_utils.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(PermissionError) as refused:
+        resolve_load_image_reference({"source_path": str(source)}, "source_path")
+
+    said = str(refused.value)
+    assert staged.name in said and "times" in said and "holds it open" in said
+    assert staged.read_bytes() == b"different bytes"
+    assert list(staged.parent.glob(".staging-*.tmp")) == []

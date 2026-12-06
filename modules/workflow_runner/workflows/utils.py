@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import tempfile
+import time
 from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable, Iterator, List, Sequence, Tuple
 
@@ -17,6 +18,10 @@ _COMFY_PATH_ANNOTATION = re.compile(
   r"^(?P<path>.+?)\s+\[(?P<storage>input|temp|output)\]\s*$"
 )
 _COPY_BUFFER_BYTES = 1024 * 1024
+# Seconds between tries while Windows denies the staged copy for an instant: another
+# run staging the same picture is replacing it, or reading it, at that moment
+# (WinError 5 or 32, ``[Errno 13]``).
+_DENIAL_WAITS = (0.05, 0.1, 0.2, 0.4)
 
 
 def canonical_youtube_url(value: Any, *, field: str = "youtube_url") -> str:
@@ -247,6 +252,43 @@ def _hash_file(path: Path) -> str:
   return digest.hexdigest()
 
 
+def _holds_bytes(path: Path, hexdigest: str) -> bool:
+  """Whether ``path`` holds exactly the bytes hashed to ``hexdigest`` now.
+
+  A copy Windows denies reading (another run is replacing it) does not count yet.
+  """
+  try:
+    return _hash_file(path) == hexdigest
+  except (FileNotFoundError, PermissionError):
+    return False
+
+
+def _replace_patiently(temporary_path: Path, target_path: Path, hexdigest: str) -> None:
+  """Move ``temporary_path`` onto ``target_path``, which concurrent runs share.
+
+  The temporary file lives on the same filesystem, so replace is atomic, and
+  concurrent runs staging one picture write identical bytes. On Windows a
+  replace is denied while another run holds the copy open or is replacing it:
+  a copy that already holds the same bytes counts as staged, and otherwise the
+  replace tries again for an instant before it is refused, naming the copy.
+  """
+  for wait in (*_DENIAL_WAITS, None):
+    try:
+      os.replace(temporary_path, target_path)
+      return
+    except PermissionError as error:
+      if _holds_bytes(target_path, hexdigest):
+        return
+      if wait is None:
+        raise PermissionError(
+          error.errno,
+          f"Staging {target_path.name} was denied {len(_DENIAL_WAITS) + 1} times over "
+          f"{sum(_DENIAL_WAITS):g} s ({error.strerror}); something holds it open",
+          str(target_path),
+        ) from error
+      time.sleep(wait)
+
+
 def _stage_content_addressed_image(source_path: Path, input_root: Path) -> Path:
   """Atomically stage external bytes below Comfy input and return a relative path."""
   stage_root = input_root / _STAGED_IMAGE_DIRECTORY
@@ -277,16 +319,8 @@ def _stage_content_addressed_image(source_path: Path, input_root: Path) -> Path:
       os.fsync(target.fileno())
 
     target_path = resolved_stage_root / f"sha256-{digest.hexdigest()}{suffix}"
-    if target_path.exists() and _hash_file(target_path) == digest.hexdigest():
-      temporary_path.unlink()
-      temporary_path = None
-    else:
-      # The temporary file lives on the same filesystem, so replace is atomic.
-      # Concurrent runners may replace the same content address with identical
-      # bytes, which is harmless and still leaves no partially written target.
-      os.replace(temporary_path, target_path)
-      temporary_path = None
-
+    if not _holds_bytes(target_path, digest.hexdigest()):
+      _replace_patiently(temporary_path, target_path, digest.hexdigest())
     return target_path.relative_to(input_root)
   finally:
     if descriptor != -1:
