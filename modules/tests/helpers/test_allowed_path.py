@@ -3,7 +3,7 @@ import os
 import pytest
 
 import folder_paths
-from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots, allowed_path, allowed_roots, is_safe_name
+from modules.utils.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots, allowed_path, allowed_roots, is_safe_name
 
 
 @pytest.fixture

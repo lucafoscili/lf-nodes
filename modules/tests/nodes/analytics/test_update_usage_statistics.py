@@ -7,7 +7,7 @@ import folder_paths
 import pytest
 
 from modules.nodes.analytics import update_usage_statistics as node_module
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 
 DATASET = {"nodes": [{"id": "checkpoints", "children": [{"id": "model.safetensors"}]}]}
 

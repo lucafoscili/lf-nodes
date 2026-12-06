@@ -18,7 +18,7 @@ except ImportError as exc:  # pragma: no cover - handled at runtime
 else:
     _ORT_IMPORT_ERROR = None
 
-from ..comfy.allowed_path import allowed_path
+from ...allowed_path import allowed_path
 from ..conversion import tensor_to_numpy
 
 

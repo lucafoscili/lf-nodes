@@ -1,4 +1,4 @@
-from .allowed_path import *
+from ...allowed_path import *  # kept light in modules/utils, where the Runner imports it
 from .get_comfy_dir import *
 from .get_comfy_list import *
 from .get_tokenizer_from_clip import *

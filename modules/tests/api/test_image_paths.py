@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from modules.tests.api.conftest import FormRequest
-from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, allowed_roots
+from modules.tests.api.route_host import FormRequest, host, route_module  # noqa: F401 (fixtures)
+from modules.utils.allowed_path import EXTRA_ROOTS_KEY, allowed_roots
 
 
 @pytest.fixture

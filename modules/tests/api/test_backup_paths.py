@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from modules.tests.api.conftest import FormRequest
+from modules.tests.api.route_host import FormRequest, host, route_module  # noqa: F401 (fixtures)
 
 
 @pytest.fixture

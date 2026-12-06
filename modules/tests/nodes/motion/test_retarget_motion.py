@@ -113,7 +113,7 @@ def test_output_path_escape_is_rejected_before_artifact_write(monkeypatch, tmp_p
 
 @pytest.mark.parametrize("name", ["motion_file", "glb_path", "bone_map_path"])
 def test_a_path_outside_the_roots_is_refused_before_retargeting(monkeypatch, tmp_path, tmp_path_factory, name):
-    from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+    from modules.utils.allowed_path import PathOutsideRoots
 
     outside = tmp_path_factory.mktemp("outside") / "file"
     outside.write_bytes(b"x")

@@ -8,7 +8,7 @@ import pytest
 
 from modules.nodes.io import load_file_once, load_local_json, region_extractor
 from modules.tests.path_roots import open_root
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils.helpers.logic import resolve_uploaded_filepath
 
 

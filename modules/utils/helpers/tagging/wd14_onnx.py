@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence, Tuple, Union
 import numpy as np
 import torch
 
-from ..comfy.allowed_path import allowed_path
+from ...allowed_path import allowed_path
 from ..conversion import tensor_to_pil
 from .tag_image import tag_image
 

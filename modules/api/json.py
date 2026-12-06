@@ -9,7 +9,7 @@ from aiohttp import web
 
 from server import PromptServer
 from ..utils.constants import API_ROUTE_PREFIX
-from ..utils.helpers.comfy.allowed_path import PathOutsideRoots, allowed_path
+from ..utils.allowed_path import PathOutsideRoots, allowed_path
 from ..utils.helpers.comfy.get_comfy_dir import get_comfy_dir
 from ..utils.helpers.editing.file_lock import edit_dataset_lock
 from ..utils.helpers.editing.ownership import (

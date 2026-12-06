@@ -168,7 +168,7 @@ def resolve_upload_paths(
     FileNotFoundError: If 'must_exist' is True and any resolved path does not exist.
   """
   # Imported here: allowed_path needs the Comfy host's folder_paths (see _comfy_image_directories).
-  from ...utils.helpers.comfy.allowed_path import allowed_path
+  from ...utils.allowed_path import allowed_path
 
   raw_value = inputs.get(name)
   if raw_value is None:

@@ -1,4 +1,4 @@
-"""Shared doubles for the API route tests: a ComfyUI host in a temp folder and a form request."""
+"""Shared doubles for the API route tests, imported by each: a ComfyUI host in a temp folder and a form request."""
 
 from __future__ import annotations
 

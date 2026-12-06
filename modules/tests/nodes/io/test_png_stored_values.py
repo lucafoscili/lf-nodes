@@ -12,7 +12,7 @@ from PIL import Image
 
 from modules.nodes.io import load_png, save_png
 from modules.tests.path_roots import open_root
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils import stored_png
 from modules.utils.helpers.ui import generated_preview
 

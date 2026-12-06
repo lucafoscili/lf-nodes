@@ -3,8 +3,6 @@ import re
 from pathlib import Path
 from typing import Union
 
-import folder_paths
-
 __all__ = ["EXTRA_ROOTS_KEY", "PathOutsideRoots", "allowed_path", "allowed_roots", "is_safe_name"]
 
 # region Roots
@@ -22,6 +20,14 @@ _NEVER_READ = frozenset({"custom_nodes"})
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
+def _host():
+    """ComfyUI's ``folder_paths``, looked up at each call rather than bound at import, so the module the host has
+    in place is the one asked (a test's double included)."""
+    import folder_paths
+
+    return folder_paths
+
+
 class PathOutsideRoots(ValueError):
     """A path a node or route was given lies outside every folder LF Nodes may touch."""
 
@@ -34,6 +40,7 @@ def allowed_roots(*, write: bool = False) -> list[Path]:
     ``lf_nodes_roots`` in ``extra_model_paths.yaml``. Reads also: ComfyUI's models directory and every model folder it knows (its own and
     ``extra_model_paths.yaml``'s), never ``custom_nodes``.
     """
+    folder_paths = _host()
     roots = [folder_paths.get_input_directory(), folder_paths.get_output_directory(),
              folder_paths.get_temp_directory(), folder_paths.get_user_directory()]
     known = folder_paths.folder_names_and_paths
@@ -77,7 +84,7 @@ def allowed_path(value: Union[str, os.PathLike[str]], *, write: bool = False, wh
         raise PathOutsideRoots(f"{what}: no path was given")
     candidate = Path(text)
     if not candidate.is_absolute():
-        candidate = Path(base if base is not None else folder_paths.get_input_directory()) / candidate
+        candidate = Path(base if base is not None else _host().get_input_directory()) / candidate
     resolved = candidate.resolve()
     roots = allowed_roots(write=write)
     if any(resolved == root or resolved.is_relative_to(root) for root in roots):

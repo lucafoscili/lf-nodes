@@ -15,7 +15,7 @@ import folder_paths
 
 from modules.nodes.speech import speech_match, speech_transcribe, voice_clone_speech, voice_convert
 from modules.tests.path_roots import open_root
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils.helpers.ui import generated_preview
 from modules.utils.helpers.speech import models, prosody
 from modules.utils.helpers.speech.text import word_error_rate, words

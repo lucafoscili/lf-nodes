@@ -5,7 +5,7 @@ from typing import List, Optional
 
 import json
 
-from ..comfy.allowed_path import allowed_path
+from ...allowed_path import allowed_path
 
 # region load_label_map
 def load_label_map(model_path: Path) -> Optional[List[str]]:

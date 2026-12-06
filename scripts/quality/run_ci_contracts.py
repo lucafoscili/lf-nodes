@@ -150,6 +150,17 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/test_release_metadata.py",
     "modules/tests/test_release_workflows.py",
     "modules/tests/test_registry_archive.py",
+    # Paths stay inside the folders LF Nodes may touch (allowed_path), nodes and routes alike.
+    "modules/tests/helpers/test_allowed_path.py",
+    "modules/tests/helpers/test_resolve_input_directory.py",
+    "modules/tests/api/test_analytics_paths.py",
+    "modules/tests/api/test_backup_paths.py",
+    "modules/tests/api/test_image_paths.py",
+    "modules/tests/api/test_json_paths.py",
+    "modules/tests/api/test_metadata_paths.py",
+    "modules/tests/nodes/analytics/test_update_usage_statistics.py",
+    "modules/tests/nodes/io/test_path_inputs.py",
+    "modules/tests/nodes/regions/test_detect_regions_paths.py",
     "modules/tests/test_titanic_cpu_fixture.py",
 )
 

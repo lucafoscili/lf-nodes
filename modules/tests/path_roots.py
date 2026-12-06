@@ -3,7 +3,7 @@ from pathlib import Path
 
 import folder_paths
 
-from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY
+from modules.utils.allowed_path import EXTRA_ROOTS_KEY
 
 
 def open_root(monkeypatch, *folders: Path) -> None:

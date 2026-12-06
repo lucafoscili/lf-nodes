@@ -48,7 +48,7 @@ def test_file_identity_wins_over_stale_index_in_fresh_and_cached_listing(tmp_pat
 def test_a_folder_outside_the_roots_is_refused_naming_the_setting(tmp_path, monkeypatch):
     import folder_paths
     from modules.utils.helpers.comfy import resolve_input_directory as resolver
-    from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
+    from modules.utils.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
 
     comfy_input = tmp_path / "input"
     comfy_input.mkdir()

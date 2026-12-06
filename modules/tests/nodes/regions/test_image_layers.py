@@ -14,7 +14,7 @@ from modules.utils.helpers.conversion import pil_to_tensor
 from modules.utils.image_layers import load_image_layers, compose_image_layers
 from modules.utils.constants import Input
 from modules.tests.path_roots import open_root
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 
 
 @pytest.fixture(autouse=True)

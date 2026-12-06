@@ -6,7 +6,7 @@ import torch
 
 from modules.nodes.regions import detect_regions as node_module
 from modules.tests.path_roots import open_root
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils.helpers.detection import load_label_map, yolo
 
 
@@ -39,9 +39,10 @@ def test_the_label_sidecar_of_a_model_inside_a_root_is_read(model, monkeypatch):
 
 
 def test_a_detector_listed_by_the_onnx_selector_may_be_read(monkeypatch, tmp_path):
-    import importlib
+    import folder_paths
 
-    helper = importlib.import_module("modules.utils.helpers.comfy.allowed_path")  # the module, not the function
-    monkeypatch.setattr(helper.folder_paths, "models_dir", str(tmp_path / "models"), raising=False)
+    from modules.utils.allowed_path import allowed_path
+
+    monkeypatch.setattr(folder_paths, "models_dir", str(tmp_path / "models"), raising=False)
     onnx_root = tmp_path / "models" / "onnx"  # where ONNX_ROOT sits: a folder ComfyUI registers no key for
-    assert helper.allowed_path(onnx_root / "yolo" / "detector.onnx", what="model_path").is_relative_to(onnx_root.resolve())
+    assert allowed_path(onnx_root / "yolo" / "detector.onnx", what="model_path").is_relative_to(onnx_root.resolve())

@@ -18,7 +18,7 @@ import re
 import numpy as np
 import torch
 
-from ..comfy.allowed_path import is_safe_name
+from ...allowed_path import is_safe_name
 
 LOG = logging.getLogger(__name__)
 SCHEMA = 'lf.intrinsic-layers.v1'

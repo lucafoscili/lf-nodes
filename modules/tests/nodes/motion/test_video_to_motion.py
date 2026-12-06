@@ -617,7 +617,7 @@ def test_clip_duration_reads_real_video_metadata(tmp_path):
 
 
 def test_a_video_outside_the_roots_is_refused_before_capture(tmp_path, monkeypatch):
-    from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+    from modules.utils.allowed_path import PathOutsideRoots
 
     video = tmp_path / "source.mp4"
     video.write_bytes(b"video")

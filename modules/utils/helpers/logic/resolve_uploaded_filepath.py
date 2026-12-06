@@ -1,7 +1,7 @@
 import os
 from typing import Tuple
 
-from ..comfy.allowed_path import allowed_path
+from ...allowed_path import allowed_path
 from .sanitize_filename import sanitize_filename
 
 __all__ = ["resolve_uploaded_filepath"]

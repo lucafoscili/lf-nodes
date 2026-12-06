@@ -517,7 +517,7 @@ def test_failed_glb_override_never_falls_back(monkeypatch, tmp_path, synthetic_m
 
 @pytest.mark.parametrize("name", ["motion_file", "source_video", "body_glb"])
 def test_a_path_outside_the_roots_is_refused_before_rendering(monkeypatch, tmp_path, tmp_path_factory, name) -> None:
-    from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+    from modules.utils.allowed_path import PathOutsideRoots
 
     outside = tmp_path_factory.mktemp("outside") / "file"
     outside.write_bytes(b"x")

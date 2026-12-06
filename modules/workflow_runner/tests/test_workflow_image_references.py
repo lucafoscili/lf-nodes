@@ -18,7 +18,7 @@ conversion_module.json_safe = lambda value: value
 sys.modules.setdefault("modules.utils.helpers", helpers_module)
 sys.modules.setdefault("modules.utils.helpers.conversion", conversion_module)
 
-from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
+from modules.utils.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
 from modules.workflow_runner.services.registry import InputValidationError
 from modules.workflow_runner.workflows import utils as workflow_utils
 from modules.workflow_runner.workflows.utils import resolve_load_image_reference, resolve_upload_paths

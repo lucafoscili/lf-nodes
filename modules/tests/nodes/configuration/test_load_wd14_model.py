@@ -19,7 +19,7 @@ import folder_paths
 import pytest
 
 from modules.tests.path_roots import open_root
-from modules.utils.helpers.comfy.allowed_path import PathOutsideRoots
+from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils.helpers.tagging import wd14_onnx
 
 

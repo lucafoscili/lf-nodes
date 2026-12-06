@@ -8,7 +8,7 @@ import pytest
 
 import folder_paths
 from modules.utils.helpers.comfy import resolve_input_directory as resolver
-from modules.utils.helpers.comfy.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
+from modules.utils.allowed_path import EXTRA_ROOTS_KEY, PathOutsideRoots
 
 
 @pytest.fixture

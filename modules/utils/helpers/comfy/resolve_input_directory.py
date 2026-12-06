@@ -5,7 +5,7 @@ from typing import NamedTuple, Union
 
 from ...constants import EXTERNAL_PREVIEW_SUBDIR
 from ..logic import SAFE_EXT_FALLBACK, SAFE_FILENAME_FALLBACK, sanitize_filename
-from .allowed_path import allowed_path
+from ...allowed_path import allowed_path
 from .get_comfy_dir import get_comfy_dir
 
 class ResolvedDirectory(NamedTuple):
