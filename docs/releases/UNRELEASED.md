@@ -34,6 +34,13 @@ Changes after [LF Nodes 5.3.0](5.3.0.md).
   (`heldClearedRegions`: its rule, pixels and box; `heldClearedPixels`; the
   summary's `heldClearedRegions` and `heldClearedFrames`) and said in one
   warning line a run. Its sockets and outputs are unchanged.
+- **Image grid** takes `caption_position` (appended, optional): `overlay`,
+  the default and the behaviour so far, burns each caption into its
+  picture's upper-left corner; `below` sets it in a strip under its cell,
+  every row as tall as its strip, so no caption covers a picture. The
+  receipt's layout records `captionPosition` and `captionHeight`. Titanic:
+  its fixture is not refreshed for the new input (it is appended, so no
+  socket shifts); targeted branch execution through the Workflow Runner.
 
 ## Workflow Runner
 

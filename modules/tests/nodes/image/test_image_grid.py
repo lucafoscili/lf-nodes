@@ -411,3 +411,49 @@ def test_a_title_within_its_limit_is_drawn_whole() -> None:
     band = receipt["layout"]["titleHeight"]
     assert band > 0
     assert not torch.equal(whole[:, :band], cut[:, :band])
+
+
+def test_captions_below_leave_each_picture_whole() -> None:
+    # Captions burnt over a cell's upper-left corner hid what was there (a visitor's helmet on a contact sheet), so a
+    # caption can sit in a strip under its cell instead, the picture untouched.
+    images = torch.cat((_solid(64, 64, (0.5, 0.5, 0.5)), _solid(64, 64, (0.25, 0.25, 0.25))), dim=0)
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 4, "show_headers": False}
+    plain, _, _ = image_grid_module.compose_image_grid(images, **options)
+    below, _, receipt = image_grid_module.compose_image_grid(images, captions=["first", ""], caption_position="below",
+                                                             **options)
+
+    strip = receipt["layout"]["captionHeight"]
+    assert strip > 0
+    assert receipt["layout"]["captionPosition"] == "below"
+    assert below.shape[1] == plain.shape[1] + strip
+    torch.testing.assert_close(below[:, :64], plain[:, :64])
+    assert below[:, 64:64 + strip, :64].max() > 0.5, "the first caption's white text is in its strip"
+    assert below[:, 64:64 + strip, 68:].max() < 0.1, "a blank caption leaves its strip bare"
+
+
+def test_captions_below_grow_every_row() -> None:
+    images = _solid(32, 32, (0.5, 0.5, 0.5), batch=4)
+    matrix = {"columns": [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}],
+              "nodes": [{"id": "r1", "value": "1"}, {"id": "r2", "value": "2"}]}
+    options = {"dataset": matrix, "cell_width": 64, "cell_height": 64, "gap_px": 4, "show_headers": False}
+    plain, _, _ = image_grid_module.compose_image_grid(images, **options)
+    below, _, receipt = image_grid_module.compose_image_grid(images, captions=["a", "b", "c", "d"],
+                                                             caption_position="below", **options)
+    strip = receipt["layout"]["captionHeight"]
+    assert below.shape[1] == plain.shape[1] + 2 * strip
+    assert receipt["items"][2]["placement"]["y"] == 64 + strip + 4
+
+
+def test_overlay_stays_the_default_caption_position() -> None:
+    images = _solid(64, 64, (0.5, 0.5, 0.5), batch=1)
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 0, "show_headers": False, "captions": ["first"]}
+    default, _, receipt = image_grid_module.compose_image_grid(images, **options)
+    overlay, _, _ = image_grid_module.compose_image_grid(images, caption_position="overlay", **options)
+    torch.testing.assert_close(default, overlay)
+    assert receipt["layout"]["captionHeight"] == 0
+
+
+def test_an_unknown_caption_position_is_refused() -> None:
+    with pytest.raises(ValueError, match="caption_position must be one of: overlay, below"):
+        image_grid_module.compose_image_grid(_solid(32, 32, (0.5, 0.5, 0.5)), cell_width=32, cell_height=32,
+                                             caption_position="above")

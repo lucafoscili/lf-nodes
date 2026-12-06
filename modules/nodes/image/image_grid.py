@@ -27,6 +27,9 @@ from ...utils.helpers.ui import cache_generated_preview
 
 GRID_RECEIPT_SCHEMA = "lf.image_grid.receipt.v1"
 GRID_BACKGROUNDS = ["black", "white", "transparent"]
+# Where a caption goes: burnt over its picture's upper-left corner, or in a strip under its cell, the picture whole.
+CAPTION_POSITIONS = ["overlay", "below"]
+_CAPTION_STRIP_MARGIN = 4
 _MAX_TITLE_LENGTH = 128
 _MAX_HEADER_LENGTH = 64
 # Retain the module-local guard seam used by focused allocation-safety tests.
@@ -218,10 +221,13 @@ def compose_image_grid(
     background: str = "black",
     show_headers: bool = True,
     captions: list[str] | None = None,
+    caption_position: str = "overlay",
 ) -> tuple[torch.Tensor, dict, dict]:
     """Render an ordered image list using an LfDataDataset as its matrix schema.
 
-    ``captions`` holds one line per image (blank for none), burnt into its cell's upper-left corner.
+    ``captions`` holds one line per image (blank for none): ``caption_position`` "overlay" burns each into its
+    picture's upper-left corner; "below" sets it in a strip under its cell, every row as tall as its strip, so no
+    caption covers a picture.
     """
     images = normalize_input_image(image)
     if not images:
@@ -241,6 +247,10 @@ def compose_image_grid(
     if background not in GRID_BACKGROUNDS:
         raise ValueError(
             "background must be one of: " + ", ".join(GRID_BACKGROUNDS) + "."
+        )
+    if caption_position not in CAPTION_POSITIONS:
+        raise ValueError(
+            "caption_position must be one of: " + ", ".join(CAPTION_POSITIONS) + "."
         )
     if not isinstance(show_headers, bool):
         raise ValueError("show_headers must be a boolean.")
@@ -309,8 +319,29 @@ def compose_image_grid(
             default=16,
         ) + 16
 
+    caption_chips: list[torch.Tensor | None] = []
+    caption_height = 0
+    if caption_position == "below" and captions is not None:
+        caption_chips = [
+            render_label_chip(
+                caption,
+                max_width=max(1, cell_width - _CAPTION_STRIP_MARGIN * 2),
+                max_height=cell_height,
+                channels=output_channels,
+            )
+            if caption
+            else None
+            for caption in captions
+        ]
+        tallest = max(
+            (int(chip.shape[0]) for chip in caption_chips if chip is not None),
+            default=0,
+        )
+        caption_height = tallest + _CAPTION_STRIP_MARGIN * 2 if tallest else 0
+    row_pitch = cell_height + caption_height
+
     matrix_width = column_count * cell_width + (column_count - 1) * gap_px
-    matrix_height = row_count * cell_height + (row_count - 1) * gap_px
+    matrix_height = row_count * row_pitch + (row_count - 1) * gap_px
     row_header_gap = gap_px if row_header_width else 0
     column_header_gap = gap_px if column_header_height else 0
     body_width = row_header_width + row_header_gap + matrix_width
@@ -389,18 +420,18 @@ def compose_image_grid(
 
     if row_header_width:
         for row, chip in enumerate(row_chips):
-            y = matrix_y + row * (cell_height + gap_px)
+            y = matrix_y + row * (row_pitch + gap_px)
             _paint_opaque_black(
                 grid,
                 x=0,
                 y=y,
                 width=row_header_width,
-                height=cell_height,
+                height=row_pitch,
             )
             if chip is not None:
                 chip = chip.to(device=device, dtype=grid.dtype)
                 chip_x = (row_header_width - int(chip.shape[1])) // 2
-                chip_y = y + (cell_height - int(chip.shape[0])) // 2
+                chip_y = y + (row_pitch - int(chip.shape[0])) // 2
                 grid[
                     :,
                     chip_y : chip_y + chip.shape[0],
@@ -413,7 +444,7 @@ def compose_image_grid(
         row = index // column_count
         column = index % column_count
         cell_x = matrix_x + column * (cell_width + gap_px)
-        cell_y = matrix_y + row * (cell_height + gap_px)
+        cell_y = matrix_y + row * (row_pitch + gap_px)
         source_height = int(source.shape[1])
         source_width = int(source.shape[2])
         source_channels = int(source.shape[3])
@@ -435,7 +466,19 @@ def compose_image_grid(
             :,
         ] = resized
         caption = captions[index] if captions is not None else ""
-        if caption:
+        if caption_chips:
+            chip = caption_chips[index]
+            if chip is not None:
+                chip = chip.to(device=device, dtype=grid.dtype)
+                chip_x = cell_x + (cell_width - int(chip.shape[1])) // 2
+                chip_y = cell_y + cell_height + (caption_height - int(chip.shape[0])) // 2
+                grid[
+                    :,
+                    chip_y : chip_y + chip.shape[0],
+                    chip_x : chip_x + chip.shape[1],
+                    :,
+                ] = chip.unsqueeze(0)
+        elif caption:
             margin = max(1, min(8, target_height // 40))
             chip = render_label_chip(
                 caption,
@@ -487,6 +530,8 @@ def compose_image_grid(
             "columnHeaderHeight": column_header_height,
             "rowHeaderWidth": row_header_width,
             "titleHeight": title_height,
+            "captionPosition": caption_position,
+            "captionHeight": caption_height,
             "gapPx": gap_px,
             "background": background,
             "showHeaders": show_headers,
@@ -617,7 +662,14 @@ class LF_ImageGrid:
                     {
                         "default": "",
                         "multiline": True,
-                        "tooltip": "Optional captions, one line per image in order (blank lines leave a cell bare), burnt into each cell's upper-left corner.",
+                        "tooltip": "Optional captions, one line per image in order (blank lines leave a cell bare), placed as caption_position says.",
+                    },
+                ),
+                "caption_position": (
+                    CAPTION_POSITIONS,
+                    {
+                        "default": "overlay",
+                        "tooltip": "overlay burns each caption into its picture's upper-left corner; below sets it in a strip under its cell, so no caption covers a picture.",
                     },
                 ),
             },
@@ -649,6 +701,9 @@ class LF_ImageGrid:
             gap_px=normalize_list_to_value(kwargs.get("gap_px", 8)),
             background=normalize_list_to_value(kwargs.get("background", "black")),
             show_headers=normalize_list_to_value(kwargs.get("show_headers", True)),
+            caption_position=normalize_list_to_value(
+                kwargs.get("caption_position", "overlay")
+            ),
             captions=parse_captions(
                 normalize_list_to_value(kwargs.get("captions", "")) or "",
                 len(normalize_input_image(raw_images)),
