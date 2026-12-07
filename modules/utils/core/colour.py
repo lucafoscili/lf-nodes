@@ -9,6 +9,10 @@
 
 A float32 array stays float32 through luma and the transfer; Lab and the texel codec work in float64. A scalar comes back
 as a 0-d array, ``float()`` of it a number.
+
+Owns: colour's arithmetic over arrays: Rec. 709 luma (LUMA, luma), sRGB's transfer (linear_light, encoded,
+SRGB_LINEAR_EDGE), CIE XYZ and Lab under D65 (xyz, lab, linear_from_lab) and the 8-bit normal texel codec
+(normal_from_texel, texel_from_normal).
 """
 from __future__ import annotations
 
