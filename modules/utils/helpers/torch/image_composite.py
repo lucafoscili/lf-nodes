@@ -57,17 +57,31 @@ def validate_composite_integer(value: int, name: str, *, minimum: int) -> int:
     return value
 
 
+RESIZE_FILTERS = ("bicubic", "nearest")
+
+
 def resize_composite_image(
     image: torch.Tensor,
     target_height: int,
     target_width: int,
+    *,
+    resize_filter: str = "bicubic",
 ) -> torch.Tensor:
-    """Resize a BHWC image batch, preserving RGBA through premultiplication."""
+    """Resize a BHWC image batch, preserving RGBA through premultiplication.
 
+    ``resize_filter`` "nearest" copies each source texel whole, alpha included, so a map scaled up for inspection
+    shows its texels rather than a blend between them.
+    """
+
+    if resize_filter not in RESIZE_FILTERS:
+        raise ValueError("resize_filter must be one of: " + ", ".join(RESIZE_FILTERS) + ".")
     if image.shape[1:3] == (target_height, target_width):
         return image
 
     channels_first = image.permute(0, 3, 1, 2)
+    if resize_filter == "nearest":
+        resized = F.interpolate(channels_first, size=(target_height, target_width), mode="nearest-exact")
+        return resized.permute(0, 2, 3, 1)
     resize_options = {
         "size": (target_height, target_width),
         "mode": "bicubic",
@@ -218,6 +232,7 @@ def render_label_chip(
 
 __all__ = [
     "MAX_COMPOSITE_PIXELS",
+    "RESIZE_FILTERS",
     "promote_to_rgba",
     "render_label_chip",
     "resize_composite_image",

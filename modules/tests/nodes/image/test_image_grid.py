@@ -486,3 +486,128 @@ def test_an_unknown_caption_position_is_refused() -> None:
     with pytest.raises(ValueError, match="caption_position must be one of: overlay, below"):
         image_grid_module.compose_image_grid(_solid(32, 32, (0.5, 0.5, 0.5)), cell_width=32, cell_height=32,
                                              caption_position="above")
+
+
+def test_a_footer_sits_under_the_grid_and_keeps_every_word() -> None:
+    # A review sheet's footer says what its pictures are not (geometry only, no verdict); it wraps to the grid's
+    # width under the last row, the pictures untouched.
+    images = _solid(64, 64, (0.5, 0.5, 0.5), batch=2)
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 4, "show_headers": False}
+    plain, _, _ = image_grid_module.compose_image_grid(images, **options)
+    footer = "Diagnostics only: a footer far wider than this narrow two-cell grid keeps every word, no verdict."
+    noted, _, receipt = image_grid_module.compose_image_grid(images, footer=footer, **options)
+    _, _, one_line = image_grid_module.compose_image_grid(images, footer="Diagnostics only.", **options)
+
+    band = receipt["layout"]["footerHeight"]
+    assert band > one_line["layout"]["footerHeight"] > 0
+    assert noted.shape[1] == plain.shape[1] + 4 + band
+    torch.testing.assert_close(noted[:, : plain.shape[1]], plain)
+    assert noted[:, -band:].max() > 0.5, "the footer's white text is in its band"
+    assert plain.shape[1] == image_grid_module.compose_image_grid(images, footer="  ", **options)[0].shape[1]
+
+
+def test_nearest_resizing_keeps_each_texel() -> None:
+    # A texel map scaled up for inspection must show its texels, not a bicubic blur between them.
+    checker = _solid(2, 2, (1.0, 0.0, 0.0))
+    checker[0, 0, 1] = torch.tensor([0.0, 0.0, 1.0])
+    checker[0, 1, 0] = torch.tensor([0.0, 0.0, 1.0])
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 0, "show_headers": False}
+    nearest, _, receipt = image_grid_module.compose_image_grid(checker, resize_filter="nearest", **options)
+    bicubic, _, default = image_grid_module.compose_image_grid(checker, **options)
+
+    assert receipt["layout"]["resizeFilter"] == "nearest"
+    assert default["layout"]["resizeFilter"] == "bicubic_antialiased"
+    assert len(torch.unique(nearest[0].reshape(-1, 3), dim=0)) == 2
+    assert len(torch.unique(bicubic[0].reshape(-1, 3), dim=0)) > 2
+    torch.testing.assert_close(nearest[0, :32, :32], _solid(32, 32, (1.0, 0.0, 0.0))[0])
+    with pytest.raises(ValueError, match="resize_filter must be one of: bicubic, nearest"):
+        image_grid_module.compose_image_grid(checker, resize_filter="lanczos", **options)
+
+
+def test_nearest_resizing_keeps_rgba_texels() -> None:
+    texels = _solid(2, 2, (1.0, 0.0, 0.0, 1.0))
+    texels[0, 0, 1] = torch.tensor([0.0, 0.0, 1.0, 0.5])
+    grid, _, _ = image_grid_module.compose_image_grid(texels, resize_filter="nearest", cell_width=32, cell_height=32,
+                                                      gap_px=0, show_headers=False, background="transparent")
+    assert len(torch.unique(grid[0].reshape(-1, 4), dim=0)) == 2
+
+
+def test_row_headers_above_band_each_row_and_wrap_whole() -> None:
+    # A row's label on a review sheet is a sentence (her name, the garment, its state); beside a narrow row it was
+    # clipped, so above puts it in a band over its row, wrapped to the matrix's width, and the rows keep their cells.
+    images = _solid(64, 64, (0.5, 0.5, 0.5), batch=4)
+    matrix = {"columns": [{"id": "a", "title": ""}, {"id": "b", "title": ""}],
+              "nodes": [{"id": "r1", "value": "Human female (cloth robe): rendered, unreviewed by anyone yet"},
+                        {"id": "r2", "value": "Night Elf female"}]}
+    options = {"dataset": matrix, "cell_width": 64, "cell_height": 64, "gap_px": 4}
+    above, _, receipt = image_grid_module.compose_image_grid(images, row_header_position="above", **options)
+    side, _, beside = image_grid_module.compose_image_grid(images, **options)
+
+    layout = receipt["layout"]
+    assert layout["rowHeaderPosition"] == "above" and beside["layout"]["rowHeaderPosition"] == "side"
+    assert layout["rowHeaderWidth"] == 0 and beside["layout"]["rowHeaderWidth"] > 0
+    band = layout["rowBandHeight"]
+    assert band > 24, "the long label wraps to more than one line"
+    assert above.shape[2] == 2 * 64 + 4
+    first, third = receipt["items"][0]["placement"], receipt["items"][2]["placement"]
+    assert third["y"] - first["y"] == band + 64 + 4
+    assert above[:, first["y"] - band : first["y"]].max() > 0.5, "the first row's label is in its band"
+    sentence = "Human female (cloth robe of the long winter): rendered and fitted, unreviewed by anyone yet"
+    assert len(sentence) > 64
+    whole_rows = {**matrix, "nodes": [{"id": "r1", "value": sentence}, matrix["nodes"][1]]}
+    cut_rows = {**matrix, "nodes": [{"id": "r1", "value": sentence[:64]}, matrix["nodes"][1]]}
+    whole, _, kept = image_grid_module.compose_image_grid(images, row_header_position="above",
+                                                         **{**options, "dataset": whole_rows})
+    cut, _, _ = image_grid_module.compose_image_grid(images, row_header_position="above",
+                                                     **{**options, "dataset": cut_rows})
+    assert whole.shape != cut.shape or not torch.equal(whole, cut), "a band keeps its label past 64 characters"
+    with pytest.raises(ValueError, match="row_header_position must be one of: side, above"):
+        image_grid_module.compose_image_grid(images, row_header_position="below", **options)
+
+
+def test_long_captions_below_wrap_whole() -> None:
+    # A cell's caption below names why it failed, a sentence past 64 characters: it wraps in its strip, every word.
+    images = _solid(64, 64, (0.5, 0.5, 0.5), batch=1)
+    caption = "render failed: the receiver's skin has no weights for the helm bone, see summary.json for it"
+    assert len(caption) > 64
+    options = {"cell_width": 64, "cell_height": 64, "gap_px": 0, "show_headers": False, "caption_position": "below"}
+    whole, _, receipt = image_grid_module.compose_image_grid(images, captions=[caption], **options)
+    _, _, short = image_grid_module.compose_image_grid(images, captions=["render failed"], **options)
+
+    assert receipt["items"][0]["caption"] == caption
+    assert receipt["layout"]["captionHeight"] > short["layout"]["captionHeight"]
+    assert image_grid_module.parse_captions(caption, 1) == [caption]
+
+
+def test_long_column_headers_wrap_whole() -> None:
+    images = _solid(64, 64, (0.5, 0.5, 0.5), batch=2)
+    # A column's header beside its narrow cell was clipped to the cell's width; it wraps instead, every word.
+    matrix = {"columns": [{"id": "a", "title": "claws " * 5}, {"id": "b", "title": "claws"}],
+              "nodes": [{"id": "r", "value": ""}]}
+    _, _, wrapped = image_grid_module.compose_image_grid(images, dataset=matrix, cell_width=64, cell_height=64)
+    short = {**matrix, "columns": [{"id": "a", "title": "claws"}, {"id": "b", "title": "claws"}]}
+    _, _, one = image_grid_module.compose_image_grid(images, dataset=short, cell_width=64, cell_height=64)
+    assert wrapped["layout"]["columnHeaderHeight"] > one["layout"]["columnHeaderHeight"]
+
+
+def test_the_node_passes_footer_bands_and_filter_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = {}
+    real = image_grid_module.compose_image_grid
+
+    def spy(image, **kwargs):
+        seen.update(kwargs)
+        return real(image, **kwargs)
+
+    monkeypatch.setattr(image_grid_module, "compose_image_grid", spy)
+    monkeypatch.setattr(image_grid_module, "safe_send_sync", lambda *args, **kwargs: None)
+    monkeypatch.setattr(image_grid_module, "cache_generated_preview",
+                        lambda image: SimpleNamespace(url="/view?filename=x.png"))
+    schema = image_grid_module.LF_ImageGrid.INPUT_TYPES()["optional"]
+    assert schema["row_header_position"][0] == ["side", "above"]
+    assert schema["resize_filter"][0] == ["bicubic", "nearest"]
+    result = image_grid_module.LF_ImageGrid().on_exec(
+        image=[_solid(32, 32, (0.5, 0.5, 0.5))], cell_width=[32], cell_height=[32], gap_px=[0],
+        background=["black"], show_headers=[True], title=[""], footer=["A note."],
+        row_header_position=["above"], resize_filter=["nearest"], node_id=["1"])
+    assert (seen["footer"], seen["row_header_position"], seen["resize_filter"]) == ("A note.", "above", "nearest")
+    assert result["result"][2]["layout"]["footerHeight"] > 0
