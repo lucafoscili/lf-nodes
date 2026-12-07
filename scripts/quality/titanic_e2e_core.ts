@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 export type GateOutcome = 'PASS' | 'FAIL' | 'BLOCKED' | 'SKIPPED' | 'ABORTED';
@@ -135,6 +136,19 @@ export interface FixturePromptBinding {
  * workflow reads, and every prompt reads them from here, input-relative.
  */
 export const TITANIC_STAGE_FOLDER = 'lf-titanic';
+
+/**
+ * How long the input folder's probe may take to come back through /view: an input folder on an external volume
+ * waking from idle answered the first read past 10 s (5.4.0's release run).
+ */
+export const PROBE_VIEW_TIMEOUT_MS = 60_000;
+
+/**
+ * Remove a staged file or folder. On Windows ComfyUI's /view may hold a file it served open for an instant, and an
+ * unlink is refused (EBUSY, EPERM) until it closes, so the removal tries again for up to 5 s before it throws.
+ */
+export const removeStaged = (path: string): Promise<void> =>
+  rm(path, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 
 /** Each pack file or folder the workflow reads (pack-relative) and its copy's place in the stage folder. */
 export const TITANIC_STAGED_SOURCES: ReadonlyArray<{ source: string; staged: string }> = [

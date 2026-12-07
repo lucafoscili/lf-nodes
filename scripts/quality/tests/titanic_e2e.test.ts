@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, posix, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +30,7 @@ import {
   findComfyArgv,
   normalizeExecutionTargetIds,
   parseQueueSnapshot,
+  removeStaged,
   requiredFlagsForResourceClass,
   resolveComfyInputDir,
   selectOwnedSubmissionPromptId,
@@ -1102,6 +1105,25 @@ describe('Titanic staged fixtures', () => {
     expect(stagedInputPath('scripts/quality/fixtures/titanic-cpu-other/x.png')).toBeNull();
     expect(stagedInputPath('modules/nodes/seeds')).toBeNull();
   });
+
+  it('removes a staged file the server still holds open for an instant, as ComfyUI\'s /view does on Windows', async () => {
+    // Python opens a file without FILE_SHARE_DELETE, so on Windows its unlink is refused (EBUSY or EPERM) until the
+    // handle closes: the input folder's probe, read back through /view, was refused that way (5.4.0's release run).
+    const file = resolvePath(mkdtempSync(resolvePath(tmpdir(), 'lf-titanic-held-')), 'probe.txt');
+    writeFileSync(file, 'probe');
+    const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+    const holder = spawn(python, ['-c', 'import sys, time\nf = open(sys.argv[1])\nprint("held", flush=True)\n'
+      + 'time.sleep(0.6)\nf.close()', file]);
+    const closed = new Promise((done) => holder.on('close', done));
+    await new Promise<void>((held, failed) => {
+      holder.stdout.on('data', (chunk) => String(chunk).includes('held') && held());
+      holder.on('error', failed);
+      holder.on('close', (code) => failed(new Error(`the holder exited (${code}) before it held the file`)));
+    });
+    await removeStaged(file);
+    expect(existsSync(file)).toBe(false);
+    await closed;
+  }, 20_000);
 
   it('finds ComfyUI\'s input folder from its argv and fails loudly when it cannot', () => {
     const comfy = resolvePath('/srv/comfy');

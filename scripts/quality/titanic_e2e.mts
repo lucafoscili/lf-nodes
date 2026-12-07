@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -40,6 +40,8 @@ import {
   validateEditorClientBinding,
   validateLifecycleModelFixture,
   validateLoadedModelFixture,
+  PROBE_VIEW_TIMEOUT_MS,
+  removeStaged,
   TITANIC_STAGE_FOLDER,
   TITANIC_STAGED_SOURCES,
   type ExecutionTrace,
@@ -391,18 +393,18 @@ const stageFixtures = async (comfyUrl: string, inputDir: string, manifest: Titan
   let served: string;
   try {
     const query = new URLSearchParams({ filename: probe, subfolder: TITANIC_STAGE_FOLDER, type: 'input' });
-    const response = await fetch(`${comfyUrl}/view?${query}`, { signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(`${comfyUrl}/view?${query}`, { signal: AbortSignal.timeout(PROBE_VIEW_TIMEOUT_MS) });
     served = response.ok ? await response.text() : `HTTP ${response.status}`;
   } catch (error) {
     served = String(error);
   } finally {
-    await rm(join(stageRoot, probe), { force: true });
+    await removeStaged(join(stageRoot, probe));
   }
   if (served !== token) {
     throw new Error(`${inputDir} is not the input folder of the ComfyUI at ${comfyUrl}: its /view did not serve ` +
       `a probe written to ${stageRoot} (${served.slice(0, 120)}); pass --comfy-input-dir`);
   }
-  await rm(stageRoot, { recursive: true, force: true });
+  await removeStaged(stageRoot);
   for (const { source, staged } of TITANIC_STAGED_SOURCES) {
     const target = join(stageRoot, staged);
     await mkdir(dirname(target), { recursive: true });
