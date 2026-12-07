@@ -96,6 +96,18 @@ def test_process_image_writes_nothing_outside_the_roots(image_api, host, monkeyp
     assert list(host["elsewhere"].iterdir()) == []
 
 
+def test_process_image_reads_a_rooted_subfolder_as_rooted_on_every_system(image_api, host, monkeypatch) -> None:
+    # A leading separator was stripped, so on Linux the absolute subfolder above became temp's own subfolder and the
+    # write went through (publish run 47775905012); "/x" is rooted on Windows too, at the drive of the type's folder.
+    rooted = "/" + host["elsewhere"].as_posix().split(":", 1)[-1].lstrip("/")
+    settings = {"subfolder": rooted, "filename": "out.png", "resource_type": "temp"}
+
+    response, _filtered = _process(image_api, host, monkeypatch, subfolder="", settings=settings)
+
+    assert response.status == 403
+    assert not any(host["temp"].rglob("out.png"))
+
+
 def test_process_image_writes_a_named_file_into_a_subfolder_of_its_type(image_api, host, monkeypatch) -> None:
     settings = {"subfolder": "edits", "filename": "out.png", "resource_type": "temp"}
 

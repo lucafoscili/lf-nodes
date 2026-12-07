@@ -147,6 +147,15 @@ def test_a_path_the_system_cannot_resolve_is_refused(host, value):
     with pytest.raises(PathOutsideRoots, match="^dir: "):
         allowed_path(value, what="dir")
     assert not inside_roots(value)
+
+
+@pytest.mark.parametrize("value", ["x" * 256, "clips/" + "x" * 256 + "/a.png", "a/" * 2100],
+                         ids=["name", "nested-name", "path"])
+def test_a_name_or_path_no_system_can_hold_is_refused_everywhere(host, value):
+    # POSIX resolves these without a word (publish run 47775905012: "long" and "deep" were not refused on Linux)
+    with pytest.raises(PathOutsideRoots, match="is no path this system can resolve"):
+        allowed_path(value, what="dir")
+    assert not inside_roots(host["input"] / value)
 # endregion
 
 

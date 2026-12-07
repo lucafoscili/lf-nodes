@@ -18,8 +18,11 @@ CORE = LF_NODES_ROOT / "modules" / "utils" / "core"
 # The packages on the way to the core, which a core module may load besides numpy and its siblings
 PATH_TO_CORE = {"modules", "modules.utils", "modules.utils.core"}
 
+# numpy is imported before the count starts, so what numpy itself loads (Linux wheels' cython_runtime and
+# _cython_3_0_8, which the Windows wheel does not) is never charged to a core module.
 PROBE = """
 import json, sys
+import numpy
 before = set(sys.modules)
 sys.path.insert(0, sys.argv[1])
 import importlib

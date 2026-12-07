@@ -291,7 +291,9 @@ async def process_image(request):
 
         custom_subfolder_raw = settings.get("subfolder")
         if isinstance(custom_subfolder_raw, str) and custom_subfolder_raw.strip():
-            normalized_subfolder = os.path.normpath(custom_subfolder_raw.strip()).strip("\\/")
+            # Only trailing separators go: a leading one is a POSIX root, kept so the check below sees the path as
+            # absolute there too (stripped, /tmp/x became temp/tmp/x on Linux and drive-qualified C:/x was refused).
+            normalized_subfolder = os.path.normpath(custom_subfolder_raw.strip()).rstrip("\\/")
             if normalized_subfolder.startswith(".."):
                 return web.Response(status=400, text="Invalid subfolder path.")
             # Joined to the type's folder, a drive-qualified or absolute subfolder replaces it: either branch below

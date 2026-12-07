@@ -36,10 +36,19 @@ class PathOutsideRoots(ValueError):
     """A path a node or route was given lies outside every folder LF Nodes may touch, or is no path at all."""
 
 
+_MAX_NAME = 255
+_MAX_PATH = 4096
+"""The longest name and path any system ComfyUI runs on can hold (NAME_MAX and Linux's PATH_MAX). Windows refuses
+to resolve a longer one; POSIX resolves it without a word and fails only when it is opened, so both refuse it here."""
+
+
 def _resolved(path: PathText) -> Optional[Path]:
     """``path`` resolved (links followed, ``..`` collapsed), or None when it cannot be (a NUL, too long)."""
     try:
-        return Path(path).resolve()
+        given = Path(path)
+        if len(str(given)) > _MAX_PATH or any(len(part) > _MAX_NAME for part in given.parts):
+            return None
+        return given.resolve()
     except (OSError, ValueError, TypeError, RuntimeError):
         return None
 
