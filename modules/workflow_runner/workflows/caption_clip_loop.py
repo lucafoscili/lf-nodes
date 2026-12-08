@@ -16,9 +16,10 @@ import math
 from pathlib import Path
 from typing import Any, Dict
 
+from ...utils.constants import IMAGE_FILE_EXTENSIONS
 from ..services.registry import InputValidationError, WorkflowCardPresentation, WorkflowCell, WorkflowNode
+from .utils import resolve_upload_paths
 
-FRAME_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 MOST_FRAMES = 16  # a sheet past four rows of four shrinks each frame past what a vision model reads
 SHEET_LONGEST = 512  # a sheet cell's longer side, in pixels
 DEFAULT_FPS = 4.0
@@ -96,13 +97,14 @@ def _choice(inputs: Dict[str, Any], field_id: str, options: tuple[str, ...]) -> 
 
 
 def _frames(inputs: Dict[str, Any]) -> tuple[Path, list[Path]]:
-    folder = inputs.get("dir", "")
-    if not isinstance(folder, str) or not folder.strip():
+    """The clip's folder, inside the folders LF Nodes may read (a relative one in ComfyUI's input), and its frames as
+    LF Load Images reads them: its own image extensions, so the sheet's matrix counts what it loads."""
+    if not isinstance(inputs.get("dir"), str):
         raise InputValidationError("dir")
-    folder = Path(folder.strip())
-    if not folder.is_absolute() or not folder.is_dir():
+    folder = Path(resolve_upload_paths(inputs, "dir")[0])
+    if not folder.is_dir():
         raise InputValidationError("dir")
-    frames = sorted(path for path in folder.iterdir() if path.suffix.lower() in FRAME_SUFFIXES)
+    frames = sorted(path for path in folder.iterdir() if path.suffix.lower() in IMAGE_FILE_EXTENSIONS)
     if not 1 <= len(frames) <= MOST_FRAMES:
         raise ValueError(f"{folder} holds {len(frames)} frames: a clip's sheet takes 1 to {MOST_FRAMES}")
     return folder, frames
@@ -168,9 +170,10 @@ def _build_workflow() -> WorkflowNode:
     graph = json.loads(graph_path.read_text(encoding="utf-8"))
     inputs = [
         WorkflowCell(id="dir", node_id="frames", shape="textfield", value="The clip's frames",
-                     description=f"The absolute path of a folder of one clip's frames, in name order (1 to "
-                                 f"{MOST_FRAMES}, filling the sheet's rows), inside ComfyUI's input, output or temp "
-                                 "folders or one listed in lf_nodes_roots.txt.",
+                     description=f"A folder of one clip's frames ({', '.join(IMAGE_FILE_EXTENSIONS)}; 1 to "
+                                 f"{MOST_FRAMES}, filling the sheet's rows, in the order Load Images reads them), "
+                                 "inside ComfyUI's input, output or temp folders or one listed in lf_nodes_roots.txt; "
+                                 "a relative path is read from the input folder.",
                      props={"lfLabel": "The clip's frames"}),
         _cell("fps", "loop", "Loop pace", "The loop's frames a second: slow by default, so a few frames sampled over "
               "a whole clip read as a flipbook.", str(DEFAULT_FPS),

@@ -7,10 +7,13 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
+from modules.tests.path_roots import open_root
+from modules.utils.allowed_path import PathOutsideRoots
 from modules.workflow_runner.services.lifecycle import build_output_manifest
 from modules.workflow_runner.services.registry import InputValidationError
 from modules.workflow_runner.workflows import _WORKFLOW_MODULES
 from modules.workflow_runner.workflows import caption_clip_loop as clip
+from modules.workflow_runner.workflows import utils as workflow_utils
 
 NATIVE = "http://127.0.0.1:1234/api/v1/chat"
 
@@ -22,6 +25,22 @@ def lm_studio(monkeypatch):
     settings = SimpleNamespace(WORKFLOW_RUNNER_LMS_ENDPOINT=NATIVE)
     monkeypatch.setattr(config, "get_settings", lambda: settings)
     return settings
+
+
+@pytest.fixture(autouse=True)
+def comfy_folders(tmp_path, monkeypatch):
+    """ComfyUI's input, temp and output folders under the test's own, which is opened to LF Nodes as a user lists a
+    folder in lf_nodes_roots.txt."""
+    import folder_paths
+
+    roots = {kind: tmp_path / "comfy" / kind for kind in ("input", "temp", "output")}
+    for kind, root in roots.items():
+        root.mkdir(parents=True)
+        monkeypatch.setattr(folder_paths, f"get_{kind}_directory", lambda root=root: str(root))
+    monkeypatch.setattr(workflow_utils, "_comfy_image_directories", lambda: tuple(roots.items()))
+    monkeypatch.setattr(folder_paths, "folder_names_and_paths", {}, raising=False)
+    open_root(monkeypatch, tmp_path)
+    return roots
 
 
 def _frames(folder, count, size=(288, 512)):
@@ -105,8 +124,8 @@ def test_the_callers_words_pace_format_and_sheet_are_honoured(tmp_path) -> None:
 
 @pytest.mark.parametrize("given", [
     {},
-    {"dir": "relative/folder"},
-    {"dir": "{missing}"},
+    {"dir": 7},
+    {"dir": "{frame}"},
     {"dir": "{folder}", "fps": "fast"},
     {"dir": "{folder}", "fps": 0},
     {"dir": "{folder}", "fps": 51},
@@ -120,7 +139,7 @@ def test_the_callers_words_pace_format_and_sheet_are_honoured(tmp_path) -> None:
 ])
 def test_what_it_cannot_honour_is_refused_by_its_input(tmp_path, given) -> None:
     folder = _frames(tmp_path / "a", 8)
-    filled = {key: value.format(folder=folder, missing=tmp_path / "missing") if isinstance(value, str) else value
+    filled = {key: value.format(folder=folder, frame=folder / "frame-001.png") if isinstance(value, str) else value
               for key, value in given.items()}
     with pytest.raises(InputValidationError):
         _configured(filled)
@@ -133,6 +152,38 @@ def test_frames_the_sheet_cannot_hold_are_refused_by_name(tmp_path) -> None:
         _configured({"dir": str(_frames(tmp_path / "none", 0))})
     with pytest.raises(ValueError, match="holds 20 frames"):
         _configured({"dir": str(_frames(tmp_path / "many", 20))})
+
+
+def test_its_frames_are_what_load_images_reads(tmp_path) -> None:
+    # the cold reader (8 December 2026): .webp frames passed and Load Images read none; a stray .gif it reads was not
+    # counted, so the sheet's matrix and the frames disagreed
+    webp = tmp_path / "webp"
+    webp.mkdir()
+    for n in range(8):
+        Image.new("RGB", (64, 64)).save(webp / f"frame-{n}.webp")
+    with pytest.raises(ValueError, match="holds 0 frames"):
+        _configured({"dir": str(webp)})
+    mixed = _frames(tmp_path / "mixed", 7)
+    Image.new("RGB", (288, 512)).save(mixed / "frame-008.gif")
+    assert len(_configured({"dir": str(mixed)})["sheet"]["inputs"]["dataset"]["nodes"]) == 2, "eight, four a row"
+
+
+def test_a_folder_outside_the_folders_lf_nodes_may_read_is_refused_before_it_is_listed(tmp_path_factory) -> None:
+    elsewhere = _frames(tmp_path_factory.mktemp("elsewhere") / "clip", 8)
+    with pytest.raises(PathOutsideRoots):
+        _configured({"dir": str(elsewhere)})
+
+
+def test_a_folder_that_is_not_there_is_refused_naming_it(tmp_path) -> None:
+    for missing in (tmp_path / "missing", "relative/missing/folder"):
+        with pytest.raises(FileNotFoundError, match="missing"):
+            _configured({"dir": str(missing)})
+
+
+def test_a_relative_folder_is_read_from_comfys_input(comfy_folders) -> None:
+    _frames(comfy_folders["input"] / "clips" / "wave", 4)
+    graph = _configured({"dir": "clips/wave"})
+    assert graph["frames"]["inputs"]["dir"] == str((comfy_folders["input"] / "clips" / "wave").resolve())
 
 
 def test_an_endpoint_that_cannot_turn_reasoning_off_is_refused(tmp_path, lm_studio) -> None:
