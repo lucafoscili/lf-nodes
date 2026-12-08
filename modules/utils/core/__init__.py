@@ -5,4 +5,5 @@ any Python can import it from disk without ComfyUI, torch or the rest of the nod
 it, and so may a project's own tools. ``modules/tests/utils/core/test_core_standalone.py`` keeps it so.
 
 - ``colour``: Rec. 709 luma, sRGB's transfer both ways, CIE XYZ and Lab under D65, the 8-bit normal texel codec.
+- ``viterbi``: a hidden Markov model's most likely state path over sparse transitions, the dense decode's own path.
 """

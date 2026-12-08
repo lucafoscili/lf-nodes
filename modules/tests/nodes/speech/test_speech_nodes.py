@@ -181,6 +181,69 @@ def test_prosody_of_a_recording_without_voice_names_no_pitch():
     assert silent["pitch_range_semitones"] is None and silent["energy_range_db"] is None
 
 
+def gliding(rate=16000):
+    """A voice-like line: a glide with vibrato, an octave leap, noise between and a hard stop: what moves pyin's states
+    far, and back to silence."""
+    rng = np.random.default_rng(5)
+    time = np.arange(int(1.5 * rate)) / rate
+    hertz = np.where(time < 0.7, 150 + 60 * time + 6 * np.sin(2 * np.pi * 5 * time), 420.0)
+    voice = 0.3 * np.sin(2 * np.pi * np.cumsum(hertz) / rate) * (time < 1.2)
+    return (voice + 0.01 * rng.standard_normal(time.size)).astype(np.float32)
+
+
+@pytest.mark.parametrize("samples", [gliding(), pitched((0.6, 220, 0.3), (0.6, 440, 0.3))[0].numpy()],
+                         ids=["gliding voice", "clean octave"])
+def test_prosody_decodes_pyin_through_the_sparse_viterbi_to_librosas_own_path(monkeypatch, samples):
+    """8 December 2026: librosa's dense decode of pyin's 870 states took nine tenths of a
+    reading, 71 of the 85 minutes 2,237 lines took. pyin decodes through the core's sparse one, to the same path."""
+    librosa = prosody.require()
+    from modules.utils.core import viterbi
+
+    dense = librosa.sequence.viterbi
+    decode, calls = viterbi.decode, []
+    monkeypatch.setattr(viterbi, "decode", lambda *args: calls.append((args, decode(*args))) or calls[-1][1])
+    pitch, voiced = prosody._pitch(librosa, samples)
+    assert len(calls) == 1, "pyin decoded through the core's sparse Viterbi"
+    assert librosa.sequence.viterbi is dense, "librosa's own decode is back once read"
+    (log_prob, log_trans, log_init), path = calls[0]
+    own_path, _ = librosa.sequence._viterbi(log_prob, log_trans, log_init)
+    assert np.array_equal(path, own_path), "every state, the unvoiced pitch bins too"
+    own_pitch, own_voiced, _ = librosa.pyin(samples, fmin=prosody.LOWEST_HZ, fmax=prosody.HIGHEST_HZ,
+                                            sr=prosody.RATE, frame_length=prosody.FRAME, hop_length=prosody.HOP)
+    assert np.array_equal(voiced, own_voiced) and np.array_equal(pitch, own_pitch, equal_nan=True)
+
+
+def test_prosody_warns_when_librosas_pyin_no_longer_decodes_through_its_viterbi(monkeypatch, caplog):
+    """A librosa whose pyin decodes elsewhere still reads, at its own pace, and says so."""
+    librosa = prosody.require()
+    frames = 12
+    monkeypatch.setattr(librosa, "pyin", lambda *_args, **_kwargs: (np.full(frames, 220.0), np.ones(frames, bool),
+                                                                     np.ones(frames)))
+    with caplog.at_level("WARNING", logger=prosody.__name__):
+        reading = prosody.prosody(*pitched((0.1, 220, 0.3)))
+    assert reading["pitch_median_hz"] == 220.0
+    assert "no longer decodes through librosa.sequence.viterbi" in caplog.text
+
+
+def test_prosody_leaves_another_threads_decode_to_librosa(monkeypatch):
+    """While a reading lends librosa its decode, another thread's call is librosa's own, checks and all."""
+    import threading
+
+    librosa = prosody.require()
+    seen = {}
+
+    def pyin(*_args, **_kwargs):
+        other = threading.Thread(target=lambda: seen.update(
+            states=librosa.sequence.viterbi(np.full((2, 3), 0.5), np.array([[1.0, 0.0], [0.0, 1.0]]))))
+        other.start(), other.join()
+        frames = 12
+        return np.full(frames, 220.0), np.ones(frames, bool), np.ones(frames)
+
+    monkeypatch.setattr(librosa, "pyin", pyin)
+    prosody.prosody(*pitched((0.1, 220, 0.3)))
+    assert seen["states"].dtype == np.uint16, "librosa's own decode answered the other thread"
+
+
 def test_match_without_librosa_refuses_before_any_model_runs(monkeypatch):
     ran = []
     monkeypatch.setattr(models, "speaker_similarity", lambda *args, **kwargs: ran.append("speaker"))

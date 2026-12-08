@@ -4,12 +4,24 @@ Pitch is librosa's probabilistic YIN, read every 10 ms; a frame counts when YIN 
 `LOUD_DB` of the recording's loudest frame, so breaths, room tone and silence never pass for a quiet syllable. Ranges
 are the 5th to 95th percentile, so one stray frame does not set them. librosa is imported only here, when a recording
 is read.
+
+pyin's hidden Markov model weighs 870 pitch and voicing states against one another every 10 ms, and librosa's dense
+Viterbi decode of it took nine tenths of a reading: 71 of the 85 minutes 2,237 lines (5.7 hours of speech) took on 4
+December 2026. Its moves reach 41 pitch bins at most, so pyin decodes here through the core's sparse ``decode``, which
+finds the dense decode's very path (the same lines in 18 minutes, every reading as before); `_pitch` lends it to
+librosa for the call, and logs a warning when librosa's pyin no longer decodes through it (its reading then at librosa's
+own pace).
 """
 
 from __future__ import annotations
 
+import logging
+import threading
+
 import numpy as np
 import torch
+
+from ...core import viterbi
 
 RATE = 16000
 HOP = 160  # 10 ms
@@ -17,6 +29,8 @@ FRAME = 1024  # 64 ms: two periods of the lowest pitch read
 LOWEST_HZ, HIGHEST_HZ = 65.0, 800.0
 LOUD_DB = 40.0
 FEWEST_FRAMES = 5  # voiced frames below which no pitch is read
+_LENT = threading.Lock()  # one pyin at a time holds librosa's decode swapped
+_LOG = logging.getLogger(__name__)
 
 
 def _span(values: np.ndarray) -> float:
@@ -33,6 +47,42 @@ def require():
     return librosa
 
 
+def _pitch(librosa, samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """pyin's pitch and voiced flags of `samples`, its states decoded by the core's sparse Viterbi in place of
+    librosa's dense one (the same path, the same log-likelihoods as librosa's ``sequence.viterbi`` makes of them).
+    Another thread's decode meanwhile, or one asking its log-likelihood, is librosa's own. Where librosa's pyin no
+    longer decodes through ``librosa.sequence.viterbi``, its own reading stands and a warning names librosa's version."""
+    sequence = librosa.sequence
+    dense = sequence.viterbi
+    reader = threading.get_ident()
+    decoded = []
+
+    def sparse(prob, transition, *, p_init=None, return_logp=False):
+        if return_logp or threading.get_ident() != reader:
+            return dense(prob, transition, p_init=p_init, return_logp=return_logp)
+        epsilon = librosa.util.tiny(prob)
+        states, steps = prob.shape[-2:]
+        if p_init is None:
+            p_init = np.full(states, 1.0 / states)
+        log_trans, log_init = np.log(transition + epsilon), np.log(p_init + epsilon)
+        paths = [viterbi.decode(each.T, log_trans, log_init)
+                 for each in np.log(prob + epsilon).reshape(-1, states, steps)]
+        decoded.append(len(paths))
+        return np.stack(paths).reshape(prob.shape[:-2] + (steps,))
+
+    with _LENT:
+        sequence.viterbi = sparse
+        try:
+            pitch, voiced, _ = librosa.pyin(samples, fmin=LOWEST_HZ, fmax=HIGHEST_HZ, sr=RATE, frame_length=FRAME,
+                                            hop_length=HOP)
+        finally:
+            sequence.viterbi = dense
+    if not decoded:
+        _LOG.warning("librosa %s's pyin no longer decodes through librosa.sequence.viterbi, so its pitch was read at its "
+                     "own dense pace, several times slower: prosody._pitch needs its new seam.", librosa.__version__)
+    return pitch, voiced
+
+
 def prosody(waveform: torch.Tensor, rate: int) -> dict:
     """The pitch (its median in hertz, its range and spread in semitones about that median) and the loudness range (in
     decibels) of `waveform`'s voiced frames, and the share of its frames that are voiced. A recording with fewer than
@@ -41,8 +91,7 @@ def prosody(waveform: torch.Tensor, rate: int) -> dict:
     from .audio import resampled
 
     samples = resampled(waveform, rate, RATE).numpy().astype(np.float32)
-    pitch, voiced, _ = librosa.pyin(samples, fmin=LOWEST_HZ, fmax=HIGHEST_HZ, sr=RATE, frame_length=FRAME,
-                                    hop_length=HOP)
+    pitch, voiced = _pitch(librosa, samples)
     loudness = librosa.feature.rms(y=samples, frame_length=FRAME, hop_length=HOP)[0]
     frames = min(len(pitch), len(loudness))
     pitch, voiced, loudness = pitch[:frames], voiced[:frames], loudness[:frames]

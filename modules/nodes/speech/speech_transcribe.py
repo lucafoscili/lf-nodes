@@ -72,8 +72,9 @@ class LF_SpeechTranscribe:
             prosody.require()
         asr_revision = models.revision_of(models.RECOGNIZERS, asr_model, asr_revision)
         root, files = recordings_in(dir, bool(subdir))
-        # One step per recording heard, and one more per recording's prosody read (librosa's pyin on the CPU, the
-        # slower half: 4 December 2026, 71 of 85 minutes for 2,237 lines); ComfyUI's interrupt is heard before each.
+        # One step per recording heard, and one more per recording's prosody read (librosa's pyin on the CPU: 4
+        # December 2026, 71 of 85 minutes for 2,237 lines, 18 with its decode sparse); ComfyUI's interrupt is heard
+        # before each.
         steps = ProgressSteps(len(files) * (2 if with_prosody else 1))
         read_back = []
 
