@@ -1,0 +1,121 @@
+{
+  "frames": {
+    "inputs": {
+      "dir": "",
+      "subdir": false,
+      "strip_ext": true,
+      "load_cap": 0,
+      "dummy_output": false,
+      "cache_images": false,
+      "copy_into_input_dir": false
+    },
+    "class_type": "LF_LoadImages",
+    "_meta": {"title": "The clip's frames"}
+  },
+  "loop": {
+    "inputs": {
+      "image": ["frames", 0],
+      "fps": 4.0,
+      "pad": "loop",
+      "length": "longest",
+      "frame_count": 0,
+      "columns": 1,
+      "cell_width": 0,
+      "cell_height": 0,
+      "gap_px": 0,
+      "background": "#000000",
+      "placement": "fit",
+      "stand_height": 256,
+      "save_webp": true,
+      "webp_quality": 90,
+      "save_gif": false,
+      "save_mp4": false,
+      "filename_prefix": "LF_Nodes/CaptionClipLoop/loop",
+      "atlases": "",
+      "captions": "",
+      "title": "",
+      "ui_widget": {}
+    },
+    "class_type": "LF_AnimatedGrid",
+    "_meta": {"title": "Its loop"}
+  },
+  "sheet": {
+    "inputs": {
+      "image": ["frames", 1],
+      "cell_width": 512,
+      "cell_height": 512,
+      "gap_px": 4,
+      "background": "black",
+      "show_headers": false,
+      "title": "",
+      "dataset": "",
+      "captions": ""
+    },
+    "class_type": "LF_ImageGrid",
+    "_meta": {"title": "Its frames on one sheet"}
+  },
+  "model": {
+    "inputs": {
+      "model": "",
+      "url": "",
+      "timeout": 300
+    },
+    "class_type": "LF_LMSLoadModel",
+    "_meta": {"title": "Load the model"}
+  },
+  "caption": {
+    "inputs": {
+      "prompt": "These {frames} frames, left to right then top to bottom, are one clip, sampled evenly from its start to its end. Describe in one or two plain sentences what happens over the clip: who or what moves, how, and where to. Describe the motion only, not the look of things.",
+      "url": "",
+      "system_message": "",
+      "image": ["sheet", 0],
+      "model": ["model", 0],
+      "temperature": 0.2,
+      "max_tokens": 4096,
+      "timeout": 300,
+      "reasoning": "off"
+    },
+    "class_type": "LF_LocalChatCompletions",
+    "_meta": {"title": "What happens"}
+  },
+  "name": {
+    "inputs": {
+      "prompt": ["caption", 0],
+      "url": "",
+      "system_message": "You name short clips. Given what one clip shows, answer with its name in two to five lower-case words, the way an editor would name it: wave hello, door swings open, ball bounces twice. Answer with the name alone.",
+      "model": ["model", 0],
+      "temperature": 0.2,
+      "max_tokens": 64,
+      "timeout": 120,
+      "reasoning": "off"
+    },
+    "class_type": "LF_LocalChatCompletions",
+    "_meta": {"title": "Its name"}
+  },
+  "release": {
+    "inputs": {
+      "prompt": ["name", 0],
+      "instance_id": ["model", 0],
+      "url": "",
+      "timeout": 120
+    },
+    "class_type": "LF_LMSUnloadModel",
+    "_meta": {"title": "Let the model go"}
+  },
+  "caption_out": {
+    "inputs": {
+      "string": ["caption", 0],
+      "ui_widget": ""
+    },
+    "class_type": "LF_DisplayString",
+    "_meta": {"title": "What happens"}
+  },
+  "name_out": {
+    "inputs": {
+      "string": ["release", 0],
+      "ui_widget": ""
+    },
+    "class_type": "LF_DisplayString",
+    "_meta": {"title": "Its name"}
+  }
+}

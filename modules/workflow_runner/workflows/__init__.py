@@ -38,6 +38,7 @@ class _WorkflowDefinitionWithProvenance:
 
 _WORKFLOW_MODULES: Sequence[str] = (
     "cardinal_turnaround",
+    "caption_clip_loop",
     "caption_image_vision",
     "compare_images",
     "icon_from_text",

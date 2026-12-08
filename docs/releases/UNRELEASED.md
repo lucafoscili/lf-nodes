@@ -2,6 +2,20 @@
 
 Changes after [LF Nodes 5.4.0](5.4.0.md).
 
+## Workflows
+
+- **Caption Clip Loop** (`caption_clip_loop`): a folder of one clip's frames
+  in (1 to 16, filling a sheet's rows of four), and out a slow animated loop
+  of them (Animated grid, an animated WebP or a GIF, 4 frames a second by
+  default), a sentence saying what happens over the clip and a name of a few
+  words. A local vision model reads the frames laid on one sheet (Image grid)
+  through LM Studio's native chat endpoint; a second call, which never
+  reasons, names the clip from that sentence. A named model is loaded once
+  and let go after the name, or kept loaded for the next clip; with none
+  named, the model LM Studio holds says it. The caption and naming
+  instructions, the pace, the format and the sheet's columns are the
+  caller's.
+
 ## Faster
 
 - **Speech transcribe and Speech match** read a recording's prosody about four times
