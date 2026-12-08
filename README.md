@@ -214,6 +214,11 @@ A relative path reads from `input`. A folder walk (Load Images, Load file once, 
 never follows a junction or symlink out of these folders. Anything else is refused: the message names the input and
 how to allow it, never the server's folders, and one warning line in ComfyUI's log names them.
 
+A folder walk reads each folder's files and subfolders in name order on every system, as Windows lists them (compared
+in upper case), so a folder of frames loads in the same order on Windows and Linux. Load Images runs again, past
+ComfyUI's cache and its own `cache_images`, when an image in its folder is re-rendered, added or removed; when its
+`dir` is linked from another node, that node's own change decides instead, since ComfyUI asks before it runs.
+
 To open more folders, list them in a text file named `lf_nodes_roots.txt` in ComfyUI's base folder (beside
 `main.py`, or the `--base-directory` ComfyUI starts with), one folder a line, absolute or relative to that folder; blank lines and `#` comments are skipped. It is
 read at each use, so no restart is needed:

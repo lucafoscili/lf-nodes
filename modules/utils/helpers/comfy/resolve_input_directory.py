@@ -235,18 +235,22 @@ def ensure_external_preview(source_dir: str, filename: str, *, base_type: str = 
 
     target_path = os.path.join(target_dir, sanitized_name)
 
-    try:
-        src_mtime = os.path.getmtime(source_path)
-    except OSError as exc:
-        raise FileNotFoundError(source_path) from exc
-
-    try:
-        dst_mtime = os.path.getmtime(target_path)
-    except OSError:
-        dst_mtime = -1
-
-    if dst_mtime < 0 or src_mtime > dst_mtime:
+    if not copy_is_current(source_path, target_path):
         shutil.copy2(source_path, target_path)
 
     return subfolder.replace("\\", "/"), sanitized_name
+
+
+def copy_is_current(source_path: str, target_path: str) -> bool:
+    """
+    Whether writing ``target_path`` from ``source_path`` again would change nothing: it is the source itself, or a
+    copy no older than the source. A copy made each run would move the folder's modification times, and with them
+    every cache keyed on them.
+    """
+    try:
+        if os.path.samefile(source_path, target_path):
+            return True
+        return os.path.getmtime(target_path) >= os.path.getmtime(source_path)
+    except OSError:
+        return False
 # endregion

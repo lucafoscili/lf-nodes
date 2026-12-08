@@ -1,3 +1,4 @@
+import hashlib
 import os
 import torch
 
@@ -9,6 +10,7 @@ from ...utils.constants import FUNCTION, IMAGE_FILE_EXTENSIONS, Input
 from ...utils.helpers.api import get_resource_url
 from ...utils.helpers.comfy import (
     allowed_walk,
+    copy_is_current,
     ensure_external_preview,
     get_comfy_dir,
     resolve_filepath,
@@ -43,6 +45,34 @@ def _identity_selection_index(identity, directory, dataset):
     raise ValueError("Selected image file is missing from the current directory listing.")
 
 
+def _resolved_folder(dir):
+    """The folder ``dir`` names, as on_exec and IS_CHANGED both read it: its path (None when it is no folder), its
+    path under ComfyUI's input, and whether it lies outside that input."""
+    resolved_dir, resolved_directory, is_external_dir = resolve_input_directory_path(dir)
+    if resolved_dir is not None and not os.path.isdir(resolved_dir):
+        resolved_dir = None
+    return resolved_dir, resolved_directory, is_external_dir
+
+
+def _folder_version(resolved_dir, subdir):
+    """One hash of the image files the load reads, by path, size and modification time, walked as the load walks:
+    it changes when a file is re-rendered, added or removed, without decoding one."""
+    digest = hashlib.sha256()
+    if resolved_dir:
+        for root, files in allowed_walk(resolved_dir, recursive=subdir):
+            for file in files:
+                if not file.lower().endswith(IMAGE_FILE_EXTENSIONS):
+                    continue
+                path = os.path.join(root, file)
+                try:
+                    stat = os.stat(path)
+                except OSError:
+                    continue  # gone since the listing: the load skips it as well
+                relative = os.path.relpath(path, resolved_dir).replace(os.sep, "/")
+                digest.update(f"{relative}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode())
+    return digest.hexdigest()
+
+
 class LF_LoadImages:
     def __init__(self):
         self._cached_images = {}
@@ -73,7 +103,7 @@ class LF_LoadImages:
                 }),
                 "cache_images": (Input.BOOLEAN, {
                     "default": True,
-                    "tooltip": "When enabled the node reuses the last scan for the same settings, skipping disk traversal until parameters change."
+                    "tooltip": "When enabled the node reuses its last load for the same settings while the folder's image files are unchanged, skipping decoding them again."
                 }),
                 "copy_into_input_dir": (Input.BOOLEAN, {
                     "default": False,
@@ -107,6 +137,17 @@ class LF_LoadImages:
     RETURN_NAMES = ("image", "image_list", "name", "creation_date", "nr", "selected_image", "selected_index", "selected_name", "metadata")
     RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.STRING, Input.STRING, Input.INTEGER, Input.IMAGE, Input.INTEGER, Input.STRING, Input.JSON)
 
+    @classmethod
+    def IS_CHANGED(cls, **kwargs):
+        # ComfyUI asks before the inputs' sources run, so a linked input arrives as None: a linked folder is not
+        # known yet and its source's own change decides; with a linked subdir every subfolder is watched.
+        dir = normalize_list_to_value(kwargs.get("dir"))
+        if dir is None:
+            return ""
+        subdir = normalize_list_to_value(kwargs.get("subdir"))
+        resolved_dir, _, _ = _resolved_folder(dir)
+        return _folder_version(resolved_dir, True if subdir is None else subdir)
+
     def on_exec(self, **kwargs: dict):
         dir: str = normalize_list_to_value(kwargs.get("dir"))
         subdir: bool = normalize_list_to_value(kwargs.get("subdir"))
@@ -119,9 +160,7 @@ class LF_LoadImages:
         file_identity = ui_widget.get("file_identity") if ui_widget else None
 
         base_input_dir = get_comfy_dir("input")
-        resolved_dir, resolved_directory, is_external_dir = resolve_input_directory_path(dir)
-        if resolved_dir is not None and not os.path.isdir(resolved_dir):
-            resolved_dir = None
+        resolved_dir, resolved_directory, is_external_dir = _resolved_folder(dir)
 
         index = 0
         file_names: list[str] = []
@@ -167,8 +206,11 @@ class LF_LoadImages:
             ]
         )
 
-        if cache_images and cache_key in self._cached_images:
-            cached_output, cached_dataset = self._cached_images[cache_key]
+        # One entry a setting, dropped when the folder's image files change (a re-render keeps their names).
+        folder_version = _folder_version(resolved_dir, subdir) if cache_images else None
+        cached = self._cached_images.get(cache_key) if cache_images else None
+        if cached is not None and cached[0] == folder_version:
+            _, cached_output, cached_dataset = cached
             img0, image_list, names, dates, count, _, _, _, metadata_list = cached_output
 
             sel_idx_input = selected_index if isinstance(selected_index, int) else None
@@ -274,7 +316,9 @@ class LF_LoadImages:
                             )
                             url = get_resource_url(subfolder, resolved_filename, "input")
                             save_format = normalized_extension.upper() if normalized_extension else "PNG"
-                            rgb_img.save(output_file, format=save_format)
+                            # Never over the frame itself, nor again over a copy as new as it (copy_is_current).
+                            if not copy_is_current(image_path, output_file):
+                                rgb_img.save(output_file, format=save_format)
                             preview_filename = resolved_filename
                             copied_for_preview = True
                         else:
@@ -378,7 +422,7 @@ class LF_LoadImages:
         )
 
         if cache_images:
-            self._cached_images[cache_key] = (output_tuple, dataset)
+            self._cached_images[cache_key] = (folder_version, output_tuple, dataset)
 
         safe_send_sync("loadimages", {
             "dataset": dataset,

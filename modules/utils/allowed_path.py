@@ -187,7 +187,11 @@ def allowed_path(value: PathText, *, write: bool = False, what: str = "path",
 # region Walks
 def allowed_walk(folder: PathText, *, recursive: bool, write: bool = False) -> Iterator[tuple[str, list[str]]]:
     """
-    Walk ``folder`` top-down as ``os.walk`` does, never leaving :func:`allowed_roots`.
+    Walk ``folder`` top-down as ``os.walk`` does, never leaving :func:`allowed_roots`, in name order on every system.
+
+    ``os.scandir`` lists a folder in the filesystem's own order (by name on NTFS, by none on most Linux
+    filesystems), so each folder's files and subfolders are sorted by name as NTFS lists them, compared in upper
+    case and ties broken by the name itself: a folder of frames reads in the same order everywhere.
 
     A subfolder whose resolved path leaves the roots (a junction or a symlink out) is pruned, a file whose resolved
     path does is skipped, each said in one warning line; a folder reached twice through links is walked once.
@@ -231,9 +235,17 @@ def allowed_walk(folder: PathText, *, recursive: bool, write: bool = False) -> I
                     files.append(entry.name)
                 else:
                     _log.warning("LF Nodes skipped file %s: it leads outside the folders it may read", entry.path)
+        files.sort(key=_name_order)
         yield directory, files
         if recursive:
+            subfolders.sort(key=lambda path: _name_order(os.path.basename(path)))
             pending.extend(reversed(subfolders))
+
+
+def _name_order(name: str) -> tuple[str, str]:
+    """The order :func:`allowed_walk` keeps: NTFS's, by name compared in upper case (so ``_`` after the letters),
+    the name itself breaking a tie."""
+    return name.upper(), name
 
 
 def allowed_files(folder: PathText, *, recursive: bool, write: bool = False) -> Iterator[Path]:

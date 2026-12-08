@@ -13,7 +13,7 @@ def test_published_schema_is_unchanged():
     tree = ast.parse(Path(load_images.__file__).read_text())
     cls = next(item for item in tree.body if isinstance(item, ast.ClassDef))
     inputs = next(item for item in cls.body if isinstance(item, ast.FunctionDef) and item.name == "INPUT_TYPES")
-    assert hashlib.sha256(ast.dump(inputs, include_attributes=False).encode()).hexdigest() == "4f1c8a538ac82fd157b2f72c5fb6f8933c5d0423443127b49db0c6f19d9a2a74"
+    assert hashlib.sha256(ast.dump(inputs, include_attributes=False).encode()).hexdigest() == "97de7b8dc65a26d2b852091b026d2e9a49b8f823c32d4759491fc1a9bb07d9c5"
     assert node.RETURN_NAMES == ("image", "image_list", "name", "creation_date", "nr", "selected_image", "selected_index", "selected_name", "metadata")
     assert node.RETURN_TYPES == ("IMAGE", "IMAGE", "STRING", "STRING", "INT", "IMAGE", "INT", "STRING", "JSON")
     assert node.OUTPUT_IS_LIST == (False, True, True, True, False, False, False, False, False)

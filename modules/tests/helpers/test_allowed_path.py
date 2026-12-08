@@ -197,6 +197,34 @@ def test_a_flat_walk_lists_only_the_folders_own_files(linked):
     assert [path.name for path in allowed_files(linked, recursive=False)] == ["a.png"]
 
 
+def test_a_walk_goes_in_name_order_whatever_the_system_lists(host, monkeypatch):
+    frames = host["input"] / "frames"
+    for folder in ("zeta", "Mid", "alpha"):
+        (frames / folder).mkdir(parents=True)
+        (frames / folder / "f.png").write_bytes(b"f")
+    for name in ("c.png", "a.png", "B.png", "img_1.png", "imgA.png", "frame_0002.png", "frame_0001.png"):
+        (frames / name).write_bytes(b"x")
+    scandir = os.scandir
+
+    class Reversed:
+        """os.scandir listing each folder backwards, as an order-free filesystem may."""
+
+        def __init__(self, path):
+            with scandir(path) as iterator:
+                self.entries = sorted(iterator, key=lambda entry: entry.name, reverse=True)
+
+        def __enter__(self):
+            return iter(self.entries)
+
+        def __exit__(self, *_exc):
+            return False
+
+    monkeypatch.setattr(os, "scandir", Reversed)
+    found = [path.relative_to(frames).as_posix() for path in allowed_files(frames, recursive=True)]
+    assert found == ["a.png", "B.png", "c.png", "frame_0001.png", "frame_0002.png", "imgA.png", "img_1.png",
+                     "alpha/f.png", "Mid/f.png", "zeta/f.png"]
+
+
 def test_a_walk_of_a_folder_outside_the_roots_is_refused(linked, host):
     with pytest.raises(PathOutsideRoots):
         list(allowed_files(linked / "out", recursive=True))
