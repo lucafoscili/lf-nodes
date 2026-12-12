@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from importlib import import_module
 from pathlib import Path
 from runpy import run_path
@@ -12,9 +13,15 @@ from typing import Any
 from PIL import Image
 import pytest
 
-# Match the declaration-only Krea fixtures without starting Comfy's host stack.
+# Match the declaration-only Krea fixtures without starting Comfy's host stack. The stub holds every literal constant
+# constants.py assigns (read from its source, so a workflow's new import finds it) without importing folder_paths.
 constants_module = types.ModuleType("modules.utils.constants")
-constants_module.API_ROUTE_PREFIX = "/api/lf-nodes"
+for _node in ast.parse((Path(__file__).resolve().parents[2] / "utils/constants.py").read_text(encoding="utf-8")).body:
+    if isinstance(_node, ast.Assign) and len(_node.targets) == 1 and isinstance(_node.targets[0], ast.Name):
+        try:
+            setattr(constants_module, _node.targets[0].id, ast.literal_eval(_node.value))
+        except ValueError:
+            pass  # computed from the host (folder_paths); no declaration reads it
 helpers_module = types.ModuleType("modules.utils.helpers")
 helpers_module.__path__ = []  # type: ignore[attr-defined]
 conversion_module = types.ModuleType("modules.utils.helpers.conversion")
