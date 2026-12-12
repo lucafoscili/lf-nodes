@@ -21,8 +21,10 @@ EDGES = ((0, 1), (1, 2), (2, 0))
 def _cut(points, triangles, heights, level: float) -> tuple[np.ndarray, np.ndarray]:
     """Each crossed triangle's three edges: whether the level crosses each, ``(m, 3)``, and where, ``(m, 3, d)``
     (an uncut edge's row is its first corner). ``triangles`` None reads ``points`` as the triangles' corners,
-    ``(m, 3, d)``, and ``heights`` as their corners' values, ``(m, 3)``. Refused where the shapes disagree, a triangle
-    names a point that is not there, or a corner's value is not a number."""
+    ``(m, 3, d)``, and ``heights`` as their corners' values, ``(m, 3)``. An edge is read from its lower point toward
+    its higher, so the triangles either side of it cut it at the very same place. Refused where the shapes disagree,
+    a triangle is not three whole indices of points that are there, or a corner's value or a crossed triangle's point is
+    not a finite number."""
     points = np.asarray(points, dtype=np.float64)
     heights = np.asarray(heights, dtype=np.float64)
     if triangles is None:
@@ -31,7 +33,10 @@ def _cut(points, triangles, heights, level: float) -> tuple[np.ndarray, np.ndarr
                              f"{heights.shape}.")
         triangles = np.arange(len(points) * 3).reshape(-1, 3)
         points, heights = points.reshape(-1, points.shape[2]), heights.reshape(-1)
-    triangles = np.asarray(triangles, dtype=np.intp)
+    triangles = np.asarray(triangles)
+    if triangles.size and triangles.dtype.kind not in "iu":
+        raise ValueError(f"the triangles are indices of points, whole numbers, not {triangles.dtype}.")
+    triangles = triangles.astype(np.intp)
     if points.ndim != 2 or triangles.ndim != 2 or triangles.shape[1] != 3 or heights.shape != points.shape[:1]:
         raise ValueError(f"a cut needs points (n, d), triangles (m, 3) and heights (n,), not {points.shape}, "
                          f"{triangles.shape} and {heights.shape}.")
@@ -39,19 +44,24 @@ def _cut(points, triangles, heights, level: float) -> tuple[np.ndarray, np.ndarr
         raise ValueError(f"the triangles name points from {triangles.min()} to {triangles.max()}, and there are "
                          f"{len(points)}.")
     side = heights[triangles] - float(level)
-    if np.isnan(side).any():
-        raise ValueError(f"{int(np.isnan(side).any(axis=1).sum())} triangles hold a corner whose height or level is "
-                         "not a number, which no level can be read against.")
+    if not np.isfinite(side).all():
+        raise ValueError(f"{int((~np.isfinite(side)).any(axis=1).sum())} triangles hold a corner whose height or the "
+                         "level is not a finite number, which no level can be read against.")
     above = side > 0
     crossed = above.any(axis=1) & ~above.all(axis=1)
     triangles, side, above = triangles[crossed], side[crossed], above[crossed]
+    if not np.isfinite(points[triangles]).all():
+        raise ValueError("a triangle the level crosses holds a point that is not a finite number.")
     cuts = np.stack([above[:, i] != above[:, j] for i, j in EDGES], axis=1)
     ends = np.empty((len(triangles), 3, points.shape[1]))
     for k, (i, j) in enumerate(EDGES):
-        start, end = points[triangles[:, i]], points[triangles[:, j]]
+        # from the edge's lower point toward its higher, whichever way round this triangle holds it
+        flip = triangles[:, i] > triangles[:, j]
+        low, high = np.where(flip, triangles[:, j], triangles[:, i]), np.where(flip, triangles[:, i], triangles[:, j])
+        rise_low, rise_high = np.where(flip, side[:, j], side[:, i]), np.where(flip, side[:, i], side[:, j])
         # a cut edge's ends stand either side of the level, so its rise is never zero
-        share = np.divide(side[:, i], side[:, i] - side[:, j], out=np.zeros(len(triangles)), where=cuts[:, k])
-        ends[:, k] = start + share[:, None] * (end - start)
+        share = np.divide(rise_low, rise_low - rise_high, out=np.zeros(len(triangles)), where=cuts[:, k])
+        ends[:, k] = points[low] + share[:, None] * (points[high] - points[low])
     return cuts, ends
 
 
