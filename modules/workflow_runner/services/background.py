@@ -8,6 +8,7 @@ from urllib.parse import quote, urlsplit
 
 from ..config import get_settings
 from . import run_gate
+from .job_contracts import failed_run_error
 from .job_contracts import job_status_value as _status_value
 
 _settings = get_settings()
@@ -199,7 +200,7 @@ def _terminal_update_from_history(
                 error_message="execution_failed",
             ),
         }
-        return "failed", result, "execution_failed"
+        return "failed", result, failed_run_error(result["body"])
 
     if status_str != "success":
         return None

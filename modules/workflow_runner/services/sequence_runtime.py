@@ -21,6 +21,7 @@ from inspect import isawaitable
 from typing import Any, Awaitable, Callable, Mapping
 
 from . import job_store, sequence_store
+from .job_contracts import job_failure_reason
 from .job_store import JobStatus
 from .remix_inputs import project_public_output_artifacts
 
@@ -1425,7 +1426,8 @@ async def advance_sequence_execution(
             return _state_snapshot(record)
 
         stage["status"] = child_status
-        stage["error"] = getattr(child, "error", None)
+        child_reason = job_failure_reason(child)
+        stage["error"] = child_reason[:2048] if isinstance(child_reason, str) else None
         if state.get("cancel_requested") and child_status == "cancelled":
             record = await _save_and_project_terminal(
                 record,
@@ -1451,7 +1453,7 @@ async def advance_sequence_execution(
             state["cancel_requested"] = False
             state["cancel_dispatched"] = False
         if child_status != "succeeded":
-            child_error = getattr(child, "error", None)
+            child_error = stage["error"]
             error = f"stage '{stage['id']}' ended with {child_status}"
             if child_error:
                 error += f": {child_error}"

@@ -61,6 +61,7 @@ from .lifecycle import (
     reserve_submission,
 )
 from . import run_gate
+from .job_contracts import failed_run_error
 from ...utils.helpers.comfy import safe_send_sync
 
 
@@ -423,19 +424,6 @@ async def _run_sequence_workflow(
     return _submission_response(lifecycle_snapshot, replayed=False)
 
 
-def _failed_run_error(response_body: Any) -> str:
-    """Why a failed run failed, for its caller: the failure's code and Core's bounded message."""
-
-    payload = response_body.get("payload") if isinstance(response_body, Mapping) else None
-    if not isinstance(payload, Mapping):
-        return "execution_failed"
-    error = payload.get("error")
-    code = error.get("message") if isinstance(error, Mapping) else None
-    code = code if isinstance(code, str) and code else "execution_failed"
-    detail = payload.get("detail")
-    return f"{code}: {detail}" if isinstance(detail, str) and detail else code
-
-
 async def _finalize_queued_workflow(
     *,
     prompt_id: str,
@@ -464,7 +452,7 @@ async def _finalize_queued_workflow(
         # terminal history. Preserve a genuine failure/success race.
         job_result = {"http_status": http_status, "body": response_body}
         run_error = (
-            _failed_run_error(response_body)
+            failed_run_error(response_body)
             if final_status == JobStatus.FAILED
             else None
         )

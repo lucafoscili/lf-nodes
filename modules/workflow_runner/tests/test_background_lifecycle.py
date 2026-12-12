@@ -463,7 +463,7 @@ async def test_reconciler_preserves_legacy_active_job_without_backend_authority(
             "error",
             [["execution_error", {"exception_message": "model failed"}]],
             job_store.JobStatus.FAILED,
-            "execution_failed",
+            "execution_failed: model failed",
         ),
         (
             "error",

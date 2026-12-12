@@ -1062,6 +1062,72 @@ async def test_nonfinal_child_failure_preserves_diagnostics_without_partial_outp
     assert child.result == partial_result
 
 
+@pytest.mark.parametrize(
+    "child_error",
+    [None, "execution_failed"],
+    ids=["no-error", "bare-code"],
+)
+async def test_failed_stage_says_comfyuis_message_from_the_child_result(
+    child_error,
+) -> None:
+    """A stage whose node raises says ComfyUI's message in the parent's error.
+
+    The Pose Shoot reshoot (5 November 2026) read only "stage 'write_prompt'
+    ended with failed" while "Review stage failed: ..." sat in the child's
+    result body. Whatever the child's writer left in ``error`` (nothing, or
+    the bare code), its result's detail reaches the parent and the stage.
+    """
+
+    definition = _declared_sequence(
+        _stage("write_prompt", "first_workflow", _public("prompt", "prompt")),
+        _stage("never", "second_workflow", _literal("prompt", "no")),
+    )
+    message = "Review stage failed: The model returned no answer text"
+    failed_result = {
+        "http_status": 500,
+        "body": {
+            "message": message,
+            "status": "error",
+            "payload": {
+                "detail": message,
+                "error": {"message": "execution_failed"},
+                "history": {"outputs": {}},
+            },
+        },
+    }
+
+    async def run_child(payload, *, owner_id):
+        await _create_bound_child(payload, "raising-child", owner_id)
+        await job_store.set_job_status(
+            "raising-child",
+            job_store.JobStatus.FAILED,
+            result=failed_result,
+            error=child_error,
+        )
+        return {"run_id": "raising-child"}
+
+    parent_id = f"lf-sequence:raising-node-{child_error}"
+    await sequence_runtime.create_sequence_execution(
+        definition,
+        {"prompt": "hello"},
+        parent_run_id=parent_id,
+        output_node_resolver=lambda _workflow_id, _output_id: "save",
+        workflow_resolver=_empty_block,
+    )
+    terminal = await sequence_runtime.drive_sequence_execution(
+        parent_id,
+        child_runner=run_child,
+        poll_interval=0,
+    )
+
+    expected = f"execution_failed: {message}"
+    assert terminal["status"] == "failed"
+    assert terminal["stages"][0]["error"] == expected
+    parent = await job_store.get_job(parent_id)
+    assert parent is not None
+    assert parent.error == f"stage 'write_prompt' ended with failed: {expected}"
+
+
 async def test_disappeared_active_child_fails_instead_of_stranding_parent() -> None:
     definition = _sequence(
         _stage("first", "first_workflow", _public("prompt", "prompt")),

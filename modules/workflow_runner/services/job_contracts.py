@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Optional
 
 
@@ -38,4 +39,43 @@ def job_status_value(job: Any) -> str:
     return str(getattr(value, "value", value) or "").lower()
 
 
-__all__ = ["job_status_value", "validate_submission_identity"]
+def failed_run_error(response_body: Any) -> str:
+    """Why a failed run failed, for its job's ``error``: the failure's code and ComfyUI's bounded message.
+
+    Every writer of a failed run's job records this, so a caller reading only ``error`` (an orchestra's stage, the
+    Runner's run list) reads ComfyUI's message, not the bare code alone.
+    """
+
+    payload = response_body.get("payload") if isinstance(response_body, Mapping) else None
+    if not isinstance(payload, Mapping):
+        return "execution_failed"
+    error = payload.get("error")
+    code = error.get("message") if isinstance(error, Mapping) else None
+    code = code if isinstance(code, str) and code else "execution_failed"
+    detail = payload.get("detail")
+    return f"{code}: {detail}" if isinstance(detail, str) and detail else code
+
+
+def job_failure_reason(job: Any) -> Optional[str]:
+    """A failed job's reason as its reader should see it: its ``error``, or its result's code and message when the
+    ``error`` is missing or the bare code (a row written before every writer carried the message)."""
+
+    error = getattr(job, "error", None)
+    result = getattr(job, "result", None)
+    body = result.get("body") if isinstance(result, Mapping) else None
+    payload = body.get("payload") if isinstance(body, Mapping) else None
+    if not isinstance(payload, Mapping) or not isinstance(payload.get("error"), Mapping):
+        # A succeeded or cancelled run's result names no failure to read.
+        return error
+    derived = failed_run_error(body)
+    if not error or derived.startswith(f"{error}: "):
+        return derived
+    return error
+
+
+__all__ = [
+    "failed_run_error",
+    "job_failure_reason",
+    "job_status_value",
+    "validate_submission_identity",
+]

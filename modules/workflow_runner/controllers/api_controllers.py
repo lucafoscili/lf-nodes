@@ -24,6 +24,7 @@ from ..services.executor import (
 )
 from ..services.job_service import get_job_status
 from ..services import job_store
+from ..services.job_contracts import failed_run_error
 from ..services.run_service import run_workflow
 from ..services.sequence_runtime import is_sequence_child_job
 from ..services.workflow_service import (
@@ -81,7 +82,12 @@ async def _update_job_status_from_history(run_id: str, entry: dict):
                 error_message="execution_failed",
             ),
         }
-        await job_store.set_job_status(run_id, job_store.JobStatus.FAILED, result=result, error="execution_failed")
+        await job_store.set_job_status(
+            run_id,
+            job_store.JobStatus.FAILED,
+            result=result,
+            error=failed_run_error(result["body"]),
+        )
     elif status.get("completed") is True:
         result = {"http_status": 200, "body": _make_run_payload(history=history)}
         await job_store.set_job_status(run_id, job_store.JobStatus.SUCCEEDED, result=result)

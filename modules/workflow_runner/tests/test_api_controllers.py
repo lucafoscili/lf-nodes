@@ -86,6 +86,16 @@ def load_api_controllers_module():
         "lf_nodes.modules.workflow_runner.services.sequence_runtime"
     ] = sequence_runtime_mock
 
+    # The job contracts are dependency-free: the controller writes a failed
+    # run's error through the real one, never a mock of it.
+    contracts_name = "lf_nodes.modules.workflow_runner.services.job_contracts"
+    contracts_spec = importlib.util.spec_from_file_location(
+        contracts_name, base / "services" / "job_contracts.py"
+    )
+    contracts_mod = importlib.util.module_from_spec(contracts_spec)
+    sys.modules[contracts_name] = contracts_mod
+    contracts_spec.loader.exec_module(contracts_mod)
+
     class WorkflowHasNoDownloadableGraphError(LookupError):
         code = "workflow_has_no_downloadable_graph"
 
@@ -954,7 +964,9 @@ class TestApiControllers:
 
         call = api_controllers.job_store.set_job_status.await_args
         assert call.args[:2] == ("error-run-123", "failed")
-        assert call.kwargs["error"] == "execution_failed"
+        # The job's error carries ComfyUI's message, not the bare code: a
+        # caller reading only ``error`` (an orchestra's stage) learns why.
+        assert call.kwargs["error"] == "execution_failed: Sampler failed: out of memory"
         assert call.kwargs["result"]["body"]["payload"]["detail"] == (
             "Sampler failed: out of memory"
         )
