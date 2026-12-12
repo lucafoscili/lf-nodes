@@ -24,6 +24,13 @@ Changes after [LF Nodes 5.4.0](5.4.0.md).
   sparse Viterbi, which weighs only the pitches a step can reach and finds the
   very same path. A library of 2,237 lines (5.7 hours of speech) went from 71
   minutes of prosody to 18, each of the 1,080 readings kept from before unchanged.
+- **Every Speech node** resamples a recording at an uncommon rate in milliseconds,
+  not seconds. torchaudio builds one kernel row per phase of the reduced ratio, so
+  a rate sharing no factor with the model's (47,919 Hz to Whisper's 16,000: 16,000
+  rows of 47,957 values) took 5 s and 3 GB for a 0.7 s line; such a rate now has the
+  same windowed sinc evaluated at each output's own position, equal to torchaudio's
+  result in float64. Common rates (48,000, 44,100, 22,050) go through torchaudio
+  as before, bit for bit.
 
 ## Core
 

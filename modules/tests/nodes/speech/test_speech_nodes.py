@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import sys
+import time
 from contextlib import nullcontext
 
 import numpy as np
@@ -545,3 +546,40 @@ def test_recordings_are_never_found_through_a_link_out_of_the_roots(monkeypatch,
     _root, found = speech_transcribe.recordings_in("takes", True)
 
     assert [path.name for path in found] == ["a.wav"]
+
+
+# A rip's recordings can carry any rate (one game's lines at 47,642 to 48,408 Hz): torchaudio's resampler builds one
+# kernel row per phase of the reduced ratio, so a rate sharing no factor with the target's (47,919 to 16,000: 16,000
+# rows of 47,957) took 5 s and 3 GB for a 0.7 s line, past every run's budget.
+def test_a_rate_sharing_no_factor_with_the_target_resamples_quickly():
+    from modules.utils.helpers.speech.audio import resampled
+
+    line = torch.randn(int(0.7 * 47919), generator=torch.Generator().manual_seed(7))
+    started = time.perf_counter()
+    out = resampled(line, 47919, 16000)
+    assert time.perf_counter() - started < 0.5
+    assert out.shape == (math.ceil(16000 * line.shape[-1] / 47919),)
+
+
+@pytest.mark.parametrize("rates", [(7919, 2400), (2400, 7919), (11027, 16000)])
+def test_a_rate_sharing_no_factor_resamples_as_torchaudio_does(rates):
+    import torchaudio
+
+    from modules.utils.helpers.speech.audio import resampled
+
+    orig, new = rates
+    wave = torch.randn(2, 3, orig // 2, generator=torch.Generator().manual_seed(3), dtype=torch.float64)
+    ours, theirs = resampled(wave, orig, new), torchaudio.functional.resample(wave, orig, new)
+    assert ours.shape == theirs.shape and ours.dtype == theirs.dtype
+    assert torch.allclose(ours, theirs, atol=1e-9)  # in float64: torchaudio's float32 kernel drifts by its phase
+    assert resampled(wave.float(), orig, new).dtype == torch.float32
+
+
+@pytest.mark.parametrize("rates", [(48000, 16000), (44100, 16000), (22050, 24000), (16000, 48000)])
+def test_a_common_rate_resamples_through_torchaudio_unchanged(rates):
+    import torchaudio
+
+    from modules.utils.helpers.speech.audio import resampled
+
+    wave = torch.randn(rates[0], generator=torch.Generator().manual_seed(5))
+    assert torch.equal(resampled(wave, *rates), torchaudio.functional.resample(wave, *rates))
