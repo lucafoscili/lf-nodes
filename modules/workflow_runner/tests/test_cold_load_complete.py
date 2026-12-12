@@ -7,23 +7,14 @@ import pytest
 import sys
 
 from aiohttp import web
-from pathlib import Path
 
 from unittest.mock import Mock, patch
 
-# Add package root to path BEFORE any imports
-pkg_root = Path(__file__).resolve().parents[2]
-if str(pkg_root) not in sys.path:
-    sys.path.insert(0, str(pkg_root))
-
-try:
-    from modules.workflow_runner.services.job_store import JobStatus
-except ImportError:
-    # Fallback: try adding the path again
-    pkg_root = Path(__file__).resolve().parents[2]
-    if str(pkg_root) not in sys.path:
-        sys.path.insert(0, str(pkg_root))
-    from modules.workflow_runner.services.job_store import JobStatus
+# conftest.py puts ComfyUI's root and LF Nodes' root on the path. This file once
+# put ``lf-nodes/modules`` first as well, and every later ``import utils`` found
+# LF's ``modules/utils`` instead of ComfyUI's (test_executor_model_requirements
+# then failed to collect: "No module named 'utils.mime_types'").
+from modules.workflow_runner.services.job_store import JobStatus
 
 # Mock server module before imports
 sys.modules['server'] = Mock()

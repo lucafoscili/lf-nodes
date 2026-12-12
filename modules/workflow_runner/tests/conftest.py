@@ -21,12 +21,35 @@ for import_root in (comfy_root, pkg_root):
         sys.path.insert(0, str(import_root))
 
 
+def pytest_collection_finish(session):
+	"""No test may put ``lf-nodes/modules`` on the path: ``import utils`` there finds LF's ``modules/utils``, not
+	ComfyUI's, and every later import of ComfyUI's ``utils`` fails (test_cold_load_complete did, 13 December 2026)."""
+	shadowing = str(pkg_root / "modules")
+	if any(str(Path(entry).resolve()) == shadowing for entry in sys.path if entry):
+		raise pytest.UsageError(f"{shadowing} is on sys.path: it shadows ComfyUI's utils package")
+
+
 @pytest.fixture(autouse=True)
 def fast_mode_env(monkeypatch):
 	"""Enable fast-mode for executor polling to keep tests snappy/deterministic."""
 	monkeypatch.setenv("LF_RUNNER_TEST_FAST", "1")
 	yield
 	monkeypatch.delenv("LF_RUNNER_TEST_FAST", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_machine_run_gate(monkeypatch):
+	"""Read no run gate a machine's .env names: a test that wants a gate names its own.
+
+	A PC whose GPU is shared names ``WORKFLOW_RUNNER_GATE_COMMAND``; read in a test, its live verdict held every run
+	whenever the card was taken, and submission tests failed by the hour.
+	"""
+	from dataclasses import replace
+	from modules.workflow_runner.services import run_gate
+
+	settings = replace(run_gate.get_settings(), WORKFLOW_RUNNER_GATE_COMMAND="")
+	monkeypatch.setattr(run_gate, "get_settings", lambda: settings)
+	yield
 
 
 @pytest.fixture(autouse=True)
