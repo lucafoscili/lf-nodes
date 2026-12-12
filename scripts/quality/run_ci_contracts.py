@@ -82,6 +82,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/io/test_apply_texture_to_glb.py",
     "modules/tests/nodes/io/test_scale_glb_nodes.py",
     "modules/tests/nodes/test_load_images_identity.py",
+    "modules/tests/nodes/io/test_load_images_fresh.py",
     "modules/tests/nodes/test_editor_image_entries.py",
     "modules/tests/nodes/io/test_save_audio.py",
     "modules/tests/nodes/io/test_save_image_for_civitai_contract.py",
