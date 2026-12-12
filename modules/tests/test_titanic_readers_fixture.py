@@ -57,8 +57,8 @@ def test_inspection_settings_produce_the_case_expectations(texture):
     x0, y0, x1, y1 = pair["changed_box"]
     assert 192 <= x0 and 192 <= y0 and x1 <= 576 and y1 <= 576
     assert pair["changed_pixels"] > 0.9 * 384 * 384
-    # Ten measures, one tab each, the frames on the axis; the plot's two series share one tab.
-    assert len(outputs["682"]["ui"]["lf_output"][0]["datasets"]) == 10
+    # Eleven measures, one tab each, the frames on the axis; the plot's two series share one tab.
+    assert len(outputs["682"]["ui"]["lf_output"][0]["datasets"]) == 11
     tabs = outputs["683"]["ui"]["lf_output"][0]["datasets"]
     assert len(tabs) == 1
     (chart,) = tabs.values()

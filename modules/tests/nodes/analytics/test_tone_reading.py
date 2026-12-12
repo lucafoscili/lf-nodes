@@ -224,6 +224,19 @@ def test_tone_profile_labels_a_black_region():
     assert "fill n/a" in response["ui"]["lf_output"][0]["dataset"]["nodes"][1]["value"]
 
 
+def test_tone_profile_reads_the_black_level_the_darkest_one_percent():
+    # 1000 pixels: twenty at 0.02, the rest climbing from 0.3; the darkest 1% stands at 0.02 where the shade, the
+    # darkest quarter's mean, and the first decile stand far above it.
+    values = np.concatenate([np.full(20, 0.02), np.linspace(0.3, 0.9, 980)]).astype(np.float32)
+    image = torch.from_numpy(np.repeat(values.reshape(1, 20, 50, 1), 3, axis=3))
+    response = LF_ToneProfile().on_exec(image=image)
+    frame = response["result"][0]["regions"]["frame"]
+    assert frame["p1"] == pytest.approx(np.quantile(values, 0.01))
+    assert frame["p1"] < 0.03 < 0.3 < min(frame["deciles"][0], frame["shade"])
+    line = response["ui"]["lf_output"][0]["dataset"]["nodes"][0]["children"][3]["value"]
+    assert line.startswith(f"p1 {frame['p1']:.3f} | deciles")
+
+
 def test_a_read_function_takes_a_union_of_regions():
     image = torch.full((1, 120, 120, 3), 0.2)
     image[0, :, :20] = 0.8  # far from both squares: outside every ring

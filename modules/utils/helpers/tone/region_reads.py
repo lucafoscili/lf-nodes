@@ -1,6 +1,7 @@
 """Tone profiles of regions, and reads of one region against another.
 
-A profile describes a region's pixels in display values: mean and median luma, its deciles, the darkest quarter
+A profile describes a region's pixels in display values: mean and median luma, its deciles, its black level (``p1``,
+the darkest 1%, where the deciles and shade stand above a few crushed pixels), the darkest quarter
 (``shade``), that quarter over the median (``fill``, how far the shade is lifted), the darkest quarter's red over blue
 (its warmth), the brightest 5% over the median (``sheen``), the mean absolute Laplacian of luma inside the region
 times 1000 (``detail``) and the HSV saturation of its dark, mid and bright thirds (by the region's own terciles).
@@ -75,6 +76,7 @@ def tone_profile(rgb: np.ndarray, mask: np.ndarray | None = None, *, min_pixels:
         'mean': float(region.mean()),
         'median': median,
         'deciles': [float(v) for v in np.quantile(region, np.linspace(0.1, 0.9, 9))],
+        'p1': float(np.quantile(region, 0.01)),
         'shade': shade,
         'fill': shade / median if median > 0 else None,
         'shade_rb': float(rgb[..., 0][darkest].mean() / max(rgb[..., 2][darkest].mean(), 1e-6)),

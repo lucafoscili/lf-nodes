@@ -40,7 +40,7 @@ class LF_ToneProfile:
     RETURN_TYPES = (Input.JSON,)
     RETURN_NAMES = ("profile",)
     OUTPUT_IS_LIST = (False,)
-    OUTPUT_TOOLTIPS = ("lf.tone-profile.v1: per region (and the whole frame) luma mean, median, deciles, shade, fill, warmth, sheen, detail and saturation by third; with a reference, each region's decile curve against it.",)
+    OUTPUT_TOOLTIPS = ("lf.tone-profile.v1: per region (and the whole frame) luma mean, median, deciles, black level (p1), shade, fill, warmth, sheen, detail and saturation by third; with a reference, each region's decile curve against it.",)
 
     def on_exec(self, image=None, min_pixels=200, masks=None, metadata=None, reference=None, **kwargs):
         source = one_image(image, "image")
@@ -87,7 +87,7 @@ def _tree_node(index, name, profile, curve):
         f"{_number(profile['shade_rb'], 2)} | R/B {_number(profile['rb'], 2)}",
         f"sheen {_number(profile['sheen'], 3)} | detail {_number(profile['detail'], 2)} | saturation "
         f"{_number(profile['saturation'], 3)} | by third {_numbers(profile['saturation_thirds'])}",
-        f"deciles {_numbers(profile['deciles'])}",
+        f"p1 {_number(profile['p1'], 3)} | deciles {_numbers(profile['deciles'])}",
     ]
     if curve:
         lines.append(f"against reference: mean x{_number(curve['mean_ratio'], 3)} | shade x"

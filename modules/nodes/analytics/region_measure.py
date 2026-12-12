@@ -17,8 +17,8 @@ from ...utils.helpers.ui import create_chart_dataset
 SCHEMA = "lf.region-measure.v1"
 # Outline colours, one per box in order.
 # The widget's charts, one per measure: (the profile's key, the tab's title).
-_MEASURES = (("mean", "Luma mean"), ("median", "Luma median"), ("shade", "Shade"), ("fill", "Fill"),
-             ("sheen", "Sheen"), ("detail", "Detail"), ("saturation", "Saturation"), ("rb", "Red/blue"),
+_MEASURES = (("mean", "Luma mean"), ("median", "Luma median"), ("p1", "Black (p1)"), ("shade", "Shade"),
+             ("fill", "Fill"), ("sheen", "Sheen"), ("detail", "Detail"), ("saturation", "Saturation"), ("rb", "Red/blue"),
              ("shade_rb", "Shade red/blue"), ("n", "Pixels"))
 _COLOURS = ((1.0, 0.2, 0.2), (0.2, 0.9, 0.2), (0.2, 0.5, 1.0), (1.0, 0.85, 0.1), (1.0, 0.3, 1.0), (0.1, 0.9, 0.9))
 
@@ -112,7 +112,8 @@ class LF_RegionMeasure:
 
     CATEGORY = CATEGORY
     DESCRIPTION = ("Measure named boxes across frames: per frame and region its pixel count, luma mean, median, "
-                   "deciles, shade, sheen, detail and saturation (Tone profile's numbers), with RGB mean and median.")
+                   "deciles, black level (p1, the darkest 1%), shade, sheen, detail and saturation (Tone profile's "
+                   "numbers), with RGB mean and median.")
     FUNCTION = FUNCTION
     INPUT_IS_LIST = True
     OUTPUT_IS_LIST = (False, False, True)

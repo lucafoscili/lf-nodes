@@ -89,3 +89,14 @@ def test_node_charts_each_measure_across_frames_a_series_per_region():
     assert mean["nodes"][0]["cells"]["s1"]["value"] == pytest.approx(0.6)
     assert mean["nodes"][1]["cells"]["s0"]["value"] == pytest.approx(0.4)
     assert datasets["Pixels"]["nodes"][0]["cells"]["s0"]["value"] == 96
+
+
+def test_each_box_reads_its_black_level_and_the_widget_charts_it():
+    left = _frame(0.6)
+    left[:, 0, :2, :] = 0.0  # two black pixels among 96: the darkest 1% sits on them, the mean does not
+    report, _ = region_measure([left], boxes="left=0,0,8,12")
+    region = report["frames"][0]["regions"]["left"]
+    assert region["p1"] < 0.6 * 0.1 < region["mean"]
+    datasets = LF_RegionMeasure().on_exec(image=[left], boxes=["left=0,0,8,12"], labels=[""],
+                                          node_id=["3"])["ui"]["lf_output"][0]["datasets"]
+    assert datasets["Black (p1)"]["nodes"][0]["cells"]["s0"]["value"] == pytest.approx(region["p1"])
