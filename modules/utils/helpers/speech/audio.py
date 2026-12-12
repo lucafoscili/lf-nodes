@@ -34,6 +34,8 @@ def resampled(waveform: torch.Tensor, sample_rate: int, target_rate: int) -> tor
     windowed sinc evaluated at each output's own position instead (`_sinc_resampled`), equal to its result."""
     if sample_rate == target_rate:
         return waveform
+    if not (int(sample_rate) == sample_rate > 0 and int(target_rate) == target_rate > 0):
+        raise ValueError(f"Sample rates must be positive whole numbers, not {sample_rate} and {target_rate}.")
     gcd = math.gcd(int(sample_rate), int(target_rate))
     orig, new = int(sample_rate) // gcd, int(target_rate) // gcd
     width = math.ceil(_LOWPASS_WIDTH * orig / (min(orig, new) * _ROLLOFF))

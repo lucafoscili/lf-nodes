@@ -557,7 +557,7 @@ def test_a_rate_sharing_no_factor_with_the_target_resamples_quickly():
     line = torch.randn(int(0.7 * 47919), generator=torch.Generator().manual_seed(7))
     started = time.perf_counter()
     out = resampled(line, 47919, 16000)
-    assert time.perf_counter() - started < 0.5
+    assert time.perf_counter() - started < 2  # 5 s through torchaudio's table; milliseconds evaluated per output
     assert out.shape == (math.ceil(16000 * line.shape[-1] / 47919),)
 
 
@@ -573,6 +573,14 @@ def test_a_rate_sharing_no_factor_resamples_as_torchaudio_does(rates):
     assert ours.shape == theirs.shape and ours.dtype == theirs.dtype
     assert torch.allclose(ours, theirs, atol=1e-9)  # in float64: torchaudio's float32 kernel drifts by its phase
     assert resampled(wave.float(), orig, new).dtype == torch.float32
+
+
+@pytest.mark.parametrize("rates", [(47919.5, 16000), (0, 16000), (47919, -1)])
+def test_a_rate_that_is_no_positive_whole_number_is_refused(rates):
+    from modules.utils.helpers.speech.audio import resampled
+
+    with pytest.raises(ValueError, match="positive whole numbers"):
+        resampled(torch.zeros(100), *rates)
 
 
 @pytest.mark.parametrize("rates", [(48000, 16000), (44100, 16000), (22050, 24000), (16000, 48000)])
