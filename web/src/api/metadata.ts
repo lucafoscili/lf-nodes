@@ -114,13 +114,11 @@ export const METADATA_API: MetadataAPIs = {
       switch (code) {
         case 200:
           const p: BaseAPIPayload = await response.json();
-          if (p.status === 'success') {
-            payload.message = p.message;
-            payload.status = LogSeverity.Success;
-          }
+          payload.message = p.message;
+          payload.status = p.status === 'success' ? LogSeverity.Success : LogSeverity.Warning;
           break;
         default:
-          payload.message = 'Unexpected response from the API!';
+          payload.message = `Saving metadata failed (${code}): ${await response.text()}`;
           payload.status = LogSeverity.Error;
           break;
       }

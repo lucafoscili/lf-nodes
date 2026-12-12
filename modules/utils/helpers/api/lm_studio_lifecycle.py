@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-import requests
-
+from ...allowed_url import RequestFailed, endpoint_request
 from ...constants import HEADERS
 from .lm_studio_auth import with_lm_studio_auth
 from .lm_studio_models import lm_studio_models_url, _response_error_detail
@@ -42,12 +41,13 @@ def _request(url: str, timeout: int, payload: dict | None = None) -> dict:
     options["allow_redirects"] = False
     try:
         if payload is None:
-            response = requests.get(resolve_api_url(url), timeout=timeout, **options)
+            response = endpoint_request("get", resolve_api_url(url), timeout=timeout, **options)
         else:
-            response = requests.post(
+            response = endpoint_request(
+                "post",
                 resolve_api_url(url), json=payload, timeout=timeout, **options
             )
-    except requests.RequestException as error:
+    except RequestFailed as error:
         raise ValueError(
             "LM Studio model lifecycle request failed. Check the endpoint and "
             "server; a timed-out operation may have completed."

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import requests
 import json
 
 import pytest
@@ -26,11 +27,12 @@ class _Response:
 def _capture_request(monkeypatch: pytest.MonkeyPatch, node_module) -> list[dict]:
     calls: list[dict] = []
 
-    def post(url, *, headers, data):
+    def post(url, *, headers, data, allow_redirects):
+        assert allow_redirects is False
         calls.append({"url": url, "headers": headers, "data": json.loads(data)})
         return _Response()
 
-    monkeypatch.setattr(node_module.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     monkeypatch.setattr(node_module, "safe_send_sync", lambda *_args, **_kwargs: None)
     return calls
 

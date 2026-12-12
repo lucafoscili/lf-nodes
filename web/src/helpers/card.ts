@@ -12,6 +12,7 @@ import { Card, CardDeserializedValue, CardState } from '../types/widgets/card';
 import { CardsWithChip, CardsWithChipState } from '../types/widgets/cardsWithChip';
 import { CustomWidgetName, TagName } from '../types/widgets/widgets';
 import { getApiRoutes, getCustomWidget, getLfManager } from '../utils/common';
+import { coverDataUrl } from './cover';
 
 export const CARD_PROPS_TO_SERIALIZE = ['lfDataset'];
 
@@ -175,7 +176,7 @@ const onResponse = async (
       const code = dataset?.nodes?.[0]?.cells?.lfCode;
       const civitaiDataset = prepareValidDataset(r, code);
       props.lfDataset = civitaiDataset;
-      getApiRoutes().metadata.save(path, civitaiDataset, forcedSave);
+      saveWithCover(path, civitaiDataset, forcedSave);
       break;
     case 'string':
       const node = dataset.nodes[0];
@@ -277,6 +278,29 @@ export const createCard = () => {
   return card;
 };
 
+//#endregion
+
+//#region saveWithCover
+/** Saves the model's .info with its cover read by the browser: the save route fetches no address. When the cover
+ * cannot be read, nothing is saved and the error says why, so the next look at the card fetches it all again. */
+const saveWithCover = async (path: string, dataset: LfDataDataset, forcedSave: boolean) => {
+  const saved: LfDataDataset = structuredClone(dataset);
+  const image = saved.nodes[0].cells.lfImage;
+  const url = image?.value;
+  if (typeof url === 'string' && url) {
+    try {
+      image.value = await coverDataUrl(url);
+    } catch (error) {
+      getLfManager().log(
+        `The model cover could not be read, so ${path}'s metadata was not saved: ${error}`,
+        { error, url },
+        LogSeverity.Error,
+      );
+      return null;
+    }
+  }
+  return getApiRoutes().metadata.save(path, saved, forcedSave);
+};
 //#endregion
 
 //#region prepareValidDataset

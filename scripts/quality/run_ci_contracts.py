@@ -37,6 +37,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/utils/core/test_core_colour.py",
     "modules/tests/utils/core/test_core_viterbi.py",
     "modules/tests/utils/core/test_core_standalone.py",
+    "modules/tests/utils/test_allowed_url.py",
     "modules/tests/helpers/test_generated_preview.py",
     "modules/tests/helpers/test_chart_dataset.py",
     "modules/tests/helpers/test_process_and_save_image_contract.py",
@@ -156,6 +157,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/test_release_metadata.py",
     "modules/tests/test_release_workflows.py",
     "modules/tests/test_registry_archive.py",
+    "modules/tests/test_outbound_requests.py",
     # Paths stay inside the folders LF Nodes may touch (allowed_path), nodes and routes alike.
     "modules/tests/helpers/test_allowed_path.py",
     "modules/tests/helpers/test_resolve_input_directory.py",

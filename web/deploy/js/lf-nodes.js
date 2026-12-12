@@ -830,13 +830,11 @@ const METADATA_API = {
       switch (code) {
         case 200:
           const p = await response.json();
-          if (p.status === "success") {
-            payload.message = p.message;
-            payload.status = LogSeverity.Success;
-          }
+          payload.message = p.message;
+          payload.status = p.status === "success" ? LogSeverity.Success : LogSeverity.Warning;
           break;
         default:
-          payload.message = "Unexpected response from the API!";
+          payload.message = `Saving metadata failed (${code}): ${await response.text()}`;
           payload.status = LogSeverity.Error;
           break;
       }
@@ -7218,6 +7216,22 @@ const DOWNLOAD_PLACEHOLDERS = {
     ]
   }
 };
+const coverDataUrl = async (url) => {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`The cover at ${url} answered ${response.status}.`);
+  }
+  const type = (response.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!type.startsWith("image/")) {
+    throw new Error(`The cover at ${url} is no image (${type || "no content type"}).`);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 32768) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 32768));
+  }
+  return `data:${type};base64,${btoa(binary)}`;
+};
 const CARD_PROPS_TO_SERIALIZE = ["lfDataset"];
 const EV_HANDLERS$8 = {
   //#region Button handler
@@ -7343,7 +7357,7 @@ const onResponse = async (dataset, path, forcedSave, payload) => {
       const code = (_c = (_b = (_a = dataset == null ? void 0 : dataset.nodes) == null ? void 0 : _a[0]) == null ? void 0 : _b.cells) == null ? void 0 : _c.lfCode;
       const civitaiDataset = prepareValidDataset(r, code);
       props.lfDataset = civitaiDataset;
-      getApiRoutes().metadata.save(path, civitaiDataset, forcedSave);
+      saveWithCover(path, civitaiDataset, forcedSave);
       break;
     case "string":
       const node = dataset.nodes[0];
@@ -7424,6 +7438,20 @@ const createCard = () => {
   const card = document.createElement(TagName.LfCard);
   card.addEventListener(LfEventName.LfCard, EV_HANDLERS$8.card);
   return card;
+};
+const saveWithCover = async (path, dataset, forcedSave) => {
+  const saved = structuredClone(dataset);
+  const image = saved.nodes[0].cells.lfImage;
+  const url = image == null ? void 0 : image.value;
+  if (typeof url === "string" && url) {
+    try {
+      image.value = await coverDataUrl(url);
+    } catch (error) {
+      getLfManager().log(`The model cover could not be read, so ${path}'s metadata was not saved: ${error}`, { error, url }, LogSeverity.Error);
+      return null;
+    }
+  }
+  return getApiRoutes().metadata.save(path, saved, forcedSave);
 };
 const prepareValidDataset = (r, code) => {
   var _a, _b, _c, _d, _e;

@@ -118,7 +118,7 @@ def _capture_transport(
         calls.append({"url": url, **kwargs})
         return Response(_success() if data is None else data, status_code)
 
-    monkeypatch.setattr(transport_module.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     monkeypatch.setattr(
         chat_module,
         "safe_send_sync",
@@ -205,7 +205,7 @@ def test_headless_transport_helper_is_exported_without_publishing_node_ui(
         calls.append({"url": url, **kwargs})
         return Response(response_data)
 
-    monkeypatch.setattr(transport_module.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     monkeypatch.setattr(
         chat_module,
         "safe_send_sync",
@@ -265,6 +265,7 @@ def test_text_only_request_normalizes_list_wrapped_scalars_and_persists_output(
             },
             "timeout": 45,
             "headers": {"Content-Type": "application/json"},
+            "allow_redirects": False,
         }
     ]
     payload = {"value": answer}
@@ -403,7 +404,7 @@ def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
     response_data = _native_success(answer)
     calls, events = _capture_transport(monkeypatch, response_data)
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "get",
         lambda *_args, **_kwargs: pytest.fail(
             "An explicit native model must skip model discovery."
@@ -454,6 +455,7 @@ def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
             },
             "timeout": 180,
             "headers": {"Content-Type": "application/json"},
+            "allow_redirects": False,
         }
     ]
     payload = {"value": answer}
@@ -481,8 +483,8 @@ def test_blank_native_model_resolves_the_sole_loaded_llm_instance(
         operations.append({"method": "POST", "url": url, **kwargs})
         return Response(_native_success())
 
-    monkeypatch.setattr(transport_module.requests, "get", get)
-    monkeypatch.setattr(transport_module.requests, "post", post)
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(requests, "post", post)
     monkeypatch.setattr(
         chat_module,
         "safe_send_sync",
@@ -505,6 +507,7 @@ def test_blank_native_model_resolves_the_sole_loaded_llm_instance(
             ),
             "timeout": 45,
             "headers": {"Content-Type": "application/json"},
+            "allow_redirects": False,
         },
         {
             "method": "POST",
@@ -520,6 +523,7 @@ def test_blank_native_model_resolves_the_sole_loaded_llm_instance(
             },
             "timeout": 45,
             "headers": {"Content-Type": "application/json"},
+            "allow_redirects": False,
         },
     ]
     payload = {"value": "A generated prompt."}
@@ -549,12 +553,12 @@ def test_blank_native_model_requires_exactly_one_loaded_llm(
 ) -> None:
     posts: list[dict] = []
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "get",
         lambda *_args, **_kwargs: Response(models),
     )
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "post",
         lambda *args, **kwargs: posts.append({"args": args, **kwargs}),
     )
@@ -590,12 +594,12 @@ def test_blank_native_model_rejects_malformed_model_lookup(
     message: str,
 ) -> None:
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "get",
         lambda *_args, **_kwargs: Response(data),
     )
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "post",
         lambda *_args, **_kwargs: pytest.fail(
             "Malformed model discovery must prevent chat inference."
@@ -614,7 +618,7 @@ def test_blank_native_model_surfaces_model_lookup_http_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "get",
         lambda *_args, **_kwargs: Response(
             {"error": {"message": "Model service unavailable."}},
@@ -622,7 +626,7 @@ def test_blank_native_model_surfaces_model_lookup_http_error(
         ),
     )
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "post",
         lambda *_args, **_kwargs: pytest.fail(
             "Failed model discovery must prevent chat inference."
@@ -646,14 +650,14 @@ def test_blank_native_model_surfaces_model_lookup_transport_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "get",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(
             requests.ConnectionError("offline")
         ),
     )
     monkeypatch.setattr(
-        transport_module.requests,
+        requests,
         "post",
         lambda *_args, **_kwargs: pytest.fail(
             "Failed model discovery must prevent chat inference."
@@ -723,7 +727,7 @@ def test_native_only_controls_fail_before_transport(
     def unexpected_post(*_args, **_kwargs):
         pytest.fail("Invalid native chat input must fail before transport.")
 
-    monkeypatch.setattr(transport_module.requests, "post", unexpected_post)
+    monkeypatch.setattr(requests, "post", unexpected_post)
 
     with pytest.raises((TypeError, ValueError), match=message):
         chat_module.LF_LocalChatCompletions().on_exec(
@@ -851,7 +855,7 @@ def test_invalid_input_fails_before_transport(
     def unexpected_post(*_args, **_kwargs):
         pytest.fail("Invalid input must fail before transport.")
 
-    monkeypatch.setattr(transport_module.requests, "post", unexpected_post)
+    monkeypatch.setattr(requests, "post", unexpected_post)
 
     with pytest.raises(ValueError, match=message):
         chat_module.LF_LocalChatCompletions().on_exec(**kwargs)
@@ -929,7 +933,7 @@ def test_numeric_inputs_are_validated_before_transport(
     def unexpected_post(*_args, **_kwargs):
         pytest.fail("Invalid numeric input must fail before transport.")
 
-    monkeypatch.setattr(transport_module.requests, "post", unexpected_post)
+    monkeypatch.setattr(requests, "post", unexpected_post)
     kwargs = {
         "prompt": "Prompt",
         "url": "http://localhost.test/v1/chat/completions",
@@ -1116,7 +1120,7 @@ def test_transport_error_is_stable_and_does_not_publish_success(
     def fail(*_args, **_kwargs):
         raise requests.ConnectionError("provider-specific detail")
 
-    monkeypatch.setattr(transport_module.requests, "post", fail)
+    monkeypatch.setattr(requests, "post", fail)
     monkeypatch.setattr(
         chat_module,
         "safe_send_sync",

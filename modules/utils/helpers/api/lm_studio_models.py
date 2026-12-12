@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-import requests
-
+from ...allowed_url import RequestFailed, endpoint_request
 from ...constants import HEADERS
 from .lm_studio_auth import with_lm_studio_auth
 from .resolve_url import local_proxy_request_options, resolve_api_url
@@ -112,12 +111,13 @@ def resolve_loaded_lm_studio_llm(chat_url: str, timeout: int) -> str:
         local_proxy_request_options(models_url, HEADERS)
     )
     try:
-        response = requests.get(
+        response = endpoint_request(
+            "get",
             resolve_api_url(models_url),
             timeout=timeout,
             **request_options,
         )
-    except requests.RequestException as error:
+    except RequestFailed as error:
         raise ValueError(
             "LM Studio model lookup failed. Check the endpoint and whether the "
             "local model server is running."

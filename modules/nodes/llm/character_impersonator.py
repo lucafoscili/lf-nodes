@@ -1,11 +1,11 @@
 import json
-import requests
 import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, HEADERS, Input, INT_MAX, get_character_impersonator_system
 from ...utils.helpers.api import build_openai_multimodal_content, handle_response
 from ...utils.helpers.comfy import safe_send_sync
+from ...utils.allowed_url import endpoint_request
 from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value
 
 # region LF_CharacterImpersonator
@@ -103,7 +103,7 @@ class LF_CharacterImpersonator:
             ],
         }
 
-        response = requests.post(url, headers=HEADERS, data=json.dumps(request))
+        response = endpoint_request("post", url, headers=HEADERS, data=json.dumps(request))
         response_data = response.json()
         status_code, method, message = handle_response(response, method="POST")
         if status_code != 200:

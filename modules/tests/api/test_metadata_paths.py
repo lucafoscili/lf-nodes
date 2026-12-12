@@ -94,3 +94,66 @@ def test_the_info_is_written_only_beside_a_model_in_a_registered_model_folder(me
 
     assert response.status == 403
     assert not (folder / "comfy.settings.info").exists()
+
+
+
+@pytest.mark.parametrize("cover", ["http://127.0.0.1:9/cover.png", "https://image.civitai.com/x/cover.jpeg", "file:///etc/passwd"])
+def test_a_cover_given_as_an_address_is_refused_and_writes_nothing(metadata, cover) -> None:
+    module, loras = metadata
+    (loras / "style.safetensors").write_bytes(b"x")
+    form = {"model_path": str(loras / "style.safetensors"),
+            "metadata": json.dumps({"nodes": [{"cells": {"lfImage": {"value": cover}}}]})}
+
+    response = asyncio.run(module.save_model_info(FormRequest(form)))
+
+    assert response.status == 400
+    assert "data URL" in response.text
+    assert not (loras / "style.info").exists()
+
+
+@pytest.mark.parametrize("write", ["save", "cover"])
+def test_a_cover_is_stored_as_the_model_reader_reads_it(metadata, write) -> None:
+    from modules.utils.helpers.api.process_model import _extract_cover_from_saved_info
+
+    module, loras = metadata
+    model = loras / "style.safetensors"
+    model.write_bytes(b"x")
+    if write == "save":
+        form = {"model_path": str(model),
+                "metadata": json.dumps({"nodes": [{"cells": {"lfImage": {"value": _PIXEL}}}]})}
+        response = asyncio.run(module.save_model_info(FormRequest(form)))
+    else:
+        response = _cover(module, str(model))
+
+    assert response.status == 200
+    saved = json.loads((loras / "style.info").read_text())
+    encoded, tensor = _extract_cover_from_saved_info(saved)
+    assert encoded and tensor is not None
+
+
+@pytest.mark.parametrize("cover", ["data:image/png;base64,not-base64!", "data:image/png;base64,aGVsbG8="])
+def test_a_cover_that_is_no_image_is_refused_and_keeps_the_saved_info(metadata, cover) -> None:
+    module, loras = metadata
+    (loras / "style.safetensors").write_bytes(b"x")
+    (loras / "style.info").write_text("kept")
+    form = {"model_path": str(loras / "style.safetensors"), "forced_save": "true",
+            "metadata": json.dumps({"nodes": [{"cells": {"lfImage": {"value": cover}}}]})}
+
+    response = asyncio.run(module.save_model_info(FormRequest(form)))
+
+    assert response.status == 400
+    assert (loras / "style.info").read_text() == "kept"
+
+
+def test_a_save_not_forced_keeps_the_saved_info(metadata) -> None:
+    # The front end sends forced_save as the text "false" or "true".
+    module, loras = metadata
+    (loras / "style.safetensors").write_bytes(b"x")
+    (loras / "style.info").write_text("kept")
+    form = {"model_path": str(loras / "style.safetensors"), "forced_save": "false", "metadata": _METADATA}
+
+    response = asyncio.run(module.save_model_info(FormRequest(form)))
+
+    assert response.status == 200
+    assert json.loads(response.text)["status"] == "warning"
+    assert (loras / "style.info").read_text() == "kept"

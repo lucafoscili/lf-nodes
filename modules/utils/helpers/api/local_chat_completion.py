@@ -7,8 +7,7 @@ from collections.abc import Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
-import requests
-
+from ...allowed_url import RequestFailed, endpoint_request
 from ...constants import HEADERS
 from .build_multimodal_content import build_openai_multimodal_content
 from .handle_response import require_response_text
@@ -226,13 +225,14 @@ def request_local_chat_completion(
     if uses_native_chat:
         request_options, token = with_lm_studio_auth(request_options)
     try:
-        response = requests.post(
+        response = endpoint_request(
+            "post",
             resolved_url,
             json=request,
             timeout=normalized_timeout,
             **request_options,
         )
-    except requests.RequestException as error:
+    except RequestFailed as error:
         raise ValueError(
             "Local chat-completions request failed. Check the endpoint and "
             "whether the local model server is running."

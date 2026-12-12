@@ -32,6 +32,30 @@ Changes after [LF Nodes 5.4.0](5.4.0.md).
   result in float64. Common rates (48,000, 44,100, 22,050) go through torchaudio
   as before, bit for bit.
 
+## Endpoints
+
+- **The LLM and LM Studio nodes reach this machine alone unless you list a
+  host.** An endpoint URL a node is given must be an `http` or `https` URL on
+  `localhost`, a loopback address, ComfyUI's own address, or a path on this
+  ComfyUI server; a host on another machine is listed in `lf_nodes_hosts.txt`
+  in ComfyUI's base folder, beside `lf_nodes_roots.txt` (`host` or
+  `host:port`, one a line). A URL
+  carrying a user name or password is refused, and no redirect is followed, so
+  an allowed host cannot hand a request on. A workflow can no longer send
+  ComfyUI's server to an address its operator did not name.
+- **A model card's CivitAI cover is fetched by the browser.** The
+  `save-metadata` route took the cover's address and fetched it on the server;
+  it now takes the image the browser fetched (CivitAI serves its images to any
+  page) and refuses an address; when the browser cannot read the cover,
+  nothing is saved and the log says why. No LF route fetches an address a
+  request names any more.
+- **A save that is not forced keeps a model's saved metadata**: the flag came
+  as the text `"false"`, which the route read as true, so every save
+  overwrote the `.info`.
+- **A cover set by hand is read back** by the nodes that show a model's cover:
+  `update-metadata-cover` stored it under a prefix the model reader skipped,
+  and both routes now store a cover one way.
+
 ## Core
 
 - `modules.utils.core.viterbi.decode`: a hidden Markov model's most likely state

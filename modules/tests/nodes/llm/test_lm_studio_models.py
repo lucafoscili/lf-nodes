@@ -51,8 +51,8 @@ def transport(monkeypatch):
             raise reply
         return reply
 
-    monkeypatch.setattr(api.requests, "get", lambda url, **kw: request("GET", url, **kw))
-    monkeypatch.setattr(api.requests, "post", lambda url, **kw: request("POST", url, **kw))
+    monkeypatch.setattr(requests, "get", lambda url, **kw: request("GET", url, **kw))
+    monkeypatch.setattr(requests, "post", lambda url, **kw: request("POST", url, **kw))
     return calls, replies
 
 

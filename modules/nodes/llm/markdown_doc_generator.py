@@ -1,10 +1,10 @@
 import json
-import requests
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, HEADERS, Input, INT_MAX, get_doc_generator_system
 from ...utils.helpers.api import handle_response
 from ...utils.helpers.comfy import safe_send_sync
+from ...utils.allowed_url import endpoint_request
 from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_MarkdownDocGenerator
@@ -95,7 +95,7 @@ class LF_MarkdownDocGenerator:
             ],
         }
 
-        response = requests.post(url, headers=HEADERS, data=json.dumps(request))
+        response = endpoint_request("post", url, headers=HEADERS, data=json.dumps(request))
         response_data = response.json()
         status_code, _, message = handle_response(response, method="POST")
 

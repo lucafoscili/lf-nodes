@@ -1,5 +1,6 @@
 """Classifier response failures must not become successful empty captions."""
 import importlib
+import requests
 import json
 
 import pytest
@@ -68,7 +69,7 @@ def invoke(monkeypatch):
             calls.append((args, kwargs))
             return Response(data, status)
 
-        monkeypatch.setattr(classifier.requests, "post", post)
+        monkeypatch.setattr(requests, "post", post)
         return classifier.LF_ImageClassifier().on_exec(
             image=torch.zeros((1, 2, 2, 3)), temperature=0.7,
             max_tokens=2048, prompt="Describe this image.", seed=42,

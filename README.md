@@ -235,6 +235,26 @@ unwritable even if you list the base folder. The list is kept out of
 
 Load Images' folder browser starts from these folders.
 
+## Endpoints the nodes may reach
+
+An endpoint URL a node is given (the LLM nodes' `url`, the LM Studio nodes' endpoint) must be an `http` or `https`
+URL with no user name or password, whose host is this machine (`localhost`, a loopback address, or the address and
+port ComfyUI itself listens on), or a path on this ComfyUI server such as an LF proxy (`/api/lf-nodes/proxy/kobold`).
+Redirects are never followed. The LF routes fetch no address at all: a model card's CivitAI cover is fetched by your
+browser, which sends the image itself.
+
+To reach an endpoint on another machine, list its host in a text file named `lf_nodes_hosts.txt` beside
+`lf_nodes_roots.txt`, one `host` (any port) or `host:port` a line (`[fd00::7]:1234` for an IPv6 address); blank lines
+and `#` comments are skipped. It is read at each use, so no restart is needed:
+
+```text
+# hosts LF Nodes may send to
+llm-box.lan:1234
+api.example.com
+```
+
+Anything else is refused before a request is sent, and the message names the file to list the host in.
+
 ## Notes
 
 The LLM nodes were tested with [Koboldcpp](https://github.com/LostRuins/koboldcpp/tree/v1.73), but any Open AI-compatible endpoint that does not require authentication/an API key should work.

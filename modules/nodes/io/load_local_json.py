@@ -1,5 +1,5 @@
 import json
-import requests
+from urllib.parse import unquote
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
@@ -41,7 +41,7 @@ class LF_LoadLocalJSON:
         if not url.startswith("file://"):
             url = f"file://{url}"
 
-        file_path = allowed_path(requests.utils.unquote(url[7:]), what="url")
+        file_path = allowed_path(unquote(url[7:]), what="url")
         with open(file_path, 'r', encoding='utf-8') as file:
             data = json.load(file)
 

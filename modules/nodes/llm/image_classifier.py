@@ -1,7 +1,7 @@
 import json
-import requests
 import torch
 
+from ...utils.allowed_url import endpoint_request
 from ...utils.helpers.api.resolve_url import local_proxy_request_options, resolve_api_url
 
 from . import CATEGORY
@@ -108,7 +108,8 @@ class LF_ImageClassifier:
         # Resolve relative/local proxy paths to absolute URL using helper
         resolved_url = resolve_api_url(url)
 
-        response = requests.post(
+        response = endpoint_request(
+            "post",
             resolved_url,
             data=json.dumps(request),
             **local_proxy_request_options(url, HEADERS),

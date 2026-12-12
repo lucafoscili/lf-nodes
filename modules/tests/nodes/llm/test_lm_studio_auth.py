@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import requests
 
 import pytest
 
@@ -70,8 +71,8 @@ def test_discovery_and_native_chat_share_server_auth(monkeypatch, tmp_path, toke
         calls.append((url, kwargs))
         return Response({"output": [{"type": "message", "content": "Done"}]})
 
-    monkeypatch.setattr(chat.requests, "get", get)
-    monkeypatch.setattr(chat.requests, "post", post)
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(requests, "post", post)
     before = dict(HEADERS)
     assert chat.request_local_chat_completion("Prompt", URL)[0] == "Done"
     assert len(calls) == 2
@@ -93,10 +94,10 @@ def test_generic_chat_never_reads_or_sends_lm_secret(monkeypatch):
         calls.append(options)
         return Response({"choices": [{"message": {"content": "Done"}}]})
 
-    monkeypatch.setattr(chat.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     assert chat.request_local_chat_completion("Prompt", "http://localhost.test/v1/chat/completions")[0] == "Done"
     assert calls[0]["headers"] == HEADERS
-    assert "allow_redirects" not in calls[0]
+    assert calls[0]["allow_redirects"] is False  # no endpoint a workflow names is followed past itself
 
 
 def test_native_proxy_retains_its_own_auth_boundary(monkeypatch):
@@ -108,7 +109,7 @@ def test_native_proxy_retains_its_own_auth_boundary(monkeypatch):
         calls.append(options)
         return Response({"output": [{"type": "message", "content": "Done"}]})
 
-    monkeypatch.setattr(chat.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     chat.request_local_chat_completion("Prompt", "/lf-nodes/proxy/lms/api/v1/chat", model="mine")
     assert calls[0]["headers"] == {
         **HEADERS,
@@ -124,8 +125,8 @@ def test_provider_errors_redact_before_bounding(monkeypatch, stage, prefix):
     secret = "secret-that-must-not-be-partly-visible"
     monkeypatch.setenv("LM_API_TOKEN", secret)
     response = Response({"error": {"message": prefix + secret + " denied " + "z" * 600}}, 401)
-    monkeypatch.setattr(chat.requests, "get", lambda *_args, **_kwargs: response)
-    monkeypatch.setattr(chat.requests, "post", lambda *_args, **_kwargs: response)
+    monkeypatch.setattr(requests, "get", lambda *_args, **_kwargs: response)
+    monkeypatch.setattr(requests, "post", lambda *_args, **_kwargs: response)
     with pytest.raises(ValueError) as error:
         if stage == "discovery":
             models.resolve_loaded_lm_studio_llm(URL, 120)

@@ -1,9 +1,8 @@
 import base64
+import binascii
 import json
 import os
-import asyncio
-import aiohttp
-from aiohttp import web, ClientError
+from aiohttp import web
 from folder_paths import get_full_path
 from PIL import Image, UnidentifiedImageError
 from io import BytesIO
@@ -53,6 +52,34 @@ async def clear_model_info(_):
 # endregion
 
 # region Helpers
+COVER_NOT_DATA_URL = (
+    "A cover's lfImage must be a data URL (data:image/...;base64,...): the browser fetches the image, LF Nodes "
+    "fetches no address."
+)
+
+
+def _is_data_url(value: object) -> bool:
+    return isinstance(value, str) and value.startswith("data:image/") and ";base64," in value
+
+
+def _cover_data_url(encoded: str) -> str:
+    """The cover a model's .info keeps: ``encoded``'s image (base64, bare or a data URL's), at most 1024 pixels a
+    side, as a JPEG behind BASE64_PNG_PREFIX, the prefix the model reader (process_model) reads a cover by. Raises
+    ValueError for base64 that does not decode, and PIL's errors for bytes that are no image."""
+    try:
+        data = base64.b64decode(encoded.split(",", 1)[-1], validate=True)
+    except binascii.Error as error:
+        raise ValueError(f"The cover's base64 does not decode: {error}") from error
+    with Image.open(BytesIO(data)) as probe:
+        probe.verify()
+    with Image.open(BytesIO(data)) as img:
+        img = img.convert("RGB")
+        img.thumbnail((1024, 1024), Image.LANCZOS)
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+    return f"{BASE64_PNG_PREFIX}{base64.b64encode(buf.getvalue()).decode('utf-8')}"
+
+
 SIDECAR_SKIPPED_KINDS = frozenset({"configs"})
 """Model kinds whose folders hold no model a ``.info`` describes (``custom_nodes`` is never one, see model_folders)."""
 
@@ -90,50 +117,19 @@ async def save_model_info(request):
             return refusal
 
         metadata_json = json.loads(metadata)
-        image_url = metadata_json.get("nodes", [])[0].get("cells", {}).get("lfImage", {}).get("value")
+        cover = metadata_json.get("nodes", [])[0].get("cells", {}).get("lfImage", {}).get("value")
+        if cover and not _is_data_url(cover):
+            return web.Response(status=400, text=COVER_NOT_DATA_URL)
 
-        if os.path.exists(info_file_path):
-            if bool(forced_save):
-                os.remove(info_file_path)
-            else:
-                return web.json_response({"status": "warning", "message": f"Metadata already saved at {info_file_path}."}, status=200)
+        # The front end sends the flag as the text "true" or "false".
+        if os.path.exists(info_file_path) and str(forced_save).strip().lower() != "true":
+            return web.json_response({"status": "warning", "message": f"Metadata already saved at {info_file_path}."}, status=200)
 
-        if image_url:
+        if cover:
             try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.head(image_url, timeout=5) as head:
-                        ctype = head.headers.get("Content-Type", "").lower()
-
-                if not ctype.startswith("image/"):
-                    metadata_json["nodes"][0]["cells"]["lfImage"]["value"] = None
-                else:
-                    async with aiohttp.ClientSession() as session:
-                        async with session.get(image_url, timeout=10) as resp:
-                            resp.raise_for_status()
-                            data = await resp.read()
-
-                    try:
-                        with Image.open(BytesIO(data)) as probe:
-                            probe.verify()
-                    except (UnidentifiedImageError, OSError):
-                        metadata_json["nodes"][0]["cells"]["lfImage"]["value"] = None
-                    else:
-                        try:
-                            img = Image.open(BytesIO(data)).convert("RGB")
-                            img.thumbnail((1024, 1024), Image.LANCZOS)
-
-                            buf = BytesIO()
-                            img.save(buf, format="JPEG", quality=85)
-                            b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-                            metadata_json["nodes"][0]["cells"]["lfImage"]["value"] = f"{BASE64_PNG_PREFIX}{b64}"
-                        except (UnidentifiedImageError, OSError) as processing_error:
-                            metadata_json["nodes"][0]["cells"]["lfImage"]["value"] = None
-                        except Exception as processing_error:
-                            return web.Response(status=500, text=f"Error processing media: {processing_error}")
-            except (ClientError, asyncio.TimeoutError) as network_error:
-                metadata_json["nodes"][0]["cells"]["lfImage"]["value"] = None
-            except Exception as e:
-                return web.Response(status=500, text=f"Unexpected error while fetching media: {e}")
+                metadata_json["nodes"][0]["cells"]["lfImage"]["value"] = _cover_data_url(cover)
+            except (UnidentifiedImageError, OSError, ValueError) as processing_error:
+                return web.Response(status=400, text=f"Invalid cover image: {processing_error}")
 
         with open(info_file_path, "w") as info_file:
             json.dump(metadata_json, info_file, indent=4)
@@ -211,16 +207,8 @@ async def update_metadata_cover(request):
             metadata_json["nodes"][0]["cells"] = {}
 
         try:
-            img_data = base64.b64decode(base64_image.split(",")[-1])
-            with Image.open(BytesIO(img_data)) as img:
-                img = img.convert("RGB")
-                img.thumbnail((1024, 1024), Image.LANCZOS)
-
-                buf = BytesIO()
-                img.save(buf, format="JPEG", quality=85)
-                b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-                base64_image = f"data:image/jpeg;base64,{b64}"
-        except (UnidentifiedImageError, OSError) as processing_error:
+            base64_image = _cover_data_url(base64_image)
+        except (UnidentifiedImageError, OSError, ValueError) as processing_error:
             return web.Response(status=400, text=f"Invalid image data: {processing_error}")
 
         lf_image_cell = metadata_json["nodes"][0]["cells"].get("lfImage", {})
