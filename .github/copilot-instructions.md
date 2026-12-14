@@ -36,6 +36,10 @@
   `ProgressSteps(total).each(items)` (`modules/utils/helpers/comfy`): it hears
   ComfyUI's interrupt before each item and steps the node's progress bar after
   it. A run of several passes shares one instance, its total counting each.
+- CPU work a node can run beside its GPU model (a reading per file while the
+  model hears them) goes to `modules.utils.core.workers.Workers`, started
+  before the model and read after it: threads share Python's lock, and
+  multiprocessing's spawn reruns ComfyUI's `main.py` in every worker.
 - Live events are transient. Return final history/Runner state through
   `ui.lf_output` and reuse the final live payload. Nodes with no useful final
   observational state need neither an event nor a history payload.
