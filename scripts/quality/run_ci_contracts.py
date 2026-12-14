@@ -37,6 +37,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/utils/core/test_core_colour.py",
     "modules/tests/utils/core/test_core_plane.py",
     "modules/tests/utils/core/test_core_viterbi.py",
+    "modules/tests/utils/core/test_core_workers.py",
     "modules/tests/utils/core/test_core_standalone.py",
     "modules/tests/utils/test_allowed_url.py",
     "modules/tests/helpers/test_generated_preview.py",

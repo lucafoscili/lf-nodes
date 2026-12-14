@@ -1,15 +1,16 @@
 """What is said in every recording of a folder: Whisper's transcript of each, its model loaded once for them all, and
 how each moves (its prosody: pitch median, range and spread, loudness range, voiced share)."""
 
+import itertools
 import os
+from contextlib import nullcontext
 from pathlib import Path
-
-import torch
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
 from ...utils.helpers.comfy import ProgressSteps, allowed_files, allowed_path, safe_send_sync
 from ...utils.helpers.speech import models, prosody
+from ...utils.helpers.speech.audio import read_file
 
 RECEIPT_SCHEMA = "lf.speech_transcribe.receipt.v1"
 EXTENSIONS = (".wav", ".flac", ".ogg")
@@ -26,16 +27,6 @@ def recordings_in(directory: str, subdir: bool) -> tuple[Path, list[Path]]:
     if not found:
         raise ValueError(f"{root} holds no recording ({', '.join(EXTENSIONS)}).")
     return root, found
-
-
-def read(path: Path) -> tuple[torch.Tensor, int]:
-    """One recording as a 1-D float32 waveform (its channels averaged) and its rate."""
-    import soundfile
-
-    samples, rate = soundfile.read(str(path), dtype="float32", always_2d=True)
-    if samples.shape[0] == 0:
-        raise ValueError(f"{path} holds no samples.")
-    return torch.from_numpy(samples).mean(dim=1), rate
 
 
 class LF_SpeechTranscribe:
@@ -72,26 +63,25 @@ class LF_SpeechTranscribe:
             prosody.require()
         asr_revision = models.revision_of(models.RECOGNIZERS, asr_model, asr_revision)
         root, files = recordings_in(dir, bool(subdir))
-        # One step per recording heard, and one more per recording's prosody read (librosa's pyin on the CPU: 4
-        # December 2026, 71 of 85 minutes for 2,237 lines, 18 with its decode sparse); ComfyUI's interrupt is heard
-        # before each.
+        # One step per recording heard, and one more per recording's prosody collected; ComfyUI's interrupt is heard
+        # before each. Prosody (librosa's pyin on the CPU: 18 minutes after Whisper's 14 for 2,237 lines on 8 December
+        # 2026) is read by worker processes from the start, while Whisper hears on the GPU.
         steps = ProgressSteps(len(files) * (2 if with_prosody else 1))
         read_back = []
 
         def each():
             for path in steps.each(files):
-                waveform, rate = read(path)
-                read_back.append((path, waveform, rate))
+                waveform, rate = read_file(path)
+                read_back.append((path, waveform.numel() / rate))
                 yield waveform, rate
 
-        heard, timing = models.transcribe_many(each(), repo=asr_model, revision=asr_revision,
-                                               language=(language or "").strip())
-        recordings = []
-        pairs = zip(read_back, heard)
-        for (path, waveform, rate), transcript in (steps.each(pairs) if with_prosody else pairs):
-            recordings.append({"file": path.relative_to(root).as_posix(), "seconds": round(waveform.numel() / rate, 3),
-                               "transcript": transcript,
-                               "prosody": prosody.prosody(waveform, rate) if with_prosody else None})
+        with prosody.readings(files) if with_prosody else nullcontext(itertools.repeat(None)) as readers:
+            heard, timing = models.transcribe_many(each(), repo=asr_model, revision=asr_revision,
+                                                   language=(language or "").strip())
+            recordings, readings, rows = [], iter(readers), zip(read_back, heard)
+            for (path, seconds), transcript in (steps.each(rows) if with_prosody else rows):
+                recordings.append({"file": path.relative_to(root).as_posix(), "seconds": round(seconds, 3),
+                                   "transcript": transcript, "prosody": next(readings)})
         receipt = {"schema": RECEIPT_SCHEMA, "dir": os.fspath(root), "asr_model": asr_model,
                    "asr_revision": asr_revision, "language": (language or "").strip() or None,
                    "asr_seconds": timing["seconds"], "recordings": recordings}

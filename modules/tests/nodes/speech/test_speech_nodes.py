@@ -469,22 +469,60 @@ def test_transcribe_steps_its_progress_bar_per_recording(monkeypatch, tmp_path, 
 def test_transcribe_stops_when_comfy_is_interrupted(monkeypatch, tmp_path, comfy_run, stop_after, heard_count,
                                                     read_count):
     """4 December 2026: an 85-minute run was deaf to ComfyUI's interrupt; it is heard before each recording, while
-    Whisper hears them and while their prosody is read."""
+    Whisper hears them and while their prosody is collected, and an interrupted run stops the workers reading it."""
     three_recordings(tmp_path)
-    heard, read = [], []
+    heard, read, pools = [], [], []
+
+    class Readings:
+        def __init__(self, paths):
+            self.paths, self.stopped = list(paths), False
+            pools.append(self)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exception):
+            self.stopped = True
+
+        def __iter__(self):
+            for _ in self.paths:
+                read.append(1)
+                yield {}
 
     def many(recordings, **_options):
+        assert len(pools) == 1, "prosody is being read while Whisper hears"
         for _ in recordings:
             heard.append("line")
         return list(heard), {"seconds": 0.1}
 
     monkeypatch.setattr(models, "transcribe_many", many)
-    monkeypatch.setattr(prosody, "prosody", lambda *_args: read.append(1) or {})
+    monkeypatch.setattr(prosody, "readings", Readings)
     comfy_run.stop_after = stop_after
     with pytest.raises(Interrupted):
         speech_transcribe.LF_SpeechTranscribe().on_exec(str(tmp_path), False, "english", True,
                                                         "openai/whisper-large-v3-turbo", "r2")
     assert (len(heard), len(read)) == (heard_count, read_count)
+    assert pools[0].stopped, "its workers stopped with the run"
+
+
+def test_prosody_read_by_workers_is_the_reading_in_process(tmp_path):
+    """14 December 2026: a folder's prosody is read in worker processes beside Whisper, each reading the one this
+    process makes of the same file, bit for bit."""
+    from modules.utils.helpers.speech.audio import read_file
+
+    import soundfile
+
+    three_recordings(tmp_path)
+    soundfile.write(str(tmp_path / "glide.wav"), gliding(), 16000)
+    stereo = np.repeat(np.interp(np.arange(72000) / 3, np.arange(24000), gliding()), 2).reshape(-1, 2)
+    soundfile.write(str(tmp_path / "stereo.wav"), (stereo * [1.0, 0.5]).astype(np.float32), 48000)  # resampled
+    files = sorted(tmp_path.glob("*.wav"))
+    with prosody.readings(files) as readings:
+        assert list(readings) == [prosody.prosody(*read_file(path)) for path in files]
+    (tmp_path / "broken.wav").write_bytes(b"no recording")
+    with prosody.readings([tmp_path / "broken.wav"]) as readings:
+        with pytest.raises(RuntimeError, match=r"(?s)of_file\(.*broken\.wav.*\) raised in its worker"):
+            list(readings)
 
 
 @pytest.mark.parametrize("seconds, frames, long_form", [(5.0, 3000, False), (45.0, 4500, True)])

@@ -10,6 +10,17 @@ import torch
 from ...audio import normalize_audio
 
 
+def read_file(path) -> tuple[torch.Tensor, int]:
+    """One recording file as a 1-D float32 waveform (its channels averaged) and its rate; refused when it holds no
+    samples."""
+    import soundfile
+
+    samples, rate = soundfile.read(str(path), dtype="float32", always_2d=True)
+    if samples.shape[0] == 0:
+        raise ValueError(f"{path} holds no samples.")
+    return torch.from_numpy(samples).mean(dim=1), rate
+
+
 def mono(audio: dict, *, name: str = "audio") -> tuple[torch.Tensor, int]:
     """One AUDIO item as a 1-D float32 CPU waveform and its rate; a batch of more than one is refused, since a
     speech model reads one recording at a time."""

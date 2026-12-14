@@ -11,6 +11,10 @@ December 2026. Its moves reach 41 pitch bins at most, so pyin decodes here throu
 finds the dense decode's very path (the same lines in 18 minutes, every reading as before); `_pitch` lends it to
 librosa for the call, and logs a warning when librosa's pyin no longer decodes through it (its reading then at librosa's
 own pace).
+
+pyin still holds Python's lock for most of a reading (its per-frame candidate search, half its time now, and the
+decode's steps), so a thread would not read beside Whisper: `readings` reads a folder's recordings in worker processes
+of their own (the core's ``workers``), from the moment it starts, while the caller's Whisper hears them on the GPU.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ import threading
 import numpy as np
 import torch
 
-from ...core import viterbi
+from ...core import viterbi, workers
 
 RATE = 16000
 HOP = 160  # 10 ms
@@ -29,6 +33,9 @@ FRAME = 1024  # 64 ms: two periods of the lowest pitch read
 LOWEST_HZ, HIGHEST_HZ = 65.0, 800.0
 LOUD_DB = 40.0
 FEWEST_FRAMES = 5  # voiced frames below which no pitch is read
+# Worker processes reading a folder's prosody: 160 spoken lines read in 36.6 s by one, 11.5 by four, 10.4 by eight
+# (their start-up, torch's and librosa's imports, a few seconds of it), every reading identical (14 December 2026)
+READERS = 4
 _LENT = threading.Lock()  # one pyin at a time holds librosa's decode swapped
 _LOG = logging.getLogger(__name__)
 
@@ -106,3 +113,18 @@ def prosody(waveform: torch.Tensor, rate: int) -> dict:
     return {**reading, "pitch_median_hz": round(median, 1), "pitch_range_semitones": _span(semitones),
             "pitch_spread_semitones": round(float(np.std(semitones)), 2),
             "energy_range_db": _span(decibels[sounding])}
+
+
+def of_file(path: str) -> dict:
+    """The prosody of the recording at `path` (a worker's call: `readings`)."""
+    from .audio import read_file
+
+    return prosody(*read_file(path))
+
+
+def readings(paths) -> workers.Workers:
+    """Each of `paths`' prosody, read by up to `READERS` worker processes from the moment the ``with`` block that holds
+    it starts; iterated, each reading in the order of `paths`, waiting for those not yet read. Refused, naming it,
+    before any worker starts, where librosa is not installed."""
+    require()
+    return workers.Workers(of_file, [str(path) for path in paths], count=READERS)
