@@ -24,11 +24,17 @@ save. The model is yours: the node reads whatever
   alone. 2 also reads overlapping squares of half its longer side, 3 of a
   quarter, 4 of an eighth, each half a square on from the last; no square is
   smaller than 64 pixels.
+- `tags_depth` (default 0): how finely the tags alone are read, when that is
+  finer than `depth`. A rating judges a whole subject and grows unsure in a
+  small square of one: a close-up of plain skin, cut in quarters, can rate as
+  anything. A tag names one thing and holds up better there. 0 reads the tags
+  as finely as the ratings.
 - `labels`: optional names, one per image.
 
 An image's score is the highest of its ratings' sum and each tag's own
-probability, over every window read. A tagger sees 448 pixels a side at most,
-so a small figure in a large image is lost to the whole and found by a square.
+probability, over every window read; a square finer than `depth` counts by its
+tags alone. A tagger sees 448 pixels a side at most, so a small figure in a
+large image is lost to the whole and found by a square.
 
 ## Outputs
 
@@ -58,8 +64,9 @@ is read.
 ## Cost
 
 A window is one pass of the model. An image takes 1 at depth 1, up to 10 at
-depth 2, 59 at depth 3 and 284 at depth 4, fewer for a long or wide one. The node hears
-ComfyUI's interrupt between images.
+depth 2, 59 at depth 3 and 284 at depth 4, by the finer of `depth` and
+`tags_depth`, and fewer for a long or wide one. The node hears ComfyUI's
+interrupt between images.
 
 ## Failures
 

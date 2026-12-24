@@ -67,15 +67,18 @@ def _score(probabilities: Dict[str, float], ratings: Sequence[str], tags: Sequen
     return max(found, key=lambda each: each[0])
 
 
-def rate_image(image, tagger, *, limit: float, ratings: Sequence[str], tags: Sequence[str] = (), depth: int = 1) -> dict:
+def rate_image(image, tagger, *, limit: float, ratings: Sequence[str], tags: Sequence[str] = (), depth: int = 1,
+               tags_depth: int = 0) -> dict:
     """One image (a ``[1, H, W, C]`` tensor) read by ``tagger``: its rating, its score, the window that score comes from
-    and whether it lies under ``limit``. The whole image is read first; one at or over the limit is read no further, so
-    its score is the first found there and not its highest."""
+    and whether it lies under ``limit``. Squares finer than ``depth``, down to ``tags_depth``, are scored by ``tags``
+    alone. The whole image is read first; one at or over the limit is read no further, so its score is the first found
+    there and not its highest."""
     ratings, tags = [rating_name(name) for name in ratings], [rating_name(name) for name in tags]
     if not ratings and not tags:
         raise ValueError("name one rating or one tag to score by.")
     picture = tensor_to_pil(image)
-    windows = rating_windows(*picture.size, depth)
+    rated = set(rating_windows(*picture.size, depth))
+    windows = rating_windows(*picture.size, max(depth, tags_depth) if tags else depth)
     best, read, whole = None, 0, None
     for at_once in _together(windows):
         for window, answer in zip(at_once, tagger.probabilities([picture.crop(window) for window in at_once]), strict=True):
@@ -87,7 +90,7 @@ def rate_image(image, tagger, *, limit: float, ratings: Sequence[str], tags: Seq
             if whole is None:
                 own = tagger.rating_names()
                 whole = {name: round(named[rating_name(name)], 4) for name in own}
-            value, name = _score(named, ratings, tags)
+            value, name = _score(named, ratings if window in rated else (), tags)
             if best is None or value > best[0]:
                 best = (value, name, window)
         if best[0] >= limit:

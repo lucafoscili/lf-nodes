@@ -106,6 +106,25 @@ def test_a_small_part_counts_once_the_depth_reaches_it():
     assert not parts["within"] and parts["window"] == [0, 0, 128, 128] and parts["score"] == 1.0
 
 
+def test_squares_finer_than_the_depth_count_by_their_tags_alone():
+    class Specks(Tagger):
+        def probabilities(self, images):
+            found = super().probabilities(images)
+            return [{**each, "red_hat": each["strong"] * 2 * 0.7} for each in found]
+
+    image = _with_square(128)
+    asked = dict(limit=0.5, ratings="strong, severe", tags="red hat")
+    halves = image_rating(image, Specks(), depth=2, **asked)["images"][0]
+    fine = image_rating(image, Specks(), depth=2, tags_depth=3, **asked)["images"][0]
+    assert halves["within"] and halves["windows"] == 10
+    assert not fine["within"] and fine["windows"] == 59 and fine["window"] == [0, 0, 128, 128]
+    assert fine["from"] == "red hat" and fine["score"] == 0.7  # its ratings would say 1.0 there
+    none = image_rating(image, Tagger(), limit=0.5, ratings="strong, severe", depth=2, tags_depth=3)["images"][0]
+    assert none["windows"] == 10  # no tag to look for
+    with pytest.raises(ValueError, match="tags_depth is a whole number from 0 to 4"):
+        image_rating(image, Tagger(), limit=0.5, ratings="strong", tags="red hat", tags_depth=5)
+
+
 def test_an_image_over_the_limit_is_read_no_further():
     tagger = Tagger()
     row = image_rating(_image(1.0), tagger, limit=0.5, ratings="strong, severe", depth=2)["images"][0]
@@ -183,7 +202,7 @@ def test_the_onnx_tagger_answers_with_every_probability_of_each_image():
 def test_the_published_contract():
     inputs = LF_ImageRating.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "tagger", "limit", "ratings", "tags", "depth"]
-    assert list(inputs["optional"]) == ["labels", "ui_widget"] and inputs["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert list(inputs["optional"]) == ["tags_depth", "labels", "ui_widget"] and inputs["hidden"] == {"node_id": "UNIQUE_ID"}
     assert [kind for kind, _ in inputs["required"].values()] == ["IMAGE", "TAGGER", "FLOAT", "STRING", "STRING", "INT"]
     assert LF_ImageRating.INPUT_IS_LIST is True and LF_ImageRating.OUTPUT_NODE is True
     assert LF_ImageRating.RETURN_TYPES == ("JSON", "BOOLEAN", "BOOLEAN", "FLOAT")

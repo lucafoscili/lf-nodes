@@ -10,8 +10,8 @@ from ...utils.helpers.tone.boxes import parse_labels
 from ...utils.helpers.ui import create_chart_dataset
 
 
-def image_rating(images, tagger, *, limit: float, ratings: str, tags: str = "", depth: int = 1, labels: str = "",
-                 each=iter) -> dict:
+def image_rating(images, tagger, *, limit: float, ratings: str, tags: str = "", depth: int = 1, tags_depth: int = 0,
+                 labels: str = "", each=iter) -> dict:
     """Every image's rating, score and verdict, in order; ``each`` walks them (a node's progress, or as they are)."""
     images = normalize_input_image(images)
     if not images:
@@ -20,13 +20,15 @@ def image_rating(images, tagger, *, limit: float, ratings: str, tags: str = "", 
         raise ValueError("tagger must be one that answers with every probability: Load WD14 model (ONNX).")
     if not 0 < limit <= 1:
         raise ValueError(f"limit is over 0 and at most 1, not {limit}.")
+    if not 0 <= tags_depth <= MAX_DEPTH:
+        raise ValueError(f"tags_depth is a whole number from 0 to {MAX_DEPTH}, not {tags_depth}.")
     ratings, tags = split_names(ratings), split_names(tags)
     names = parse_labels(labels, len(images), "images") or [str(index) for index in range(len(images))]
     found = [{"image": index, "label": names[index],
-              **rate_image(image, tagger, limit=limit, ratings=ratings, tags=tags, depth=depth)}
+              **rate_image(image, tagger, limit=limit, ratings=ratings, tags=tags, depth=depth, tags_depth=tags_depth)}
              for index, image in each(enumerate(images))]
     return {"schema": RATING_SCHEMA, "model": tagger.model_id, "limit": limit, "ratings": ratings, "tags": tags,
-            "depth": depth, "within": all(row["within"] for row in found), "images": found}
+            "depth": depth, "tags_depth": tags_depth, "within": all(row["within"] for row in found), "images": found}
 
 
 def rating_datasets(report: dict) -> dict:
@@ -55,6 +57,7 @@ class LF_ImageRating:
                 "depth": (Input.INTEGER, {"default": 2, "min": 1, "max": MAX_DEPTH, "step": 1, "tooltip": "1 reads the whole image alone; each step more also reads overlapping squares of half the size before (2: half its longer side, 3: a quarter), so a small figure in a large image counts."}),
             },
             "optional": {
+                "tags_depth": (Input.INTEGER, {"default": 0, "min": 0, "max": MAX_DEPTH, "step": 1, "tooltip": "How finely the tags alone are read, where that is finer than depth: a rating needs a whole subject to judge, a tag less. 0 reads them as finely as the ratings."}),
                 "labels": (Input.STRING, {"default": "", "tooltip": "Optional image names, comma or line separated, one per image."}),
                 "ui_widget": (Input.LF_TAB_BAR_CHART, {"default": {}}),
             },
@@ -78,11 +81,13 @@ class LF_ImageRating:
     RETURN_NAMES = ("report", "within", "within_list", "score_list")
     RETURN_TYPES = (Input.JSON, Input.BOOLEAN, Input.BOOLEAN, Input.FLOAT)
 
-    def on_exec(self, image=None, tagger=None, limit=0.5, ratings="", tags="", depth=2, labels="", **kwargs):
+    def on_exec(self, image=None, tagger=None, limit=0.5, ratings="", tags="", depth=2, tags_depth=0, labels="",
+                **kwargs):
         images = normalize_input_image(image)
         report = image_rating(images, normalize_list_to_value(tagger), limit=float(normalize_list_to_value(limit)),
                               ratings=normalize_list_to_value(ratings) or "", tags=normalize_list_to_value(tags) or "",
-                              depth=int(normalize_list_to_value(depth)), labels=normalize_list_to_value(labels) or "",
+                              depth=int(normalize_list_to_value(depth)),
+                              tags_depth=int(normalize_list_to_value(tags_depth) or 0), labels=normalize_list_to_value(labels) or "",
                               each=ProgressSteps(len(images)).each)
         payload = {"datasets": rating_datasets(report)}
         safe_send_sync("imagerating", payload, normalize_list_to_value(kwargs.get("node_id")))
