@@ -122,6 +122,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/analytics/test_color_analysis.py",
     "modules/tests/nodes/analytics/test_image_diff.py",
     "modules/tests/nodes/analytics/test_image_histogram.py",
+    "modules/tests/nodes/analytics/test_image_rating.py",
     "modules/tests/nodes/analytics/test_patch_probe.py",
     "modules/tests/nodes/analytics/test_plot_chart.py",
     "modules/tests/nodes/analytics/test_region_measure.py",
