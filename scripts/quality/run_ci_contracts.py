@@ -9,6 +9,7 @@ a GPU, a running Comfy service, or the parent Comfy checkout.
 
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 from pathlib import Path
@@ -232,9 +233,16 @@ def all_behavior_tests() -> tuple[str, ...]:
     )
 
 
-def build_commands(python: str = sys.executable) -> tuple[tuple[str, ...], ...]:
-    """Return the exact, reusable CI command sequence."""
+def build_commands(python: str = sys.executable, after_suite: bool = False) -> tuple[tuple[str, ...], ...]:
+    """Return the exact, reusable CI command sequence.
 
+    ``after_suite`` leaves out every test file under ``modules`` and ``tests``.
+    """
+
+    behavior = tuple(
+        path for path in BEHAVIOR_TESTS
+        if not (after_suite and path.startswith(("modules/", "tests/")))
+    )
     commands = (
         (python, "-m", "compileall", "-q", "modules", "scripts", "tests"),
         (python, "-I", str(QUALITY_ROOT / "check_node_contracts.py")),
@@ -254,9 +262,11 @@ def build_commands(python: str = sys.executable) -> tuple[tuple[str, ...], ...]:
             "-I",
             str(QUALITY_ROOT / "run_pytests.py"),
             "-q",
-            *BEHAVIOR_TESTS,
+            *behavior,
         ),
     )
+    if after_suite:
+        return commands
     isolated_commands = tuple(
         (
             python,
@@ -276,7 +286,11 @@ def _run(command: Sequence[str]) -> None:
     subprocess.run(command, cwd=ROOT, check=True)
 
 
-def main() -> int:
+def main(arguments: Sequence[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--after-suite", action="store_true",
+                        help="without the test files under modules and tests, for a caller that has just run them all")
+    after_suite = parser.parse_args(arguments).after_suite
     missing = [path for path in all_behavior_tests() if not (ROOT / path).is_file()]
     if missing:
         raise SystemExit(
@@ -284,10 +298,10 @@ def main() -> int:
             + "\n- ".join(missing)
         )
 
-    for command in build_commands():
+    for command in build_commands(after_suite=after_suite):
         _run(command)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

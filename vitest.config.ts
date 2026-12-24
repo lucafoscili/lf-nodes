@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config';
 import type { Reporter, Vitest } from 'vitest/node';
 
 // Vitest 4.0 has no collection timeout; testTimeout only starts after imports.
-const collectionTimeout = 60_000;
+// LF_TEST_COLLECTION_MS lengthens it on a machine too busy to start a worker in a minute.
+const collectionTimeout = Number(process.env.LF_TEST_COLLECTION_MS) || 60_000;
 const collectionTimeoutReporter = (): Reporter => {
   let vitest: Vitest;
   let startupTimer: ReturnType<typeof setTimeout> | undefined;

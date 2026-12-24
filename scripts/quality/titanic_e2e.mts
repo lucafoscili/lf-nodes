@@ -3442,8 +3442,10 @@ const main = async () => {
     let objectInfo: any;
     try {
       [systemStats, objectInfo] = await Promise.all([
-        jsonFetch(`${options.comfyUrl}/system_stats`),
-        jsonFetch(`${options.comfyUrl}/object_info`, {}, 60_000),
+        // Core walks its whole input folder for the node list, on the thread that answers everybody: minutes when it is
+        // large and the disk is cold.
+        jsonFetch(`${options.comfyUrl}/system_stats`, {}, 300_000),
+        jsonFetch(`${options.comfyUrl}/object_info`, {}, 300_000),
       ]);
     } catch (error) {
       results.push({

@@ -125,6 +125,13 @@ class CpuContractGateTests(unittest.TestCase):
         )
         self.assertEqual(executed_tests, all_tests)
 
+    def test_after_the_whole_suite_only_the_checks_it_does_not_hold_run(self) -> None:
+        runner = _load_runner()
+        whole = runner.build_commands("python-test")
+        after = runner.build_commands("python-test", after_suite=True)
+        self.assertEqual(after[:3], whole[:3])
+        self.assertEqual([command[4:] for command in after[3:]], [("scripts/quality/fixtures/host_boundary_probe.py",)])
+
     def test_every_node_and_helper_test_file_runs_in_ci(self) -> None:
         runner = _load_runner()
         listed = set(runner.all_behavior_tests())
