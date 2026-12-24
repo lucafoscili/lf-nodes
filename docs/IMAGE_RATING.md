@@ -26,9 +26,8 @@ save. The model is yours: the node reads whatever
   smaller than 64 pixels.
 - `tags_depth` (default 0): how finely the tags alone are read, when that is
   finer than `depth`. A rating judges a whole subject and grows unsure in a
-  small square of one: a close-up of plain skin, cut in quarters, can rate as
-  anything. A tag names one thing and holds up better there. 0 reads the tags
-  as finely as the ratings.
+  small square of one; a tag names one thing and holds up better there, if not
+  always. 0 reads the tags as finely as the ratings.
 - `labels`: optional names, one per image.
 
 An image's score is the highest of its ratings' sum and each tag's own
