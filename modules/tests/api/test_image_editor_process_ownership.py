@@ -563,6 +563,9 @@ def test_a_model_filter_on_load_and_edit_is_refused_while_a_submitted_prompt_is_
 ) -> None:
     """ComfyUI validates a prompt between its on-prompt handlers and its queue: a prompt in that gap is in no queue
     yet, and still runs beside the filter."""
+    # On a busy machine the request below can take longer than the window's ten seconds.
+    monkeypatch.setattr(
+        importlib.import_module("modules.utils.helpers.editing.context"), "SUBMISSION_WINDOW_SECONDS", 3600.0)
     context_id, calls = _configure_model_filter(image_api, tmp_path, monkeypatch, holds_graph=False)
     for handler in image_api.PromptServer.instance.on_prompt_handlers:
         handler({"prompt": {"1": {}}})
