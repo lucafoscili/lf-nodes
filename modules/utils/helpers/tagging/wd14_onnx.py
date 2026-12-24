@@ -2,7 +2,7 @@ import csv
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple, Union
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -208,6 +208,21 @@ class Wd14OnnxTagger:
 
     backend: str = "wd14-onnx"
 
+    def _run(self, images: Sequence[Union[torch.Tensor, PilImage.Image]]) -> np.ndarray:
+        """Every probability the model gives each image, a row an image, in the order of ``tags``."""
+        array = np.concatenate([_preprocess_image_for_wd14(image, self.inference_session) for image in images])
+        input_name = self.inference_session.get_inputs()[0].name
+        output_name = self.inference_session.get_outputs()[0].name
+        return self.inference_session.run([output_name], {input_name: array})[0].astype(np.float32)
+
+    def rating_names(self) -> List[str]:
+        """The names of the ratings (general, sensitive, ...) among the model's tags."""
+        return [self.tags[index] for index in self.rating_tags_indices]
+
+    def probabilities(self, images: Sequence[Union[torch.Tensor, PilImage.Image]]) -> List[Dict[str, float]]:
+        """For each image, the probability of every rating and tag the model knows, by name."""
+        return [dict(zip(self.tags, map(float, row))) for row in self._run(images)]
+
     def tag(
         self,
         image: Union[torch.Tensor, PilImage.Image],
@@ -219,13 +234,7 @@ class Wd14OnnxTagger:
         """
         Generate (tag, probability) pairs for a single image.
         """
-        array = _preprocess_image_for_wd14(image, self.inference_session)
-
-        input_name = self.inference_session.get_inputs()[0].name
-        output_name = self.inference_session.get_outputs()[0].name
-        probabilities = self.inference_session.run(
-            [output_name], {input_name: array}
-        )[0][0].astype(np.float32)
+        probabilities = self._run([image])[0]
 
         tags = [
             tag

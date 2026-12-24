@@ -2,6 +2,15 @@
 
 Changes after [LF Nodes 5.5.0](5.5.0.md).
 
+## Added
+
+- Image rating (`LF_ImageRating`): how probable a WD14 model's own ratings and
+  any tags you name are, over each whole image and overlapping squares of it,
+  held to a limit. A report with each score and where it was read, one verdict
+  for all, a verdict and a score per image, and a chart of them. An image that
+  cannot be read raises instead of passing. See [Image Rating](../IMAGE_RATING.md).
+  It has no Titanic case yet: one needs the 1.3 GB tagger on the test machine.
+
 ## Changed
 
 - Speech transcribe reads each recording's prosody in four worker processes

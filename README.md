@@ -292,6 +292,7 @@ For an overview of how this nodes suite is structured and how it integrates with
 - [DDS Output](docs/DDS_OUTPUT.md)
 - [Frontend Proxy](docs/FRONTEND_PROXY.md)
 - [Image Editor](docs/IMAGE_EDITOR.md)
+- [Image Rating](docs/IMAGE_RATING.md)
 - [Node Template](docs/NODE_TEMPLATE.md)
 - [PNG with Stored Values](docs/PNG_STORED_VALUES.md)
 - [Proxy](docs/PROXY.md)

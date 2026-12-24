@@ -49,6 +49,7 @@ export const NODE_WIDGET_MAP: NodeWidgetMap = {
   LF_PatchProbe: [CustomWidgetName.compare],
   LF_ImageDiff: [CustomWidgetName.compare],
   LF_RegionMeasure: [CustomWidgetName.tabBarChart],
+  LF_ImageRating: [CustomWidgetName.tabBarChart],
   LF_PlotChart: [CustomWidgetName.tabBarChart],
   LF_FaceIdentity: [CustomWidgetName.tree],
   LF_EdgePadding: [CustomWidgetName.compare],

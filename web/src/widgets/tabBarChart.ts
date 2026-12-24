@@ -93,6 +93,7 @@ export const tabBarChartFactory: TabBarChartFactory = {
         break;
       case NodeName.plotChart:
       case NodeName.regionMeasure:
+      case NodeName.imageRating:
         // Each dataset carries its own layout (applyChartDataset).
         grid.classList.add(TabBarChartCSS.GridNoDirectory);
         textfield.classList.add(TabBarChartCSS.DirectoryHidden);

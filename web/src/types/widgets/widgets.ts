@@ -83,6 +83,7 @@ export enum NodeName {
   patchProbe = 'LF_PatchProbe',
   imageDiff = 'LF_ImageDiff',
   regionMeasure = 'LF_RegionMeasure',
+  imageRating = 'LF_ImageRating',
   plotChart = 'LF_PlotChart',
   faceIdentity = 'LF_FaceIdentity',
   edgePadding = 'LF_EdgePadding',
@@ -269,7 +270,11 @@ export const AUDIO_RESULT_NODES: readonly NodeName[] = [
   NodeName.voiceConvert,
 ];
 // Results drawn as charts from their numbers, each dataset with its own layout; they hydrate from history.
-export const CHART_RESULT_NODES: readonly NodeName[] = [NodeName.regionMeasure, NodeName.plotChart];
+export const CHART_RESULT_NODES: readonly NodeName[] = [
+  NodeName.regionMeasure,
+  NodeName.plotChart,
+  NodeName.imageRating,
+];
 export enum TagName {
   Div = 'div',
   LfAccordion = 'lf-accordion',

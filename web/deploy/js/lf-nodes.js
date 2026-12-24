@@ -1316,6 +1316,7 @@ var NodeName;
   NodeName2["patchProbe"] = "LF_PatchProbe";
   NodeName2["imageDiff"] = "LF_ImageDiff";
   NodeName2["regionMeasure"] = "LF_RegionMeasure";
+  NodeName2["imageRating"] = "LF_ImageRating";
   NodeName2["plotChart"] = "LF_PlotChart";
   NodeName2["faceIdentity"] = "LF_FaceIdentity";
   NodeName2["edgePadding"] = "LF_EdgePadding";
@@ -1498,7 +1499,11 @@ const AUDIO_RESULT_NODES = [
   NodeName.voiceCloneSpeech,
   NodeName.voiceConvert
 ];
-const CHART_RESULT_NODES = [NodeName.regionMeasure, NodeName.plotChart];
+const CHART_RESULT_NODES = [
+  NodeName.regionMeasure,
+  NodeName.plotChart,
+  NodeName.imageRating
+];
 var TagName;
 (function(TagName2) {
   TagName2["Div"] = "div";
@@ -1808,6 +1813,7 @@ const NODE_WIDGET_MAP = {
   LF_PatchProbe: [CustomWidgetName.compare],
   LF_ImageDiff: [CustomWidgetName.compare],
   LF_RegionMeasure: [CustomWidgetName.tabBarChart],
+  LF_ImageRating: [CustomWidgetName.tabBarChart],
   LF_PlotChart: [CustomWidgetName.tabBarChart],
   LF_FaceIdentity: [CustomWidgetName.tree],
   LF_EdgePadding: [CustomWidgetName.compare],
@@ -10559,6 +10565,7 @@ const tabBarChartFactory = {
         break;
       case NodeName.plotChart:
       case NodeName.regionMeasure:
+      case NodeName.imageRating:
         grid.classList.add(TabBarChartCSS.GridNoDirectory);
         textfield.classList.add(TabBarChartCSS.DirectoryHidden);
         break;
