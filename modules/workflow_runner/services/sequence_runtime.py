@@ -1704,9 +1704,7 @@ async def resume_sequence_executions(
     # before private sequence authority was committed. Such a parent cannot
     # be resumed safely; terminalize it explicitly instead of leaving an
     # immortal synthetic run that Core's reconciler correctly ignores.
-    for parent_run_id, parent in (
-        await job_store.list_jobs(owner_id=None, status=None)
-    ).items():
+    for parent_run_id, parent in (await job_store.list_active_jobs()).items():
         if (
             not is_sequence_parent_job(parent)
             or _job_status(parent) not in sequence_store.ACTIVE_SEQUENCE_STATUSES

@@ -297,6 +297,38 @@ async def test_reconciler_fails_old_active_job_only_after_verified_absence(
 
 
 @pytest.mark.asyncio
+async def test_what_polls_active_jobs_never_decodes_the_finished_history(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, comfy_api_mock
+) -> None:
+    # A history of 25,000 finished runs holds 500 MB of results: decoding them
+    # every 30 seconds kept Core from answering anyone for 13 seconds each time.
+    async def adapter():
+        return job_store_sqlite
+
+    await job_store_sqlite.close()
+    monkeypatch.setattr(job_store_sqlite, "_DB_PATH", str(tmp_path / "history.db"))
+    monkeypatch.setattr(job_store_sqlite, "_conn_lock", asyncio.Lock())
+    monkeypatch.setattr(job_store, "_USE_PERSISTENCE", True)
+    monkeypatch.setattr(job_store, "_get_adapter", adapter)
+    decoded: list[str] = []
+    read = job_store_sqlite._record_from_row
+    try:
+        for name in ("done-a", "done-b", "waiting", "going"):
+            await job_store.create_job(name, "wf")
+        for name in ("done-a", "done-b"):
+            await job_store.set_job_status(name, job_store.JobStatus.SUCCEEDED, result={"big": "x"})
+        await job_store.set_job_status("going", job_store.JobStatus.RUNNING)
+        monkeypatch.setattr(
+            job_store_sqlite, "_record_from_row", lambda row: decoded.append(row[0]) or read(row)
+        )
+
+        assert await background._reconcile_active_jobs_once(job_store, session=comfy_api_mock()) == []
+        assert sorted(decoded) == ["going", "waiting"]
+    finally:
+        await job_store_sqlite.close()
+
+
+@pytest.mark.asyncio
 async def test_reconciler_leaves_a_run_the_gate_holds_alone(comfy_api_mock) -> None:
     # A held run is pending under its own prompt id, absent from Core's queue and history until the gate opens.
     from modules.workflow_runner.services import run_gate

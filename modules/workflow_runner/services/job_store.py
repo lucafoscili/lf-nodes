@@ -557,6 +557,20 @@ async def list_jobs(owner_id: Optional[str] = None, status: Optional[str] = None
             out[k] = job
         return out
 
+async def list_active_jobs() -> Dict[str, Job]:
+    """
+    List the pending and running jobs alone.
+
+    What polls or recovers active jobs asks here: list_jobs without a status decodes every finished job's result,
+    hundreds of MB in a long history, on Core's one event loop, and Core answers nobody meanwhile.
+    """
+    jobs: Dict[str, Job] = {}
+    # In the order a run takes them, so one that starts between the two reads is listed as running.
+    for status in (JobStatus.PENDING, JobStatus.RUNNING):
+        jobs.update(await list_jobs(status=status.value))
+    return jobs
+
+
 async def remove_job(job_id: str) -> Optional[Job]:
     async with _lock:
         return _jobs.pop(job_id, None)

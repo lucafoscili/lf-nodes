@@ -292,7 +292,7 @@ async def _reconcile_active_jobs_once(
     """Close stale active rows only from verified queue and exact history state."""
 
     try:
-        jobs = await job_manager_module.list_jobs()
+        jobs = await job_manager_module.list_active_jobs()
     except Exception:
         logging.exception("Failed to list active jobs for reconciliation")
         return []
