@@ -1182,6 +1182,7 @@
     {"type": "LF_StringTemplate", "nodeIds": [453], "reason": "dormant template has no coverage target consumer; connected fixture coverage is deferred"},
     {"type": "LF_LoadAndEditImages", "nodeIds": [429], "reason": "dormant interactive loader has no coverage target consumer; a separate editing fixture is required"},
     {"type": "LF_ControlPanel", "nodeIds": [13], "reason": "dormant frontend control has no execution target branch; widget interaction coverage is deferred"},
+    {"type": "LF_ImageRating", "nodeIds": [], "reason": "a live case needs the 1.3 GB WD14 tagger on the test machine; its own tests cover the readings"},
     {"type": "LF_UsageStatistics", "nodeIds": [380], "reason": "dormant statistics output is intentionally excluded from coverage targets; a bounded statistics fixture is deferred"}
   ],
   "disabledNodes": [

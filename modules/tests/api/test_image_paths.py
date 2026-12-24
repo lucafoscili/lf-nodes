@@ -181,3 +181,27 @@ def test_process_image_saves_only_into_input_output_or_temp(image_api, host, mon
 
     assert response.status == 400
     assert settings_file.read_text(encoding="utf-8") == "{}"
+
+
+def test_the_page_s_folder_walks_leave_the_event_loop_free(image_api, host, monkeypatch) -> None:
+    # A cache of 220,000 previews walked on the loop kept Core from answering anyone for over three minutes.
+    import asyncio
+    import importlib
+    import threading
+
+    preview_api = importlib.import_module("modules.api.preview")
+    walked: dict[str, int] = {}
+    monkeypatch.setattr(image_api, "_build_root_tree_dataset",
+                        lambda: walked.setdefault("tree", threading.get_ident()) and {})
+    monkeypatch.setattr(preview_api, "get_comfy_dir", lambda kind: str(host[kind]))
+    monkeypatch.setattr(preview_api, "_folder_size",
+                        lambda folder: walked.setdefault("previews", threading.get_ident()) and (7, 1))
+
+    async def ask() -> int:
+        await image_api.explore_filesystem(FormRequest({"directory": "", "scope": "roots"}))
+        await preview_api.get_preview_stats(FormRequest({}))
+        return threading.get_ident()
+
+    loop = asyncio.run(ask())
+    assert set(walked) == {"tree", "previews"}
+    assert loop not in walked.values()

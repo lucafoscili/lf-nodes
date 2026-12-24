@@ -1,11 +1,26 @@
+import asyncio
 import os
 import shutil
+from typing import Tuple
 
 from aiohttp import web
 from server import PromptServer
 
 from ..utils.constants import API_ROUTE_PREFIX, EXTERNAL_PREVIEW_SUBDIR
 from ..utils.helpers.comfy import get_comfy_dir
+
+def _folder_size(folder: str) -> Tuple[int, int]:
+    """The bytes and the files under ``folder``, those that cannot be read left out."""
+    total_size = file_count = 0
+    for root, _, files in os.walk(folder):
+        for file in files:
+            try:
+                total_size += os.path.getsize(os.path.join(root, file))
+                file_count += 1
+            except OSError:
+                pass
+    return total_size, file_count
+
 
 # region get-preview-stats
 @PromptServer.instance.routes.post(f"{API_ROUTE_PREFIX}/get-preview-stats")
@@ -20,19 +35,9 @@ async def get_preview_stats(request):
         base_input = get_comfy_dir("input")
         preview_dir = os.path.join(base_input, EXTERNAL_PREVIEW_SUBDIR)
 
-        total_size = 0
-        file_count = 0
-
-        if os.path.exists(preview_dir) and os.path.isdir(preview_dir):
-            for root, _, files in os.walk(preview_dir):
-                for file in files:
-                    file_path = os.path.join(root, file)
-                    try:
-                        total_size += os.path.getsize(file_path)
-                        file_count += 1
-                    except OSError:
-                        # Skip files we can't access
-                        pass
+        # In a thread: a cache of 220,000 previews takes minutes to walk, and Core answers nobody from its event loop
+        # meanwhile.
+        total_size, file_count = await asyncio.to_thread(_folder_size, preview_dir)
 
         return web.json_response(
             {
@@ -74,7 +79,7 @@ async def clear_preview_cache(request):
             )
 
         # Remove the entire directory tree
-        shutil.rmtree(preview_dir)
+        await asyncio.to_thread(shutil.rmtree, preview_dir)
 
         return web.json_response(
             {

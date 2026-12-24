@@ -85,7 +85,8 @@ async def get_images_in_directory(request):
             is_external=is_external,
         )
 
-        dataset = _build_image_dataset(
+        dataset = await asyncio.to_thread(
+            _build_image_dataset,
             images_dir,
             resolved_directory,
             navigation_directory,
@@ -119,7 +120,7 @@ async def explore_filesystem(request):
                     "status": "success",
                     "data": {
                         "dataset": None,
-                        "tree": _build_root_tree_dataset(),
+                        "tree": await asyncio.to_thread(_build_root_tree_dataset),
                     },
                 },
                 status=200,
@@ -144,7 +145,8 @@ async def explore_filesystem(request):
 
         dataset = None
         if include_dataset:
-            dataset = _build_image_dataset(
+            dataset = await asyncio.to_thread(
+                _build_image_dataset,
                 images_dir,
                 resolved_directory,
                 navigation_directory,
@@ -173,7 +175,8 @@ async def explore_filesystem(request):
                     target_path = candidate_path
                     base_for_tree = candidate_path
 
-            tree_dataset = _build_tree_dataset(
+            tree_dataset = await asyncio.to_thread(
+                _build_tree_dataset,
                 base_for_tree,
                 target_path,
                 navigation_directory,
