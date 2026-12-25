@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Load Image Layers",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "manifest", "type": "JSON", "place": "required"},
+      {"name": "canvas_size", "type": "INT", "place": "required", "default": 512, "min": 1, "max": 4096},
+      {"name": "include_masks", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "base", "type": "IMAGE", "place": "optional"},
+      {"name": "base_regions", "type": "JSON", "place": "optional"}
+    ],
+    "outputs": [
+      {"name": "images", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "layout", "type": "JSON", "list": false},
+      {"name": "editor_config", "type": "JSON", "list": false},
+      {"name": "source_layers", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "623": {"values": [[{"~tensor": "float32 6x32x32x4", "~cells": [0.0, 1.0, "eNrt0zEOgjAYBWATwsIhOjE4ODB4BwaWXsPZOzg6djRMjroQRifj6G4id/hvUPP7fCE20dCJAVi+hPS9/hTI8/W6LL3PZ2dnJ+di5EvkvjcmTUWcM6aqRA4HY6wVOR7h6QTbFl4ucHeDms8y5J1Dvq6RVzWval7VvKp5ddz8YuKXf19pCqsKWhtnlkHnYF3HOV5+7PNfLptG5Pn8trlCW8BtArk+NMxvHtCfYbf638P9mIvt4ZxcF9tDeX9oD/flHLE9fO7wPIb20F/vhT2ck/v1eXyHoc31838VcJtA/q+hYX7zgP4MutX/Hu7HXGwP5+S62B7K+0N7uC/niO3hc4fnMbSH/nov7OGc3K/PvwCr6u4g"], "~power": [0.0, 1.0, "eNrt0yGOwkAYBeAhzSIQINahKzgBN8A0IViwGwSC1ZUN2G4wKKpB4mu6hhpOQLBzBAyyy8/rC9lJSjqYCjrmS5p572+nbfdj1zp/Zlm3trb27VQVr1TvR6GzvRmNQ8d3Uz38Cp1LL9WLOez78HsJ3RW8bqDk1w3kDxPkj1PkRcmLkhclL0perDav3nxl97XN9V146dm5bsDDBB6ndlaXr/r8h81VkOqf3/8mETx1oJfvUwWaeR3DWQAH7ec9nMecbQ/vk/tseyivl+3hXPViD5/bPI+yPbTovXjG+XDeI4/v0DSJ4KkDvfz/VAWaeR3DWQAH7ec9nMecbQ/vk/tseyivl+3hXPViD5/bPI+yPbTovXjG+XDeI/8HsWbrqg=="]}], [{"~tensor": "float32 1x32x32x4", "~cells": [0.141176, 1.0, "eNpjYNgi9Erj/3+GUXpE0gCmDPWB"], "~power": [0.019931, 1.0, "eNpjYFjBys3//z/DKD0iaQBfELFB"]}, {"~as": "/values/1/0"}, {"~tensor": "float32 1x32x32x4", "~cells": [0.0, 0.941176, "eNrF0KERgEAQQ9EYDIoSjo4w1xMdMKizzKJOMjgkkkJoIZBJEbfmzYpvArQ98lyQckeyIGEi5+3/MzlUux52vGzc9n2s+r13z+I+wr1UL9VL9VK9bNs3nh8fyr6QcA=="], "~power": [0.0, 0.885813, "eNpjYBhY8P//50gGlp1AmjWFgUVb8///n3kMLJZ6///XVUHoqW0Q2nYyhC5fAKEvrIXQIP3HGSH6Q1Mh+o8XQvSDaJB+EA3SD6JB+kE0SD+IHlj9Axz8DADgl4B6"]}, {"~tensor": "float32 1x32x32x4", "~cells": [0.0, 1.0, "eNpjYBhY8B8MWFkhtLc3hA4III3m4oLQ06ZB6AULSKMHTv8ABz8DAKTk3eE="], "~power": [0.0, 1.0, "eNpjYBhY8B8MlkDpchUI/UmDNHoyI4Q+HAmhT6aQRg+c/gEOfgYAk5fhVg=="]}, {"~tensor": "float32 1x32x32x4", "~cells": [0.0, 0.941177, "eNpbpfV/////q16tQqH/X4DQocYQejUzhGZgwE5j6H8GpXdBxfXxmwOzD6aPVHNg7oSpI9UcGA0TJ9YcmL0wd5BszgXs4UGsOTAaV7zAzIGHzwV0/QAuOmuc"], "~power": [0.0, 0.885813, "eNqTYf/f//+/zHUZFHr9Ogj9SBBChzBAaAYcNLr+7Rcg9JV+qLgAfnNg9sH0kWoOzJ0wdaSaA6Nh4sSaA7OXgUxzYP5GDw9izYHRuOIlBC18YPYh9AMAgiYeeg=="]}, {"~tensor": "float32 1x32x32x4", "~cells": [0.0, 1.0, "eNr7/x8E7tz5j0JvOQKhAwwgdDEzhGZgwE6j68+8CaH/r4dQd3XwmwOzD6aPVHNg7oSpI9UcGA0TJ9YcmL0wd5BqDszf6OFBrDkwGle8wMyBuRNmH0I/AKX6vvo="], "~power": [0.0, 1.0, "eNr7/x8Eevb9R6H3zoLQ1/khtBcDhGbAQaPrf7QDQmfUQ2hXPvzmwOyD6SPVHJg7YepINQdGw8SJNQdmLwOZ5sD8jR4exJoDo3HFixda+MDsQ+gHAERwsno="]}], [{"~text": "{\"schema\": \"lf.image-layers.v1\", \"canvas_size\": 32, \"layers\": [{\"id\": \"lower\", \"", "~length": 1254, "~words": 4219858569, "~numbers": 54, "~cells": [0.5, 96.166667, "eNq7o3nrlp3s//+Vznom93oYGABLGgeb"], "~power": [0.5, 22186.833333, "eNrLZYm7Jc30//8nXnu2oEIGBgA3twXM"]}], [{"image_entries": [{"id": "base:left", "label": "Base · Left panel"}, {"id": "base:right", "label": "Base · Right panel"}, {"id": "layer:lower", "label": "Fabric · Orange strip"}, {"id": "mask:lower", "label": "Cut · Orange strip"}, {"id": "layer:upper", "label": "Fabric · Blue diagonal"}, {"id": "mask:upper", "label": "Cut · Blue diagonal"}]}], [{"~tensor": "float32 1x8x16x4", "~cells": [0.0, 0.941176, "eNr7/798OoMCA8P////nQ+iOFRBaYCOEnrkTQisegtCrTkFoo8sQGln/qlUQ/SAapB9Eg/SDaJB+EA3SD6JB+kH0qP6B1A8AfrsS/A=="], "~power": [0.0, 0.885813, "eNr7/39RJAMLA8P//ywpEPpHHoSurYLQk9sgtM1kCF22AEI7roPQyPqPF0L0g2iQfhAN0g+iQfpBNEg/iAbpB9Gj+gdSPwCnDfmh"]}, {"~tensor": "float32 1x8x8x4", "~cells": [0.0, 0.941176, "eNpbrfV/////q16txkozMBBH49JPrDmE9I+as5pG8QQAreJZ+A=="]}]], "ui": null, "events": []}
+  }
+}

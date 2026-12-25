@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Sort JSON keys",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "ascending", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "mutate_source", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "ascending": true, "mutate_source": false, "ui_widget": ""}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}]], "ui": null, "events": [["lf-sortjsonkeys", {"value": {"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}}]]}},
+    "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"], "ascending": true, "mutate_source": false}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"json_input": ["JSON", "one"], "ascending": false, "mutate_source": true, "ui_widget": ""}, "gives": {"values": [[{"third": [1, 2, 3], "second": {"deep": 2}, "first": "one"}]], "ui": null, "events": [["lf-sortjsonkeys", {"value": {"third": [1, 2, 3], "second": {"deep": 2}, "first": "one"}}]], "writes into": ["JSON one"]}},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "ascending": true, "mutate_source": false, "ui_widget": ""}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}]], "ui": null, "events": [["lf-sortjsonkeys", {"value": {"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}}], ["lf-sortjsonkeys", {"value": {"first": "another"}}]]}}
+  },
+  "canonical": {
+    "117": {"values": [[{"nodes": [{"id": "alpha", "value": "Alpha"}, {"id": "beta", "value": "Beta"}]}]], "ui": null, "events": [["lf-sortjsonkeys", {"value": {"~as": "/values/0/0"}}]]}
+  }
+}

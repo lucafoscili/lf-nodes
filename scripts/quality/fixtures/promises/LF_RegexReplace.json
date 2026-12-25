@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Regex replace",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "input_text", "type": "STRING", "place": "required", "default": ""},
+      {"name": "pattern", "type": "STRING", "place": "required", "default": ""},
+      {"name": "replacement", "type": "STRING", "place": "required", "default": ""},
+      {"name": "flags", "type": "STRING", "place": "optional", "default": "0"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"input_text": "", "pattern": "", "replacement": "", "flags": "0", "ui_widget": {}}, "gives": {"values": [[""], []], "ui": null, "events": [["lf-regexreplace", {"value": "**Error**: Input text or pattern is empty. Replacement cannot proceed."}]]}},
+    "with no more than it must have": {"inputs": {"input_text": "", "pattern": "", "replacement": ""}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"input_text": "some words", "pattern": "some words", "replacement": "some words", "flags": "0", "ui_widget": {}}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-regexreplace", {"value": "## Result:\n\n  **Original Text**: some words\n  **Regex Pattern**: some words\n  **Replacement Substring**: some words\n  **Regex Flags**: 0\n  **Resulting Text**: some words\n  **Replacements Made**: 1\n        "}]]}}
+  },
+  "canonical": {
+    "451": {"values": [["{\"redSUCCESS!16711680\"}"], ["{\"redSUCCESS!16711680\"}"]], "ui": null, "events": [["lf-regexreplace", {"value": "## Result:\n\n  **Original Text**: {\"redTESTING16711680\"}\n  **Regex Pattern**: TESTING\n  **Replacement Substring**: SUCCESS!\n  **Regex Flags**: IGNORECASE\n  **Resulting Text**: {\"redSUCCESS!16711680\"}\n  **Replacements Made**: 1\n        "}]]}
+  }
+}

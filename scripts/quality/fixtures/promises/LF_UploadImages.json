@@ -1,0 +1,22 @@
+{
+  "promise": {
+    "name": "Upload images",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "file_names", "type": "LF_UPLOAD", "place": "required"},
+      {"name": "upload_dir", "type": "COMBO", "place": "optional", "choices": ["input", "output", "temp"], "default": "temp"}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"file_names": null, "upload_dir": "temp"}, "gives": {"values": [[null], []], "ui": null, "events": [["lf-uploadimages", {"value": null}]]}},
+    "with no more than it must have": {"inputs": {"file_names": null}, "gives": "as the page saves it"}
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "promise": {
+    "name": "Convert to number",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "JSON", "type": "JSON", "place": "optional"},
+      {"name": "boolean", "type": "BOOLEAN", "place": "optional"},
+      {"name": "string", "type": "STRING", "place": "optional"},
+      {"name": "integer", "type": "INT", "place": "optional"},
+      {"name": "float", "type": "FLOAT", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "float_sum", "type": "FLOAT", "list": false},
+      {"name": "int_sum", "type": "INT", "list": false},
+      {"name": "float_list", "type": "FLOAT", "list": true},
+      {"name": "int_list", "type": "INT", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"boolean": false, "string": "", "integer": 0, "float": 0.0, "ui_widget": ""}, "gives": {"values": [[1.0], [1], [0.0, 0.0, 0.0, 1.0], [0, 0, 0, 1]], "ui": null, "events": [["lf-something2number", {"value": "## Result:\n  **Float sum: 1.0**\n  **Integer sum: 1**\n\n## List of floats:\n  0.0\n0.0\n0.0\n1.0\n\n## List of integers:\n  0\n0\n0\n1\n\n## Breakdown:\n\n  1. **boolean** detected => 0.0 (float) 0 (int)\n2. **number** detected => 0.0 (float) 0 (int)\n3. **number** detected => 0.0 (float) 0 (int)\n4. **string** detected => 1.0 (float) 1 (int)\n    "}]]}},
+    "with no more than it must have": {"inputs": {}, "gives": {"values": [[1.0], [1], [1.0], [1]], "ui": null, "events": [["lf-something2number", {"value": "## Result:\n  **Float sum: 1.0**\n  **Integer sum: 1**\n\n## List of floats:\n  1.0\n\n## List of integers:\n  1\n\n## Breakdown:\n\n  1. **string** detected => 1.0 (float) 1 (int)\n    "}]]}},
+    "with every widget turned": {"inputs": {"JSON": ["JSON", "one"], "boolean": true, "string": "some words", "integer": 3, "float": 0.3, "ui_widget": ""}, "gives": {"values": [[13.3], [13], [2.0, 1.0, 2.0, 3.0, 1.0, 3.0, 0.3, 1.0], [2, 1, 2, 3, 1, 3, 0, 1]], "ui": null, "events": [["lf-something2number", {"value": "## Result:\n  **Float sum: 13.3**\n  **Integer sum: 13**\n\n## List of floats:\n  2.0\n1.0\n2.0\n3.0\n1.0\n3.0\n0.3\n1.0\n\n## List of integers:\n  2\n1\n2\n3\n1\n3\n0\n1\n\n## Breakdown:\n\n  1. **number** detected => 2.0 (float) 2 (int)\n2. **number** detected => 1.0 (float) 1 (int)\n3. **number** detected => 2.0 (float) 2 (int)\n4. **number** detected => 3.0 (float) 3 (int)\n5. **boolean** detected => 1.0 (float) 1 (int)\n6. **number** detected => 3.0 (float) 3 (int)\n7. **number** detected => 0.3 (float) 0 (int)\n8. **string** detected => 1.0 (float) 1 (int)\n    "}]]}}
+  },
+  "canonical": {
+    "194": {"values": [[204.3], [204], [1.0, 2.0, 1.1, 1.1, 1.1, 2.0, 2.0, 194.0], [1, 2, 1, 1, 1, 2, 2, 194]], "ui": null, "events": [["lf-something2number", {"value": "## Result:\n  **Float sum: 204.3**\n  **Integer sum: 204**\n\n## List of floats:\n  1.0\n2.0\n1.1\n1.1\n1.1\n2.0\n2.0\n194.0\n\n## List of integers:\n  1\n2\n1\n1\n1\n2\n2\n194\n\n## Breakdown:\n\n  1. **boolean** detected => 1.0 (float) 1 (int)\n2. **number** detected => 2.0 (float) 2 (int)\n3. **number** detected => 1.1 (float) 1 (int)\n4. **string** detected => 1.1 (float) 1 (int)\n5. **string** detected => 1.1 (float) 1 (int)\n6. **string** detected => 2.0 (float) 2 (int)\n7. **string** detected => 2.0 (float) 2 (int)\n8. **string** detected => 194.0 (float) 194 (int)\n    "}]]}
+  }
+}

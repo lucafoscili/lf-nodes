@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Video to motion",
+    "category": "✨ LF Nodes/Motion",
+    "inputs": [
+      {"name": "video_path", "type": "STRING", "place": "required", "default": ""},
+      {"name": "engine", "type": "COMBO", "choices": ["ExMR"], "place": "required", "default": "ExMR"},
+      {"name": "static_camera", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "smoothing", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "gpu_index", "type": "INT", "place": "required", "default": 0, "min": 0, "max": 31},
+      {"name": "include_shape", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""},
+      {"name": "stage_timeout_seconds", "type": "FLOAT", "place": "optional", "default": 0.0, "min": 0.0, "max": 86400.0, "step": 1.0},
+      {"name": "motion_correction", "type": "BOOLEAN", "place": "optional", "default": true},
+      {"name": "ground_feet", "type": "BOOLEAN", "place": "optional", "default": true},
+      {"name": "push_in", "type": "COMBO", "choices": ["auto", "yes", "no"], "place": "optional", "default": "auto"},
+      {"name": "planted_seconds", "type": "STRING", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "motion_file", "type": "STRING", "list": false},
+      {"name": "bvh_file", "type": "STRING", "list": false},
+      {"name": "fbx_file", "type": "STRING", "list": false},
+      {"name": "project_dir", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "lf_nodes.modules.utils.allowed_path.PathOutsideRoots: video_path: no path was given"
+}

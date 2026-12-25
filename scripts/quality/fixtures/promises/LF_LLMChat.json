@@ -1,0 +1,24 @@
+{
+  "promise": {
+    "name": "LLM Chat",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "ui_widget", "type": "LF_CHAT", "place": "required", "default": {}}
+    ],
+    "outputs": [
+      {"name": "chat_history_json", "type": "JSON", "list": false},
+      {"name": "last_message", "type": "STRING", "list": false},
+      {"name": "last_user_message", "type": "STRING", "list": false},
+      {"name": "last_llm_message", "type": "STRING", "list": false},
+      {"name": "all_messages", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "142": {"values": [[{"config": {}, "history": [{"role": "user", "content": "Return one short, generic test response."}]}], ["Return one short, generic test response."], ["Return one short, generic test response."], [""], ["Return one short, generic test response."]], "ui": null, "events": []},
+    "252": {"values": [[{"config": {}, "history": [{"role": "user", "content": "Return one short, generic test response."}]}], ["Return one short, generic test response."], ["Return one short, generic test response."], [""], ["Return one short, generic test response."]], "ui": null, "events": []}
+  }
+}

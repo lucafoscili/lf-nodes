@@ -1,0 +1,22 @@
+{
+  "promise": {
+    "name": "Load LoRA tags",
+    "category": "✨ LF Nodes/Configuration",
+    "inputs": [
+      {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "model", "type": "MODEL", "place": "required"},
+      {"name": "clip", "type": "CLIP", "place": "required"},
+      {"name": "tags", "type": "STRING", "place": "required", "default": ""},
+      {"name": "ui_widget", "type": "LF_CARDS_WITH_CHIP", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "model", "type": "MODEL", "list": false},
+      {"name": "clip", "type": "CLIP", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: clip; Required input is missing: model"
+}

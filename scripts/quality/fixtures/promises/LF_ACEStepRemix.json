@@ -1,0 +1,32 @@
+{
+  "promise": {
+    "name": "ACE-Step Remix (opt-in)",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "source_audio", "type": "STRING", "place": "required", "default": ""},
+      {"name": "mode", "type": "COMBO", "choices": ["cover", "repaint"], "place": "required", "default": "cover"},
+      {"name": "style_prompt", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "lyrics", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "instrumental", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "audio_cover_strength", "type": "FLOAT", "place": "required", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "cover_noise_strength", "type": "FLOAT", "place": "required", "default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "repaint_start", "type": "FLOAT", "place": "required", "default": 0.0, "min": 0.0, "max": 86400.0, "step": 0.1},
+      {"name": "repaint_end", "type": "FLOAT", "place": "required", "default": -1.0, "min": -1.0, "max": 86400.0, "step": 0.1},
+      {"name": "seed", "type": "INT", "place": "required", "default": -1, "min": -1, "max": 9223372036854775807},
+      {"name": "inference_steps", "type": "INT", "place": "required", "default": 8, "min": 1, "max": 200},
+      {"name": "guidance_scale", "type": "FLOAT", "place": "required", "default": 7.0, "min": 0.0, "max": 100.0, "step": 0.1},
+      {"name": "infer_method", "type": "COMBO", "choices": ["ode", "sde"], "place": "required", "default": "ode"},
+      {"name": "shift", "type": "FLOAT", "place": "required", "default": 3.0, "min": 1.0, "max": 5.0, "step": 0.1},
+      {"name": "output_format", "type": "COMBO", "choices": ["mp3", "wav", "flac"], "place": "required", "default": "flac"}
+    ],
+    "outputs": [
+      {"name": "output_reference", "type": "STRING", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: Source audio is required"
+}

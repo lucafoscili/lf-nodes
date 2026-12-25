@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "Load CLIPSeg model",
+    "category": "✨ LF Nodes/Configuration",
+    "inputs": [
+      {"name": "folder", "type": "STRING", "place": "required", "default": "clip_vision"},
+      {"name": "model_id", "type": "STRING", "place": "required", "default": "CIDAS/clipseg-rd64-refined"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "processor", "type": "CLIP_PROCESSOR", "list": false},
+      {"name": "model", "type": "CLIP_MODEL", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "RuntimeError: - ❌ Failed to load CLIPSeg model. Local: '~base~/models/clip_vision/CIDAS--clipseg-rd64-refined' error: Can't load image processor for 'CIDAS/clipseg-rd64-refined'. If you were trying to load it from 'https://huggingface.co/models', make sure you don't have a local directory with the same name. Otherwise, make sure 'CIDAS/clipseg-rd64-refined' is the correct path to a directory containing a preprocessor_config.json file; Hub 'CIDAS/clipseg-rd64-refined' error: Can't load image processor for 'CIDAS/clipseg-rd64-refined'. If you were trying to load it from 'https://huggingface.co/models', make sure you don't have a local directory with the same name. Otherwise, make sure 'CIDAS/clipseg-rd64-refined' is the correct path to a directory containing a preprocessor_config.json file"
+}

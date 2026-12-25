@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Text Region Masks",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "masks", "type": "MASK", "place": "required"},
+      {"name": "regions", "type": "JSON", "place": "required"},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "masks", "type": "MASK", "list": false},
+      {"name": "metadata", "type": "JSON", "list": false},
+      {"name": "mask_list", "type": "MASK", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "three regions": {"inputs": {"image": ["IMAGE", "one"], "masks": ["MASK", "thirds"], "regions": ["JSON", "three regions"], "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 3x24x32", "~cells": [0.0, 1.0, "eNr7/x8I9jPAwX8688HAASTI0DBgfAhoAIvSmQ8A+pp3kQ=="], "~power": {"~as": "/values/0/0/~cells"}}], [{"schema": "lf.text-region-masks.v1", "source_size": [32, 24], "image_count": 1, "regions": [{"id": "left", "prompt": "the left", "priority": 1}, {"id": "middle", "prompt": "the middle", "priority": 2}, {"id": "right", "prompt": "the right", "priority": 1}], "ordering": "image-major", "mask_sets": [{"image_index": 0, "regions": [{"id": "left", "area": 264, "raw_area": 264, "empty": false, "overlap_lost": []}, {"id": "middle", "area": 264, "raw_area": 264, "empty": false, "overlap_lost": []}, {"id": "right", "area": 240, "raw_area": 240, "empty": false, "overlap_lost": []}]}]}], [{"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNr7/x8I9jPAwX868wF2LC3R"], "~power": [0.0, 1.0, "eNr7/x8I9jPAwX868wF2LC3R"]}, {"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYAACh/9AwNDAAAN05AMAgvcl4Q=="], "~power": [0.0, 1.0, "eNpjYAACh/9AwNDAAAN05AMAgvcl4Q=="]}, {"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYICDhv9AwEBnPgA9qCPh"], "~power": [0.0, 1.0, "eNpjYICDhv9AwEBnPgA9qCPh"]}]], "ui": {"lf_output": [{"dataset": {"nodes": {"~text": "[{\"cells\": {\"lfImage\": {\"shape\": \"image\", \"lfValue\": \"/view?filename=~sum~.png&t", "~length": 1287, "~words": 3686575510, "~numbers": 27, "~cells": [66.25, 126.25, "eNoTZLSMY2CwjFsa//+/uM17OwAkfQXD"], "~power": [17424.25, 31824.25, "eNpjZHBMZwBi1/T//yfLz5cHACMGBWw="]}}, "metadata": {"~as": "/values/1/0"}}]}, "events": [["lf-textregionmasks", {"~as": "/ui/lf_output/0"}]]}}
+  },
+  "canonical": {
+    "641": {"values": [[{"~tensor": "float32 2x48x64", "~cells": [0.0, 1.0, "eNr7/58wYIACcvnEmI0PUOoOfAAA9WF/gQ=="], "~power": [0.0, 1.0, "eNr7/58wYIACcvnEmI0PUOoOfAAA9WF/gQ=="]}], [{"schema": "lf.text-region-masks.v1", "source_size": [64, 48], "image_count": 1, "regions": [{"id": "surface", "prompt": "outer surface", "priority": 0}, {"id": "detail", "prompt": "central detail", "priority": 10}], "ordering": "image-major", "mask_sets": [{"image_index": 0, "regions": [{"id": "surface", "area": 2304, "raw_area": 3072, "empty": false, "overlap_lost": [{"id": "detail", "area": 768}]}, {"id": "detail", "area": 768, "raw_area": 768, "empty": false, "overlap_lost": []}]}]}], [{"~tensor": "float32 1x48x64", "~cells": [0.0, 1.0, "eNr7/58wYIACcvn4AAAZuF+h"], "~power": [0.0, 1.0, "eNr7/58wYIACcvn4AAAZuF+h"]}, {"~tensor": "float32 1x48x64", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}]], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"shape\": \"image\", \"lfValue\": \"/vie", "~length": 1381, "~words": 195885040, "~numbers": 30, "~cells": [28.25, 1346.5, "eNqryMrO2tLvrfNJnoHh//8V/QA9Uge4"], "~power": [1600.25, 3686425.0, "eNoTixGLCU3r4VXiYmD4//+eBgAlMgVp"]}]}, "events": [["lf-textregionmasks", {"~as": "/ui/lf_output/0"}]]},
+    "689": {"values": [[{"~tensor": "float32 2x768x768", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXxizMYFGGgMAP0LP8E="], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXxizMYFGGgMAP0LP8E="]}], [{"schema": "lf.text-region-masks.v1", "source_size": [768, 768], "image_count": 1, "regions": [{"id": "square", "prompt": "central square", "priority": 10}, {"id": "band", "prompt": "top band", "priority": 0}], "ordering": "image-major", "mask_sets": [{"image_index": 0, "regions": [{"id": "square", "area": 147456, "raw_area": 147456, "empty": false, "overlap_lost": []}, {"id": "band", "area": 147456, "raw_area": 147456, "empty": false, "overlap_lost": []}]}]}], [{"~tensor": "float32 1x768x768", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}, {"~tensor": "float32 1x768x768", "~cells": [0.0, 1.0, "eNr7/x8/YKAxAAADQh/h"], "~power": [0.0, 1.0, "eNr7/x8/YKAxAAADQh/h"]}]], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"shape\": \"image\", \"lfValue\": \"/vie", "~length": 1334, "~words": 820121493, "~numbers": 29, "~cells": [512.333333, 147456.0, "eNoLtQ+x3xvSWx9qz8AQav//PwAwvAZr"], "~power": [393216.333333, 21743271936.0, "eNr7b//fPiT0f/1/ewaG//b//wMATEEJHg=="]}]}, "events": [["lf-textregionmasks", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

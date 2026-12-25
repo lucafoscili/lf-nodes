@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Save DDS",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "filename_prefix", "type": "STRING", "place": "required", "default": "LF_Nodes/DDS"},
+      {"name": "pixel_format", "type": "COMBO", "choices": ["RGB24", "RGBA32", "BC1", "BC3"], "place": "required", "default": "RGBA32"},
+      {"name": "mip_policy", "type": "COMBO", "choices": ["none", "full_chain"], "place": "required", "default": "none"},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "file_names", "type": "STRING", "list": true},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "LF_Nodes/DDS", "pixel_format": "RGBA32", "mip_policy": "none", "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"LF_Nodes/DDS_1.dds\"], [{\"schema\": \"lf.dds.receipt.v1\", \"files\": [{", "~length": 1592, "~words": 3024475346, "~numbers": 42, "~cells": [2.2, 742.8, "eNrLZfn/n4HBXDAXSgMAM7gFbw=="], "~power": [13.4, 2074214.8, "eNrjZfj/n4FhHiMvlAYALpQFVQ=="]}},
+    "with no more than it must have": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "LF_Nodes/DDS", "pixel_format": "RGBA32", "mip_policy": "none"}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "LF_Nodes/DDS", "pixel_format": "BC3", "mip_policy": "full_chain", "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"LF_Nodes/DDS_1.dds\"], [{\"schema\": \"lf.dds.receipt.v1\", \"files\": [{", "~length": 1650, "~words": 3411482080, "~numbers": 44, "~cells": [3.7, 343.8, "eNq7x/L/PwNDtMo9KA0AQL4Gvw=="], "~power": [35.806667, 314221.8, "eNozZPj/n4FhOZchlAYAMroFwQ=="]}},
+    "with a batch": {"inputs": {"image": ["IMAGE", "a batch"], "filename_prefix": "LF_Nodes/DDS", "pixel_format": "RGBA32", "mip_policy": "none", "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"LF_Nodes/DDS_1.dds\", \"LF_Nodes/DDS_2.dds\"], [{\"schema\": \"lf.dds.re", "~length": 1662, "~words": 985385292, "~numbers": 54, "~cells": [9.714286, 373903062.914286, "eNpjYICB//9NgCQAC9UCMw=="], "~power": [238.285714, 9.786228838984236e+17, "eNpjYICB//9BJAALBQH/"]}},
+    "with two sizes": {"inputs": {"image": ["IMAGE", "two sizes"], "filename_prefix": "LF_Nodes/DDS", "pixel_format": "RGBA32", "mip_policy": "none", "ui_widget": {}}, "gives": {"values": {"~text": "[[\"LF_Nodes/DDS_1.dds\", \"LF_Nodes/DDS_2.dds\"], [{\"schema\": \"lf.dds.receipt.v1\", ", "~length": 1078, "~words": 3444613944, "~numbers": 34, "~cells": [2.5, 814.25, "eNqrZvz/f486A8McRsbWXmERBgA3TAU1"], "~power": [16.5, 2560400.25, "eNpjZfj/342ZgYGZwdx4MSMDAwAjngNe"]}, "ui": {"lf_output": {"~text": "[{\"dataset\": {\"nodes\": [{\"children\": [{\"description\": \"sha256:~sum~\", \"icon\": \"f", "~length": 1552, "~words": 1577095841, "~numbers": 42, "~cells": [2.2, 742.8, "eNpz50th/f+fgaGYj4lFtoWBAQAoDgPl"], "~power": [13.4, 2074214.8, "eNqLZBRg+P+fgSGSkYtB24SBAQAhywMs"]}}, "events": [["lf-savedds", {"dataset": {"nodes": [{"children": [{"description": "sha256:~picture 1~", "icon": "file", "id": "LF_Nodes/DDS_1.dds", "value": "LF_Nodes/DDS_1.dds"}], "icon": "check", "id": "root", "value": "Saved 1 DDS file(s)."}]}}], ["lf-savedds", {"dataset": {"nodes": [{"children": [{"description": "sha256:~picture 2~", "icon": "file", "id": "LF_Nodes/DDS_2.dds", "value": "LF_Nodes/DDS_2.dds"}], "icon": "check", "id": "root", "value": "Saved 1 DDS file(s)."}]}}]]}}
+  },
+  "canonical": {
+    "554": {"~text": "{\"values\": [[\"LF_Nodes/DDS_E2E_1.dds\"], [{\"schema\": \"lf.dds.receipt.v1\", \"files\"", "~length": 1600, "~words": 2388869566, "~numbers": 48, "~cells": [2.0, 33711.0, "eNrbz/D/PwNDIMN+KA0AO54GHQ=="], "~power": [11.333333, 6782386272.333333, "eNpjYPj/nwEMIDQAJeoD/Q=="]}
+  }
+}

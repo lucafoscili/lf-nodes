@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Extract region from sources",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "dir", "type": "STRING", "place": "required"},
+      {"name": "subdir", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "extension", "type": "STRING", "place": "required", "default": "py"},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "regions", "type": "JSON", "list": false},
+      {"name": "regions_list", "type": "JSON", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "with every widget turned": {"inputs": {"dir": "some words", "subdir": true, "enable_history": false, "extension": "py", "ui_widget": {}}, "gives": {"values": [[{}], []], "ui": null, "events": []}}
+  },
+  "canonical": {
+    "363": {"values": [[[{"file": "~base~/input/custom_nodes/lf-nodes/modules/nodes/seeds/sequential_seeds_generator.py", "name": "One", "code": "def one():\n    return 1", "constants": [], "helperFunctions": []}, {"file": "~base~/input/custom_nodes/lf-nodes/modules/nodes/seeds/sequential_seeds_generator.py", "name": "Other", "code": "def other():\n    return 2", "constants": [], "helperFunctions": []}]], {"~as": "/values/0/0"}], "ui": null, "events": [["lf-regionextractor", {"dataset": {"nodes": []}}]]}
+  }
+}

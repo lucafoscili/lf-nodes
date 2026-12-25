@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Is image in landscape res.?",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "is_landscape", "type": "BOOLEAN", "list": false},
+      {"name": "height", "type": "INT", "list": false},
+      {"name": "width", "type": "INT", "list": false},
+      {"name": "is_landscape_list", "type": "BOOLEAN", "list": true},
+      {"name": "heights_list", "type": "INT", "list": true},
+      {"name": "widths_list", "type": "INT", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"image": ["IMAGE", "one"], "ui_widget": {}}, "gives": {"values": [[true], [24], [32], [true], [24], [32]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}]}}]]}},
+    "with no more than it must have": {"inputs": {"image": ["IMAGE", "one"]}, "gives": "as the page saves it"},
+    "with a batch": {"inputs": {"image": ["IMAGE", "a batch"], "ui_widget": {}}, "gives": {"values": [[true], [24], [32], [true, true], [24, 24], [32, 32]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}, {"icon": "check", "id": 2, "value": "Image 2: True"}]}}]]}},
+    "with two sizes": {"inputs": {"image": ["IMAGE", "two sizes"], "ui_widget": {}}, "gives": {"values": [[true, false], [24, 20], [32, 16], [true, false], [24, 20], [32, 16]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}]}}], ["lf-islandscape", {"dataset": {"nodes": [{"icon": "x", "id": 1, "value": "Image 1: False"}]}}]]}}
+  },
+  "canonical": {
+    "296": {"values": [[false], [512], [256], [false], [512], [256]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "x", "id": 1, "value": "Image 1: False"}]}}]]}
+  }
+}

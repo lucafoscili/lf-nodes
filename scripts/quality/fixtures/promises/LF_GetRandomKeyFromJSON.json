@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Get Random Key From JSON",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "seed", "type": "INT", "place": "required", "default": 0, "min": 0, "max": 18446744073709551615},
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""},
+      {"name": "selection_mode", "type": "COMBO", "place": "optional", "choices": ["uniform_legacy", "weighted_sha256_v1"], "default": "uniform_legacy"}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"seed": 0, "json_input": ["JSON", "one"], "ui_widget": "", "selection_mode": "uniform_legacy"}, "gives": {"values": [["second"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nsecond\n\n## Content:\n{'deep': 2}"}]]}},
+    "with no more than it must have": {"inputs": {"seed": 0, "json_input": ["JSON", "one"]}, "gives": "as the page saves it"},
+    "with two sizes": {"inputs": {"seed": 0, "json_input": ["JSON", "two sizes"], "ui_widget": "", "selection_mode": "uniform_legacy"}, "gives": {"values": [["second", "first"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nsecond\n\n## Content:\n{'deep': 2}"}], ["lf-getrandomkeyfromjson", {"value": "## Selected key\nfirst\n\n## Content:\nanother"}]]}}
+  },
+  "canonical": {
+    "110": {"values": [["nodes"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nnodes\n\n## Content:\n[{'id': 'alpha', 'value': 'Alpha'}, {'id': 'beta', 'value': 'Beta'}]"}]]},
+    "258": {"values": [["key1"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nkey1\n\n## Content:\nvalue1"}]]},
+    "260": {"values": [["key2"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nkey2\n\n## Content:\n2"}]]},
+    "262": {"values": [["key1"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nkey1\n\n## Content:\n1.1"}]]},
+    "264": {"values": [["key1"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nkey1\n\n## Content:\nTrue"}]]}
+  }
+}

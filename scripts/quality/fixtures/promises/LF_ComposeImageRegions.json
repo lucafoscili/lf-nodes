@@ -1,0 +1,23 @@
+{
+  "promise": {
+    "name": "Compose Image Regions",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "original", "type": "IMAGE", "place": "required"},
+      {"name": "edited", "type": "IMAGE", "place": "required"},
+      {"name": "original_regions", "type": "IMAGE", "place": "required"},
+      {"name": "layout", "type": "JSON", "place": "required"}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "620": {"values": [[{"~tensor": "float32 1x48x64x3", "~cells": [0.141176, 0.478431, "eNq7ML3g+P//FzBIBoaF+voZmOSFQaZ+qLgTl3oAaFDAYQ=="], "~power": [0.019931, 0.228897, "eNrTLytd//+/PgbJwNAu1eeGSeoPMvVDxZ241AMAdJOngQ=="]}], {"~as": "/values/0"}], "ui": null, "events": []}
+  }
+}

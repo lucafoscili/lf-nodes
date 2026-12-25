@@ -1,0 +1,41 @@
+{
+  "promise": {
+    "name": "Urandom Seed Generator",
+    "category": "✨ LF Nodes/Seed generation",
+    "inputs": [
+      {"name": "regen_each_run", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "fixed_seeds", "type": "JSON", "place": "optional", "default": {}},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "fixed_seeds_dataset", "type": "JSON", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["fingerprint"]
+  },
+  "canonical": {
+    "351": {"~text": "{\"values\": [[{\"nodes\": [{\"children\": [{\"id\": \"seed1\", \"value\": \"0\"}, {\"id\": \"see", "~length": 1650, "~words": 4047384244, "~numbers": 100, "~cells": [3.307692, 17.0, "eNpjYDhW3POcw5VpureYYNf//wAvNQaN"], "~power": [15.0, 292.166667, "eNpjYJD3DLu5wmlvbzlHbfz//wAudwcl"]}
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "promise": {
+    "name": "Save image with CivitAI-compatible metadata",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "filename_prefix", "type": "STRING", "place": "required", "default": ""},
+      {"name": "add_timestamp", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "embed_workflow", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "extension", "type": "COMBO", "choices": ["png", "jpeg", "webp"], "place": "required", "default": "png"},
+      {"name": "quality", "type": "INT", "place": "required", "default": 100, "min": 1, "max": 100},
+      {"name": "civitai_metadata", "type": "STRING", "place": "optional", "forceInput": true},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "file_names", "type": "STRING", "list": true},
+      {"name": "civitai_metadata", "type": "STRING", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "", "add_timestamp": true, "embed_workflow": true, "extension": "png", "quality": 100, "ui_widget": {}}, "gives": {"values": [["_~date~_1.png"], [""]], "ui": {"images": [{"filename": "_~date~_1.png", "subfolder": "", "type": "output", "metadata": {"kind": "image", "width": 32, "height": 24}}], "lf_output": [{"civitai_metadata": "", "dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "_~date~_1.png", "title": "_~date~_1.png"}, "shape": "image", "lfValue": "/view?filename=_~date~_1.png&type=output&subfolder=&nonce=~", "value": "/view?filename=_~date~_1.png&type=output&subfolder=&nonce=~"}}, "id": "1", "value": "1"}]}, "file_names": ["_~date~_1.png"]}]}, "events": [["lf-saveimageforcivitai", {"~as": "/ui/lf_output/0"}]]}},
+    "with no more than it must have": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "", "add_timestamp": true, "embed_workflow": true, "extension": "png", "quality": 100}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "some words", "add_timestamp": false, "embed_workflow": false, "extension": "webp", "quality": 97, "ui_widget": {}}, "gives": {"values": [["some words_1.webp"], [""]], "ui": {"images": [{"filename": "some words_1.webp", "subfolder": "", "type": "output", "metadata": {"kind": "image", "width": 32, "height": 24}}], "lf_output": [{"civitai_metadata": "", "dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "some words_1.webp", "title": "some words_1.webp"}, "shape": "image", "lfValue": "/view?filename=some%20words_1.webp&type=output&subfolder=&nonce=~", "value": "/view?filename=some%20words_1.webp&type=output&subfolder=&nonce=~"}}, "id": "1", "value": "1"}]}, "file_names": ["some words_1.webp"]}]}, "events": [["lf-saveimageforcivitai", {"~as": "/ui/lf_output/0"}]]}},
+    "with a batch": {"inputs": {"image": ["IMAGE", "a batch"], "filename_prefix": "", "add_timestamp": true, "embed_workflow": true, "extension": "png", "quality": 100, "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"_~date~_1.png\", \"_~date~_2.png\"], [\"\"]], \"ui\": {\"images\": [{\"filen", "~length": 1689, "~words": 3265224878, "~numbers": 36, "~cells": [1.0, 14.75, "eNo7c+b/fwaGeUI63AwMT/m+8wIAQd0GdQ=="], "~power": [1.0, 401.25, "eNo7c+b/fwaG14zqjAwMnYwFjABBJwWm"]}},
+    "with two sizes": {"inputs": {"image": ["IMAGE", "two sizes"], "filename_prefix": "", "add_timestamp": true, "embed_workflow": true, "extension": "png", "quality": 100, "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"_~date~_1.png\", \"_~date~_2.png\"], [\"\"]], \"ui\": {\"images\": [{\"filen", "~length": 1689, "~words": 3265224878, "~numbers": 36, "~cells": [1.0, 12.0, "eNr7/3/RaQYGN/HvvAwM84RKBAFBYQYC"], "~power": [1.0, 321.2, "eNr7/z+wmYEhjamAkYHhNeNZRgA25QVm"]}}
+  },
+  "canonical": {
+    "246": {"values": [["_~date~_1.png"], [""]], "ui": {"images": [{"filename": "_~date~_1.png", "subfolder": "CI\\~date~", "type": "output", "metadata": {"kind": "image", "width": 128, "height": 96}}], "lf_output": [{"civitai_metadata": "", "dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "_~date~_1.png", "title": "_~date~_1.png"}, "shape": "image", "lfValue": "/view?filename=_~date~_1.png&type=output&subfolder=CI\\~date~&nonce=~", "value": "/view?filename=_~date~_1.png&type=output&subfolder=CI\\~date~&nonce=~"}}, "id": "1", "value": "1"}]}, "file_names": ["_~date~_1.png"]}]}, "events": [["lf-saveimageforcivitai", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

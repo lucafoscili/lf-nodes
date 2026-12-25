@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Save PNG (stored values)",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "filename_prefix", "type": "STRING", "place": "required", "default": "LF_Nodes/PNG"},
+      {"name": "bit_depth", "type": "INT", "place": "required", "default": 8, "min": 8, "max": 16, "step": 8},
+      {"name": "compress_level", "type": "INT", "place": "required", "default": 4, "min": 0, "max": 9},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "file_names", "type": "STRING", "list": true},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "LF_Nodes/PNG", "bit_depth": 8, "compress_level": 4, "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"LF_Nodes/PNG_1.png\"], [{\"schema\": \"lf.save-png.v1\", \"rounding\": \"n", "~length": 1588, "~words": 2485116066, "~numbers": 51, "~cells": [0.833333, 105.0, "eNqrFP3//7LoZp7//2MUGBj+/wcASqsIrA=="], "~power": [0.833333, 27113.666667, "eNqzY/r/345pDuP//1LMDAz//wMAOqsHNQ=="]}},
+    "with no more than it must have": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "LF_Nodes/PNG", "bit_depth": 8, "compress_level": 4}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"image": ["IMAGE", "one"], "filename_prefix": "LF_Nodes/PNG", "bit_depth": 8, "compress_level": 7, "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"LF_Nodes/PNG_1.png\"], [{\"schema\": \"lf.save-png.v1\", \"rounding\": \"n", "~length": 1588, "~words": 2485116066, "~numbers": 51, "~cells": [0.833333, 103.0, "eNp7Kvr/v6PYJ57///8pMDD8/w8AUOAJaA=="], "~power": [0.833333, 25901.666667, "eNqLYPr/P5JpPeP///bMDAz//wMAPysHog=="]}},
+    "with a batch": {"inputs": {"image": ["IMAGE", "a batch"], "filename_prefix": "LF_Nodes/PNG", "bit_depth": 8, "compress_level": 4, "ui_widget": {}}, "gives": {"values": [["LF_Nodes/PNG_1.png", "LF_Nodes/PNG_2.png"], [{"schema": "lf.save-png.v1", "rounding": "nearest", "metadata": "none", "files": [{"index": 0, "file": "LF_Nodes/PNG_1.png", "width": 32, "height": 24, "channels": "rgb", "bit_depth": 8, "bytes": 309, "sha256": "~picture 1~"}, {"index": 1, "file": "LF_Nodes/PNG_2.png", "width": 32, "height": 24, "channels": "rgb", "bit_depth": 8, "bytes": 317, "sha256": "~picture 2~"}]}]], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"htmlProps\": {\"id\": \"PNG_1.png | 3", "~length": 1143, "~words": 2212378079, "~numbers": 41, "~cells": [1.6, 127.4, "eNr7LfuXi1mCWYKBIVJE+/n//wAqxQXT"], "~power": [2.8, 33537.8, "eNpLZ/7G0M7UzsTAkMv06uv//wAr/wa/"]}]}, "events": [["lf-savepng", {"~as": "/ui/lf_output/0"}]]}},
+    "with two sizes": {"inputs": {"image": ["IMAGE", "two sizes"], "filename_prefix": "LF_Nodes/PNG", "bit_depth": 8, "compress_level": 4, "ui_widget": {}}, "gives": {"values": [["LF_Nodes/PNG_1.png", "LF_Nodes/PNG_2.png"], [{"schema": "lf.save-png.v1", "rounding": "nearest", "metadata": "none", "files": [{"index": 0, "file": "LF_Nodes/PNG_1.png", "width": 32, "height": 24, "channels": "rgb", "bit_depth": 8, "bytes": 309, "sha256": "~picture 1~"}, {"index": 1, "file": "LF_Nodes/PNG_2.png", "width": 16, "height": 20, "channels": "rgb", "bit_depth": 8, "bytes": 200, "sha256": "~picture 2~"}]}]], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"htmlProps\": {\"id\": \"PNG_1.png | 3", "~length": 1143, "~words": 2212378079, "~numbers": 41, "~cells": [1.6, 115.2, "eNozUdTmmSI4RZCBoVPs//99dwEjNwYP"], "~power": [2.8, 32217.2, "eNrrYmZgVARCBoY2pv//b60AABhXBNs="]}]}, "events": [["lf-savepng", {"~as": "/ui/lf_output/0"}]]}}
+  },
+  "canonical": {
+    "668": {"~text": "{\"values\": [[\"LF_Nodes/Titanic/stored_png_1.png\"], [{\"schema\": \"lf.save-png.v1\",", "~length": 1706, "~words": 2909719385, "~numbers": 51, "~cells": [0.833333, 2532.833333, "eNpLEPv/P0XsLc///+sVGRj+/wcASDwItA=="], "~power": [0.833333, 30080664.166667, "eNrLZ/z/P5/xGsP//+pMDEASAEJxB9o="]}
+  }
+}

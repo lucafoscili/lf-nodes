@@ -1,0 +1,24 @@
+{
+  "promise": {
+    "name": "Region Feature Similarity",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "features_a", "type": "CLIP_VISION_OUTPUT", "place": "required"},
+      {"name": "features_b", "type": "CLIP_VISION_OUTPUT", "place": "required"},
+      {"name": "masks", "type": "MASK", "place": "required"},
+      {"name": "metadata", "type": "JSON", "place": "required"},
+      {"name": "model_file", "type": "STRING", "place": "required", "default": "dino_v3_vit_h.safetensors"},
+      {"name": "crop", "type": "COMBO", "choices": ["none", "center"], "place": "required", "default": "none"},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "similarity", "type": "JSON", "list": false},
+      {"name": "patch_map", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: features_a; Required input is missing: features_b"
+}

@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "Load JSON from disk",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "url", "type": "STRING", "place": "required", "default": ""},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "244": {"values": [[{"name": "a-pack", "version": "1.0.0", "scripts": {"test": "true"}, "files": ["one", "two"]}]], "ui": null, "events": [["lf-loadlocaljson", {"dataset": {"nodes": [{"children": [{"description": "file://custom_nodes/lf-nodes/package.json", "icon": "json", "id": "file://custom_nodes/lf-nodes/package.json", "value": "file://custom_nodes/lf-nodes/package.json"}], "icon": "check", "id": "root", "value": "JSON loaded successfully!"}]}}]]}
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "promise": {
+    "name": "Inpaint (adv.)",
+    "category": "✨ LF Nodes/Filters",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "mask", "type": "MASK", "place": "required"},
+      {"name": "model", "type": "MODEL", "place": "required"},
+      {"name": "clip", "type": "CLIP", "place": "required"},
+      {"name": "vae", "type": "VAE", "place": "required"},
+      {"name": "steps", "type": "INT", "place": "required", "default": 20, "min": 1, "max": 10000},
+      {"name": "denoise", "type": "FLOAT", "place": "required", "default": 0.45, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "cfg", "type": "FLOAT", "place": "required", "default": 7.0, "min": 0.0, "max": 100.0, "step": 0.01},
+      {"name": "sampler", "type": "COMBO", "choices": "ComfyUI's samplers", "place": "required", "default": "dpmpp_2m"},
+      {"name": "scheduler", "type": "COMBO", "choices": "ComfyUI's schedulers", "place": "required", "default": "karras"},
+      {"name": "seed", "type": "INT", "place": "required", "default": -1, "min": -1, "max": 18446744073709551615},
+      {"name": "positive_prompt", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "negative_prompt", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "positive_conditioning", "type": "CONDITIONING", "place": "optional"},
+      {"name": "negative_conditioning", "type": "CONDITIONING", "place": "optional"},
+      {"name": "roi_auto", "type": "BOOLEAN", "place": "optional", "default": true},
+      {"name": "roi_padding", "type": "INT", "place": "optional", "default": 32, "min": 0, "max": 2048},
+      {"name": "roi_align", "type": "INT", "place": "optional", "default": 8, "min": 1, "max": 128},
+      {"name": "roi_align_auto", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "roi_min_size", "type": "INT", "place": "optional", "default": 64, "min": 1, "max": 4096},
+      {"name": "dilate", "type": "INT", "place": "optional", "default": 0, "min": 0, "max": 256},
+      {"name": "feather", "type": "INT", "place": "optional", "default": 0, "min": 0, "max": 256},
+      {"name": "upsample_target", "type": "INT", "place": "optional", "default": 0, "min": 0, "max": 16384},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: clip; Required input is missing: model; Required input is missing: vae"
+}

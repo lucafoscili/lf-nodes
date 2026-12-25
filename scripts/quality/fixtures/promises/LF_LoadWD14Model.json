@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "Load WD14 model (timm)",
+    "category": "✨ LF Nodes/Configuration",
+    "inputs": [
+      {"name": "model_id", "type": "STRING", "place": "required", "default": "SmilingWolf/wd-vit-large-tagger-v3"},
+      {"name": "architecture", "type": "STRING", "place": "required", "default": "vit_large_patch16_224"},
+      {"name": "num_classes", "type": "INT", "place": "required", "default": 10861},
+      {"name": "image_size", "type": "INT", "place": "required", "default": 448},
+      {"name": "mean", "type": "STRING", "place": "required", "default": "0.5,0.5,0.5"},
+      {"name": "std", "type": "STRING", "place": "required", "default": "0.5,0.5,0.5"},
+      {"name": "min_probability", "type": "FLOAT", "place": "optional", "default": 0.25, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "max_tags", "type": "INT", "place": "optional", "default": 20, "min": 1, "step": 1},
+      {"name": "tags_to_exclude", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "tagger", "type": "TAGGER", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "huggingface_hub.errors.LocalEntryNotFoundError: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, set 'HF_HUB_OFFLINE=0' as environment variable."
+}

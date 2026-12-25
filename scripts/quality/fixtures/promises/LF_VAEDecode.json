@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "VAE Decode",
+    "category": "✨ LF Nodes/Latent",
+    "inputs": [
+      {"name": "samples", "type": "LATENT", "place": "required"},
+      {"name": "vae", "type": "VAE", "place": "required"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: samples; Required input is missing: vae"
+}

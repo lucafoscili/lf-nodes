@@ -1,0 +1,32 @@
+{
+  "promise": {
+    "name": "Detail transfer",
+    "category": "✨ LF Nodes/Texture",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "detail_source", "type": "IMAGE", "place": "required"},
+      {"name": "radius", "type": "INT", "place": "required", "default": 4, "min": 1, "max": 256, "step": 1},
+      {"name": "mode", "type": "COMBO", "choices": ["match_reference", "fixed"], "place": "required", "default": "match_reference"},
+      {"name": "strength", "type": "FLOAT", "place": "required", "default": 1.0, "min": 0.0, "max": 10.0, "step": 0.05},
+      {"name": "mask", "type": "MASK", "place": "optional"},
+      {"name": "reference_image", "type": "IMAGE", "place": "optional"},
+      {"name": "reference_mask", "type": "MASK", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "report", "type": "JSON", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "with every widget turned": {"inputs": {"image": ["IMAGE", "one"], "detail_source": ["IMAGE", "one"], "radius": 7, "mode": "fixed", "strength": 1.15, "mask": ["MASK", "one"], "reference_image": ["IMAGE", "one"], "reference_mask": ["MASK", "one"], "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x24x32x3", "~cells": [0.043478, 0.956522, "eNoBgAF//mABAAD4dY4lAADBfLtJAACKg+ltAABSihaSAAC9eUS2AAAoaXHaAADxb5/+AAAXjmABkiQRfI4lkiTZgrtJkiSiieltkiSwYRaSkiTWf0S2kiT7nXHakiRnjZ/+kiTSfGABJEkpgo4lJEmUcY5IAUaFi4lq3EVbk0iKRELffpSsp0BAbXHaJEnEZJ/+JEmNa2ABtm1CiI4ltm0Kj59FSWk/eoNnW2cbZxeKjWaAV8qy1GqPj3Hatm2XmZ/+tm0CiWABSZL9do4lSZJoZj9HLo/GavVu5pJjovqPNJDsj1Cyqo7dfXHaSZL1cJ/+SZK9d2AB27ZylI4l27Y7m1xJdbbqiR5s+bTcdz+PFLTKZHWzR7SobHHa27Zrjp/+27bWfWABbdstg44lbduYcrtJbdsEYultbdspgBaSbdtPnkS2bdtddnHabdsmfZ/+bdvug2AB//+LWo4l//8OkLtJ///Xlult//9ChhaS//+tdUS2//91fHHa//8+g5/+//+pcomlv3Y="], "~power": [0.003151, 0.916194, "eNoBgAF//iMAAABTTk8IAABzWdAZAAAyZKc0AABbZ9VYAACZUViGAAC9QjK9AADQUWL9AADAbyMA8we8XE8I8weJX9AZ8wf1Yac08wevPNVY8wcbYliG8wfYfTK98wfDZWL98weTVCMAcRksWk8IcRn/TZIZFBgodFIy0xdBeOlQ2RUpW6x50xRTSjK9cRkRRGL9cRmoTSMAeTQdaU8IeTSBbNwXCjH2VYEvVC9HRQhQfC7yPKCBUzKEdDK9eTSmc2L9eTQFYSMAC1n/Tk8IC1l2QDQY1VU5UM8131kBh9FW81bsayWBKVXMWDK9C1lsTmL9C1mZWCMAJ4eNdk8IJ4eIeu0Zz4YHZUUzs4TWUpxVWYN2SGOCpINRUjK9J4fWamL9J4fZVSMAzr7vWk8Izr71StAZzr7hQac0zr5vYtVYzr5OeViGzr6xTjK9zr7VWWL9zr6ZZCMA//80PE8I///tcdAZ//9rcKc0//8eXtVY//+2UliG//8eXTK9///wX2L9//8ES4DDpmA="]}], [{"schema": "lf.detail-transfer.v1", "channel": "CIE L* (D65), decoded sRGB; alpha unchanged", "method": "detail = source L* minus its box blur; L* += gain * detail * weight", "gain_rule": "the k >= 0 with k^2 source^2 + 2 k cov(image, source) + image^2 = reference^2, fine-detail spreads over each mask's interior; 0 when the image already matches", "mode": "fixed", "radius": 7, "image_count": 1, "images": [{"index": 0, "radius": 7, "mode": "fixed", "interior_pixels": 0, "image_fine_l_std": null, "source_fine_l_std": null, "reference_fine_l_std": null, "strength": 1.15, "result_fine_l_std": null, "changed_pixels": 192, "clipped_pixels": 21}]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"shape\": \"image\", \"lfValue\": \"/vie", "~length": 1345, "~words": 2545450117, "~numbers": 29, "~cells": [1.0375, 71.383333, "eNpjYGBg4GEItGxkVmFvZP7/HwAP7QPI"], "~power": [1.080625, 12435.440833, "eNpjYACBPaL8DOEMNgz//wMADpQDcg=="]}]}, "events": [["lf-detailtransfer", {"~as": "/ui/lf_output/0"}]]}}
+  },
+  "canonical": {
+    "661": {"values": [[{"~tensor": "float32 1x768x768x3", "~cells": [0.368627, 1.0, "eNorUhHN+///QEf52v0HhPIL5z69wsBwN/T/fwj5xX55veenkt7sjesuyGjdLPz/fydDRNj//8ecmuqPnvz4QfLju+yWRfG7lcur2vasONwY+4Dn2dXCZ21ua3z3MOhIF8PMgZC7HG539m0TXfhh3qwFt+b8n39+NY9faP+HHchqIOQxppbwaf+vcOs2KX6d43Kp8dWvApd/zUof5+pH9Z16rSO+NnnKH5j6qqjCnwwM8Ut5+meX7Fke0Xml6HjDp/t9tVc6zc5bV4WsNK9lYJDauqWCgeHLuoJGBoYZtwqdGRj+//fnY1nmv7M/eW5JSbXnm9yinRXmnxiXcu+ISoPIYpKPtC1e+erO/jytIWvHkt/2zYIHlOXC3osrQ2T5gGQsinqu+hlfYso/JMl9V0iwOFf79voOX9bW/5uEkNUAAP7UwRc="], "~power": [0.135886, 1.0, "eNorUmkM////dHv6/JR92XkBvV6XGRi6rP//h5D77Vuyj33c1+O95PU5Ga3b0f//72SQsPn//4ZjXZbFcebXD14VhKyYf3itdl5Ty+IZh2p+3oq4dyCmpfXWXPYdDDp+sTBzIGReblPxq+X1q4/2yUz4sIRxgvu8ylL9SpFVyGog5B6mRNvc/4usw3NYPgf4Hs1M+TUl6Fy2w7udwbsqXj2/LvbBy+o3TP09B9efDAxR05V6xArmTfhTbBvFnsp+Syp5fZ7/seVFfyduSGVgaF5pXsrAkLVIp46B4fyVKXYMDP//i3BId+9Y2Of+JfxL3PQXG0IZYqa9F+iKXnDdCyKLSZ7Tnv+0VCXpM0Oa42Kj368ybq9Slnv2+osURJYPSCqhqLeoPf3+VU5rYuLnOWEupzc9PbLaijXovycPshoAebS3kw=="]}], [{"schema": "lf.detail-transfer.v1", "channel": "CIE L* (D65), decoded sRGB; alpha unchanged", "method": "detail = source L* minus its box blur; L* += gain * detail * weight", "gain_rule": "the k >= 0 with k^2 source^2 + 2 k cov(image, source) + image^2 = reference^2, fine-detail spreads over each mask's interior; 0 when the image already matches", "mode": "match_reference", "radius": 4, "image_count": 1, "images": [{"index": 0, "radius": 4, "mode": "match_reference", "interior_pixels": 141376, "image_fine_l_std": 3.635756602445205, "source_fine_l_std": 4.026464732919702, "reference_fine_l_std": 4.026464732919702, "reference_interior_pixels": 141376, "image_source_fine_covariance": 14.614898095892006, "strength": 0.097180965789921, "result_fine_l_std": 3.90548918903754, "changed_pixels": 147456, "clipped_pixels": 41013}]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"shape\": \"image\", \"lfValue\": \"/vie", "~length": 1460, "~words": 1968299462, "~numbers": 47, "~cells": [1.5, 47127.948114, "eNpjZGAEQ34GBob//4+eAQAKCwOj"], "~power": [4.166667, 6662391135.607261, "eNpjYECA//9ZtwAAB8cCuA=="]}]}, "events": [["lf-detailtransfer", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

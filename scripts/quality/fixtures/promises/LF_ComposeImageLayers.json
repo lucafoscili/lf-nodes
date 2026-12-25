@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "Compose Image Layers",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "base", "type": "IMAGE", "place": "required"},
+      {"name": "edited", "type": "IMAGE", "place": "required"},
+      {"name": "original_layers", "type": "IMAGE", "place": "required"},
+      {"name": "source_layers", "type": "IMAGE", "place": "required"},
+      {"name": "layout", "type": "JSON", "place": "required"},
+      {"name": "base_mask", "type": "MASK", "place": "optional"}
+    ],
+    "outputs": [
+      {"name": "atlas", "type": "IMAGE", "list": false},
+      {"name": "atlas_list", "type": "IMAGE", "list": true},
+      {"name": "layer_images", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "625": {"values": [[{"~tensor": "float32 1x48x64x4", "~cells": [0.0, 1.0, "eNpjYGBgYGf//58BB62iYmLi7o6bhqnj5w9nT2P7/3+vzFP+26z//y/g+mx0x+3///eWOo4etoT1P9RuEHUA6tscnKJ3n/n/f3utkpCSyP//9V02JR0JIax/jXaoqCtQv3Ewnx4Ly///ub5eVtoC//93am7O8K0g7A9C5lMaPoNVPwCCq7zG"], "~power": [0.0, 1.0, "eNpjYGBgMGT4/58BBy3FupTrpjBuGqbOloWBUQtIl3HMZlIB0nKMrwQS5f7/VxBYIZjNT1j/Cl57ZjkgnSqdz8EPpPdz/JP5rvb//wdRG7ULSoT1N/MagfVzSftzCABpU4kDvFks///fYv+oNdWKsD8ImU9p+AxW/QAbzsfU"]}], {"~as": "/values/0"}, [{"~tensor": "float32 1x8x16x4", "~cells": [0.0, 0.691176, "eNr7/39FIQMQ/P/vVguhn3ZA6JYpEFppAYQ+uBpCJ2yH0P8OQWhk/T7rIPpBNEg/iAbpB9Eg/SAapB9Eg/SD6FH9A6kfANFS+os="], "~power": [0.0, 0.477725, "eNr7/7/OiAEI/v8Ps4XQtp4Q2jAMQpukQGiXYgid3Ayh+6dAaGT9q8sg+kE0SD+IBukH0SD9IBqkH0SD9IPoUf0DqR8AJzfkEg=="]}, {"~tensor": "float32 1x8x8x4", "~cells": [0.0, 0.691176, "eNpjYLi54v//Fe8ZsNIMDMTRuPQTaw4h/aPmMNAongCrIRXe"]}]], "ui": null, "events": []}
+  }
+}

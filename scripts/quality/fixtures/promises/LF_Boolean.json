@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Boolean",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "boolean", "type": "BOOLEAN", "list": false},
+      {"name": "boolean_list", "type": "BOOLEAN", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"boolean": false, "enable_history": true, "randomize": false, "seed": 42, "ui_widget": {}}, "gives": {"values": [[false], [false]], "ui": null, "events": [["lf-boolean", {"dataset": {"nodes": [{"icon": "history", "id": "False", "description": "Execution date: ~date~.", "value": "False"}]}}]]}},
+    "with no more than it must have": {"inputs": {"boolean": false, "enable_history": true, "randomize": false, "seed": 42}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "184": {"values": [[true], [true]], "ui": null, "events": [["lf-boolean", {"dataset": {"nodes": [{"icon": "history", "id": "True", "description": "Execution date: ~date~.", "value": "True"}]}}]]}
+  }
+}

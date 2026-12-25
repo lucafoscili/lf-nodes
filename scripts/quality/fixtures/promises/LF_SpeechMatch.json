@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Speech match",
+    "category": "✨ LF Nodes/Speech",
+    "inputs": [
+      {"name": "audio", "type": "AUDIO", "place": "required"},
+      {"name": "reference_audio", "type": "AUDIO", "place": "required"},
+      {"name": "expected_text", "type": "STRING", "place": "required", "multiline": true, "default": ""},
+      {"name": "language", "type": "STRING", "place": "required", "default": "english"},
+      {"name": "speaker_model", "type": "COMBO", "choices": ["microsoft/wavlm-base-plus-sv"], "place": "required", "default": "microsoft/wavlm-base-plus-sv"},
+      {"name": "speaker_revision", "type": "STRING", "place": "required", "default": "feb593a6c23c1cc3d9510425c29b0a14d2b07b1e"},
+      {"name": "asr_model", "type": "COMBO", "choices": ["openai/whisper-large-v3-turbo"], "place": "required", "default": "openai/whisper-large-v3-turbo"},
+      {"name": "asr_revision", "type": "STRING", "place": "required", "default": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "speaker_similarity", "type": "FLOAT", "list": false},
+      {"name": "transcript", "type": "STRING", "list": false},
+      {"name": "word_error_rate", "type": "FLOAT", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: expected_text is empty: there is no text to measure the recording against."
+}

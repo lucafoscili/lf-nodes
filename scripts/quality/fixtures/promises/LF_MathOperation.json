@@ -1,0 +1,33 @@
+{
+  "promise": {
+    "name": "Math operation",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "operation", "type": "STRING", "place": "required", "default": "a * b / c + d"},
+      {"name": "a", "type": "*", "place": "optional"},
+      {"name": "b", "type": "*", "place": "optional"},
+      {"name": "c", "type": "*", "place": "optional"},
+      {"name": "d", "type": "*", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "int_result", "type": "INT", "list": false},
+      {"name": "float_result", "type": "FLOAT", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["validate"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"operation": "a * b / c + d", "ui_widget": ""}, "gives": {"values": [[0], ["nan"]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **nan**\n\n## Variables:\n  a: N/A\n  b: N/A\n  c: N/A\n  d: N/A\n\n## Full operation:\n  None * None / None + None\n        "}]]}},
+    "with no more than it must have": {"inputs": {"operation": "a * b / c + d"}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "127": {"values": [[1], [1.0]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **1.0**\n\n## Variables:\n  a: **1** <int>\n  b: **512** <int>\n  c: **512** <int>\n  d: N/A\n\n## Full operation:\n  1.0 * 512.0 / 512.0\n        "}]]},
+    "161": {"values": [[512], [512.0]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **512.0**\n\n## Variables:\n  a: **512** <int>\n  b: **0** <str>\n  c: **0.0** <float>\n  d: **0** <int>\n\n## Full operation:\n  512.0 + 0.0 + 0.0 + 0.0\n        "}]]},
+    "170": {"values": [[0], [0.0]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **0.0**\n\n## Variables:\n  a: N/A\n  b: **0** <int>\n  c: N/A\n  d: N/A\n\n## Full operation:\n  9.99 * 0.0\n        "}]]},
+    "318": {"values": [[0], [0.0]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **0.0**\n\n## Variables:\n  a: **0** <int>\n  b: **512** <int>\n  c: **256** <int>\n  d: **0.0** <float>\n\n## Full operation:\n  (9.99 * 0.0 * 512.0 + 256.0) * 0 + 0.0\n        "}]]},
+    "267": {"values": [[41678, 20840, 37889, 37889, 37889, 20840, 20840, 408], [41678.200000000004, 20840.600000000002, 37889.36363636364, 37889.36363636364, 37889.36363636364, 20840.600000000002, 20840.600000000002, 408.83092783505157]], "ui": null, "events": {"~text": "[[\"lf-mathoperation\", {\"value\": \"## Result:\\n  **41678.200000000004**\\n\\n## Vari", "~length": 1584, "~words": 3428472445, "~numbers": 72, "~cells": [222.381214, 4722.088889, "eNr7/9+3hucFCPrW+NYwMAAASjUHNg=="], "~power": [53821.745284, 193026563.135556, "eNr7//+nff9lEPxp/9OegQEAYncJzQ=="]}}
+  }
+}

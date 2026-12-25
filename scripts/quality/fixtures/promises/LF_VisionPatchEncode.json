@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "Vision Patch Encode",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "clip_vision", "type": "CLIP_VISION", "place": "required"},
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "crop", "type": "COMBO", "choices": ["center", "none"], "place": "required"},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "clip_vision_output", "type": "CLIP_VISION_OUTPUT", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: clip_vision"
+}

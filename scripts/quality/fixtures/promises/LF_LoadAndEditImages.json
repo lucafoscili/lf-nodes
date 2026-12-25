@@ -1,0 +1,41 @@
+{
+  "promise": {
+    "name": "Load and edit images",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "model", "type": "MODEL", "place": "optional"},
+      {"name": "clip", "type": "CLIP", "place": "optional"},
+      {"name": "vae", "type": "VAE", "place": "optional"},
+      {"name": "positive_conditioning", "type": "CONDITIONING", "place": "optional"},
+      {"name": "negative_conditioning", "type": "CONDITIONING", "place": "optional"},
+      {"name": "wd14_tagger", "type": "TAGGER", "place": "optional"},
+      {"name": "config", "type": "JSON", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_IMAGE_EDITOR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "name", "type": "STRING", "list": true},
+      {"name": "creation_date", "type": "STRING", "list": true},
+      {"name": "nr", "type": "INT", "list": false},
+      {"name": "selected_image", "type": "IMAGE", "list": false},
+      {"name": "selected_index", "type": "INT", "list": false},
+      {"name": "selected_name", "type": "STRING", "list": false},
+      {"name": "metadata", "type": "JSON", "list": false},
+      {"name": "dataset", "type": "JSON", "list": false},
+      {"name": "config", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x64x64x3", "~cells": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="], "~power": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="]}], [], [], [], [0], {"~as": "/values/0"}, [null], [null], [[]], [{"nodes": [], "prefix": "load_and_edit", "lf_node_id": "1", "context_id": "~base~/temp/1_~id~_edit_dataset.json", "owner_client_id": "a page", "columns": [{"id": "path", "title": "~base~/temp/1_~id~_edit_dataset.json"}, {"id": "status", "title": "pending"}], "selection": {"context_id": "~base~/temp/1_~id~_edit_dataset.json"}}], [{"selection": {}}]], "ui": null, "events": [["lf-loadandeditimages", {"value": "~base~/temp/1_~id~_edit_dataset.json"}]]}},
+    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"config": ["JSON", "one"], "ui_widget": {}}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "429": {"values": [[{"~tensor": "float32 1x64x64x3", "~cells": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="], "~power": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="]}], [], [], [], [0], {"~as": "/values/0"}, [null], [null], [[]], [{"nodes": [], "prefix": "load_and_edit", "lf_node_id": "429", "context_id": "~base~/temp/429_~id~_edit_dataset.json", "owner_client_id": "a page", "columns": [{"id": "path", "title": "~base~/temp/429_~id~_edit_dataset.json"}, {"id": "status", "title": "pending"}], "selection": {"context_id": "~base~/temp/429_~id~_edit_dataset.json"}}], [{"selection": {}}]], "ui": null, "events": [["lf-loadandeditimages", {"value": "~base~/temp/429_~id~_edit_dataset.json"}]]}
+  }
+}

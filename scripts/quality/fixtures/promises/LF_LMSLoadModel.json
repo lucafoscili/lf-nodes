@@ -1,0 +1,19 @@
+{
+  "promise": {
+    "name": "LMS Load Model",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "model", "type": "STRING", "place": "required", "default": ""},
+      {"name": "url", "type": "STRING", "place": "required", "default": "http://127.0.0.1:1234/api/v1/chat"},
+      {"name": "timeout", "type": "INT", "place": "optional", "default": 120, "min": 1}
+    ],
+    "outputs": [
+      {"name": "instance_id", "type": "STRING", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": ["fingerprint"]
+  },
+  "unheld": "ValueError: model must be a non-empty string."
+}

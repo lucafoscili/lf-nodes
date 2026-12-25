@@ -1,0 +1,25 @@
+{
+  "promise": {
+    "name": "Load PNG (stored values)",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "image", "type": "COMBO", "choices": [], "place": "required", "image_upload": true},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}},
+      {"name": "preview", "type": "BOOLEAN", "place": "optional", "default": true, "forceInput": true}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "alpha", "type": "MASK", "list": false},
+      {"name": "bit_depth", "type": "INT", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["fingerprint", "validate"]
+  },
+  "canonical": {
+    "667": {"values": [[{"~tensor": "float32 1x768x768x3", "~cells": [0.368627, 1.0, "eNorUhHN+///QEf52v0HhPIL5z69wsBwN/T/fwj5xX55veenkt7sjesuyGjdLPz/fydDRNj//8ecmuqPnvz4QfLju+yWRfG7lcur2vasONwY+4Dn2dXCZ21ua3z3MOhIF8PMgZC+HdtXfe1U3V57oC85bWfOgTfF+RNFNj7vRFYDIY8xtYRP+3+35O7s2w/u7lKfaHX5yWataTonj/SkrzK7qCO+NnnKH5j6qqjCnwwM8Ut5+m1FJjxydzM5urY/Y+7KtTELDnfas2U/n2HKwCC1dUsFA8OXdQWNDAwzbhU6MzD8/+/Pl8Jw4v8UvlkPnjXrrQx5VVZ3b/1PFvu/ewUhspjkI22LV766sz9Pa8jaseS3fbPgAWW5sPfiyhBZPiAZi6Keq37Gl5jyD0ly3xUSLM7Vvr2+w5e19f8mIWQ1AKvXwWI="], "~power": [0.135886, 1.0, "eNorUmkM////dHv6/JR92XkBvV6XGRi6rP//h5D77Vuyj33c1+O95PU5Ga3b0f//72SQsPn//4ZjXZbFcebXD14VhKyYf3itdl5Ty+IZh2p+3oq4dyCmpfXWXPYdDDp+sTBzoGTb71nczSkHXfdsjGo6/GQ3R86ePptFAo0oasDkHqZE29z/BsUrOgtv6e46U3306NJNjo1L9uzv+jjzwMnrYh+8rH7D1N9zcP3JwBA1Xanns3Db3WQHzaMbK352TV27uOdUhQZb+WMOAwaG5pXmpQwMWYt06hgYzl+ZYsfA8P+/CEcKw97/QRyzHnhnHZwS8mpP8qVZP1nW/THkhshikue05z8tVUn6zJDmuNjo96uM26uU5Z69/iIFkeUDkkoo6i1qT79/ldOamPh5TpjL6U1Pj6y2Yg3678mDrAYAV/q56w=="]}], [{"~tensor": "float32 1x768x768", "~cells": [1.0, 1.0, "eNpjYBhYAAAAgAAB"], "~power": [1.0, 1.0, "eNpjYBhYAAAAgAAB"]}], [8], [{"schema": "lf.load-png.v1", "file": "scripts/quality/fixtures/titanic-sam3/comfy-example.png", "width": 768, "height": 768, "color_type": "rgb", "file_bit_depth": 8, "bit_depth": 8, "channels": 3, "alpha": false, "scale": 255, "rounding_on_save": "nearest", "sha256": "~picture 1~"}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "comfy-example.png | 768 x 768 | 8-bit rgb", "title": "comfy-example.png | 768 x 768 | 8-bit rgb"}, "shape": "image", "lfValue": "/view?filename=~picture 2~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 2~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}, "receipt": {"~as": "/values/3/0"}}]}, "events": [["lf-loadpng", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

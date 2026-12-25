@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Switch String",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "on_true", "type": "STRING", "place": "required", "lazy": true, "multiline": true},
+      {"name": "on_false", "type": "STRING", "place": "required", "lazy": true, "multiline": true},
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "ui_widget", "type": "LF_PROGRESSBAR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["lazy"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"on_true": "", "on_false": "", "boolean": false, "ui_widget": {}}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-switchstring", {"bool": false}]]}},
+    "with no more than it must have": {"inputs": {"on_true": "", "on_false": "", "boolean": false}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"on_true": "some words", "on_false": "some words", "boolean": true, "ui_widget": {}}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-switchstring", {"bool": true}]]}}
+  },
+  "canonical": {
+    "167": {"values": [["{\"red\": \"16711680\"}"], ["{\"red\": \"16711680\"}"]], "ui": null, "events": [["lf-switchstring", {"bool": false}]]}
+  }
+}

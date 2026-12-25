@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Save text",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "text", "type": "STRING", "place": "required"},
+      {"name": "filename_prefix", "type": "STRING", "place": "required", "default": ""},
+      {"name": "add_timestamp", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "add_counter", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "text", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"text": "", "filename_prefix": "", "add_timestamp": true, "add_counter": true, "ui_widget": {}}, "gives": {"values": [[""]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "0 bytes", "icon": "code", "id": "_~date~_1.txt", "value": "_~date~_1.txt"}], "icon": "check", "id": "root", "value": "TXT saved successfully!"}]}, "file_names": ["_~date~_1.txt"], "receipt": {"schema": "lf.text_file.receipt.v1", "file_name": "_~date~_1.txt", "storage_type": "output", "byte_length": 0}}]}, "events": [["lf-savetext", {"~as": "/ui/lf_output/0"}]]}},
+    "with no more than it must have": {"inputs": {"text": "", "filename_prefix": "", "add_timestamp": true, "add_counter": true}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"text": "some words", "filename_prefix": "some words", "add_timestamp": false, "add_counter": false, "ui_widget": {}}, "gives": {"values": [["some words"]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "10 bytes", "icon": "code", "id": "some words.txt", "value": "some words.txt"}], "icon": "check", "id": "root", "value": "TXT saved successfully!"}]}, "file_names": ["some words.txt"], "receipt": {"schema": "lf.text_file.receipt.v1", "file_name": "some words.txt", "storage_type": "output", "byte_length": 10}}]}, "events": [["lf-savetext", {"~as": "/ui/lf_output/0"}]]}}
+  },
+  "canonical": {
+    "572": {"values": [["LF Nodes Titanic text output.\nThis fixture proves deterministic UTF-8 text persistence."]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "88 bytes", "icon": "code", "id": "LF_Nodes/E2E/text_1.txt", "value": "LF_Nodes/E2E/text_1.txt"}], "icon": "check", "id": "root", "value": "TXT saved successfully!"}]}, "file_names": ["LF_Nodes/E2E/text_1.txt"], "receipt": {"schema": "lf.text_file.receipt.v1", "file_name": "LF_Nodes/E2E/text_1.txt", "storage_type": "output", "byte_length": 88}}]}, "events": [["lf-savetext", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

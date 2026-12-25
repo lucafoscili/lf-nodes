@@ -1,0 +1,44 @@
+{
+  "promise": {
+    "name": "Wall of text",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "separator", "type": "STRING", "place": "required", "default": ", "},
+      {"name": "text_1", "type": "STRING", "place": "required", "default": ""},
+      {"name": "text_2", "type": "STRING", "place": "required", "default": ""},
+      {"name": "text_3", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_4", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_5", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_6", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_7", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_8", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_9", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "text_10", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "shuffle_inputs", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "seed", "type": "INT", "place": "optional", "default": 42, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"separator": ", ", "text_1": "", "text_2": "", "shuffle_inputs": false, "seed": 42, "ui_widget": ""}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-walloftext", {"value": ""}]]}},
+    "with no more than it must have": {"inputs": {"separator": ", ", "text_1": "", "text_2": ""}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"separator": ", ", "text_1": "some words", "text_2": "some words", "shuffle_inputs": true, "seed": 45, "ui_widget": ""}, "gives": {"values": [["some words, some words"], ["some words, some words"]], "ui": null, "events": [["lf-walloftext", {"value": "some words, some words"}]]}}
+  },
+  "canonical": {
+    "64": {"values": [["1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"], {"~as": "/values/0"}], "ui": null, "events": [["lf-walloftext", {"value": "1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"}]]},
+    "105": {"values": [["Names:\n\ntitanic-fixture~date~titanic-fixture"], ["Names:\n\ntitanic-fixture~date~titanic-fixture"]], "ui": null, "events": [["lf-walloftext", {"value": "Names:\n\ntitanic-fixture~date~titanic-fixture"}]]},
+    "206": {"values": [["key1, key2, key3, key3, key4, key5, key5, key6, key6, key6, key7, key7, key7, key8, key8, key8, key8, key9, key9, key9, key9, key10, key10, key10, key10, key11, key11, key11, key11, key12, key12, key12, key12, key13, key13, key13, key13, key14, key14, key14, key14, key15"], {"~as": "/values/0"}], "ui": null, "events": [["lf-walloftext", {"value": "key1, key2, key3, key3, key4, key5, key5, key6, key6, key6, key7, key7, key7, key8, key8, key8, key8, key9, key9, key9, key9, key10, key10, key10, key10, key11, key11, key11, key11, key12, key12, key12, key12, key13, key13, key13, key13, key14, key14, key14, key14, key15"}]]},
+    "248": {"values": [[{"~text": "{\"nodes\": [{\"children\": [{\"id\": \"boolean_0\", \"value\": \"True\"}], \"description\": \"", "~length": 1976, "~words": 599612371, "~numbers": 74, "~cells": [0.62, 22735.077778, "eNpjYHBkYGD4/5+BwR1IszACABg+Aow="], "~power": [1.042, 4633275499.798888, "eNpjYACB//8ZoAAAEv0B/w=="]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-walloftext", {"value": {"~as": "/values/0/0"}}]]},
+    "391": {"values": [["{\"red\": \"16711680\"}"], ["{\"red\": \"16711680\"}"]], "ui": null, "events": [["lf-walloftext", {"value": "{\"red\": \"16711680\"}"}]]},
+    "395": {"values": [["{\"green\": \"65280\"}"], ["{\"green\": \"65280\"}"]], "ui": null, "events": [["lf-walloftext", {"value": "{\"green\": \"65280\"}"}]]},
+    "247": {"values": [[{"~text": "WoT 1 #16711680$ <lora:gy4rd.safetensors:wwWEIGHTww> , <lora:l4k3SEPtestSEPtest2", "~length": 1521, "~words": 1681043538, "~numbers": 56, "~cells": [0.442857, 2387385.0, "eNr7/5+JkQEMQBQTAwAfJAIF"], "~power": [0.458571, 39897178346063.86, "eNr7/5+RARkAAB7/AgA="]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-walloftext", {"value": {"~as": "/values/0/0"}}]]}
+  }
+}

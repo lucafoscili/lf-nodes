@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "LLM Image classifier",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "temperature", "type": "FLOAT", "place": "required", "max": 1.901, "min": 0.1, "step": 0.1, "round": 0.1, "default": 0.7},
+      {"name": "max_tokens", "type": "INT", "place": "required", "max": 8000, "min": 20, "step": 10, "default": 500},
+      {"name": "prompt", "type": "STRING", "place": "required", "multiline": true, "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "url", "type": "STRING", "place": "required", "default": "http://localhost:5001/v1/chat/completions"},
+      {"name": "character_bio", "type": "STRING", "place": "optional", "multiline": true, "default": ""},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "request_json", "type": "JSON", "list": false},
+      {"name": "response_json", "type": "JSON", "list": false},
+      {"name": "message", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "requests.exceptions.ConnectionError: HTTPConnectionPool(host='localhost', port=5001): Max retries exceeded with url: /v1/chat/completions (Caused by NameResolutionError(\"HTTPConnection(host='localhost', port=5001): Failed to resolve 'localhost' (This ComfyUI has no network, and was asked for localhost.)\"))"
+}

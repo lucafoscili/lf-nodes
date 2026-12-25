@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "Intrinsic layers",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "release", "type": "COMBO", "choices": ["none found"], "place": "required"},
+      {"name": "resize_conf", "type": "FLOAT", "place": "required", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.05},
+      {"name": "base_size", "type": "INT", "place": "required", "default": 384, "min": 128, "max": 1024, "step": 32},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "albedo", "type": "IMAGE", "list": false},
+      {"name": "diffuse_shading", "type": "IMAGE", "list": false},
+      {"name": "residual", "type": "IMAGE", "list": false},
+      {"name": "report", "type": "JSON", "list": false},
+      {"name": "albedo_display", "type": "IMAGE", "list": false},
+      {"name": "shading_display", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: no intrinsic release found under models/intrinsic (stage_0..stage_4 .pt files)."
+}

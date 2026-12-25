@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Detect Regions (YOLO)",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "model_path", "type": "ONNX_PATH", "place": "required", "default": ""},
+      {"name": "model_label", "type": "ONNX_DETECTOR", "place": "optional", "default": ""},
+      {"name": "confidence_threshold", "type": "FLOAT", "place": "optional", "default": 0.25, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "iou_threshold", "type": "FLOAT", "place": "optional", "default": 0.45, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "max_regions", "type": "INT", "place": "optional", "default": 5, "min": 1, "max": 100},
+      {"name": "class_filter", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "class_labels", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "preferred_label", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "selection_strategy", "type": "COMBO", "choices": ["confidence", "area"], "place": "optional", "default": "confidence"},
+      {"name": "select_index", "type": "INT", "place": "optional", "default": -1, "min": -1, "max": 256},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "region_meta", "type": "REGION_META", "list": false},
+      {"name": "region_meta_list", "type": "REGION_META", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: model_path"
+}

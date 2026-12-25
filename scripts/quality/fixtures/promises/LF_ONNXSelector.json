@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "ONNX selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "detector", "type": "COMBO", "choices": ["-- no models found --"], "place": "required", "default": "-- no models found --"},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "detector", "type": "ONNX_DETECTOR", "list": false},
+      {"name": "model_path", "type": "ONNX_PATH", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: No ONNX models found. Drop detector files into ComfyUI/models/onnx."
+}

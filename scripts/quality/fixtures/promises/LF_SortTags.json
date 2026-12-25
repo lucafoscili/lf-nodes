@@ -1,0 +1,22 @@
+{
+  "promise": {
+    "name": "Sort tags",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "clip", "type": "CLIP", "place": "required"},
+      {"name": "caption", "type": "STRING", "place": "required"},
+      {"name": "desired_order", "type": "STRING", "place": "required", "default": "masterpiece, best quality"},
+      {"name": "clip_limit", "type": "INT", "place": "required", "default": 75, "step": 1},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: clip"
+}

@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "Save Markdown",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "markdown_text", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "filename_prefix", "type": "STRING", "place": "required", "default": ""},
+      {"name": "add_timestamp", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "with no more than it must have": {"inputs": {"markdown_text": "", "filename_prefix": "", "add_timestamp": true}, "gives": {"values": [[""]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "0 bytes", "icon": "article", "id": "_~date~_1.md", "value": "_~date~_1.md"}], "icon": "check", "id": "root", "value": "Markdown saved successfully!"}]}, "file_names": ["_~date~_1.md"], "receipt": {"schema": "lf.markdown_file.receipt.v1", "file_name": "_~date~_1.md", "storage_type": "output", "byte_length": 0}}]}, "events": [["lf-savemarkdown", {"~as": "/ui/lf_output/0"}]]}},
+    "with every widget turned": {"inputs": {"markdown_text": "some words", "filename_prefix": "some words", "add_timestamp": false, "ui_widget": {}}, "gives": {"values": [["some words"]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "10 bytes", "icon": "article", "id": "some words_1.md", "value": "some words_1.md"}], "icon": "check", "id": "root", "value": "Markdown saved successfully!"}]}, "file_names": ["some words_1.md"], "receipt": {"schema": "lf.markdown_file.receipt.v1", "file_name": "some words_1.md", "storage_type": "output", "byte_length": 10}}]}, "events": [["lf-savemarkdown", {"~as": "/ui/lf_output/0"}]]}}
+  },
+  "canonical": {
+    "426": {"values": [["def one():\n    return 1"]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "24 bytes", "icon": "article", "id": "CI/~date~/test_~date~_1.md", "value": "CI/~date~/test_~date~_1.md"}], "icon": "check", "id": "root", "value": "Markdown saved successfully!"}]}, "file_names": ["CI/~date~/test_~date~_1.md"], "receipt": {"schema": "lf.markdown_file.receipt.v1", "file_name": "CI/~date~/test_~date~_1.md", "storage_type": "output", "byte_length": 24}}]}, "events": [["lf-savemarkdown", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

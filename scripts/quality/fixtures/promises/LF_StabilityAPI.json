@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Stability AI (Image Gen)",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "prompt", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "model", "type": "STRING", "place": "optional", "default": "stable-diffusion-xl-1024-v1-0"},
+      {"name": "negative_prompt", "type": "STRING", "place": "optional", "default": "", "multiline": true},
+      {"name": "width", "type": "INT", "place": "optional", "default": 512, "min": 64, "max": 2048, "step": 64},
+      {"name": "height", "type": "INT", "place": "optional", "default": 512, "min": 64, "max": 2048, "step": 64},
+      {"name": "steps", "type": "INT", "place": "optional", "default": 20, "min": 10, "max": 150, "step": 1},
+      {"name": "cfg_scale", "type": "FLOAT", "place": "optional", "default": 7.0, "min": 0.0, "max": 35.0, "step": 0.1},
+      {"name": "samples", "type": "INT", "place": "optional", "default": 1, "min": 1, "max": 10, "step": 1},
+      {"name": "style_preset", "type": "COMBO", "choices": ["", "enhance", "anime", "photographic", "digital-art", "comic-book", "fantasy-art", "line-art", "analog-film", "neon-punk", "isometric", "low-poly", "origami", "modeling-compound", "cinematic", "3d-model", "pixel-art", "tile-texture"], "place": "optional"},
+      {"name": "timeout", "type": "INT", "place": "optional", "default": 120},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "images", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: No proxy URL configured. Set STABILITY_PROXY_URL environment variable or ensure PromptServer is running."
+}

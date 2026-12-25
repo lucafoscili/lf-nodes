@@ -1,0 +1,23 @@
+{
+  "promise": {
+    "name": "VN State",
+    "category": "✨ LF Nodes/Visual Novel",
+    "inputs": [
+      {"name": "fixture_id", "type": "LF_ID", "place": "required", "default": "", "lf_id_kind": "fixture"},
+      {"name": "state_body", "type": "LF_TEXTAREA", "place": "required", "default": "{\n  \"markers\": []\n}"},
+      {"name": "profile_ref", "type": "LF_REF", "place": "optional", "default": "", "lf_ref_kind": "profile"}
+    ],
+    "outputs": [
+      {"name": "state", "type": "LF_VN_STATE", "list": false},
+      {"name": "state_object", "type": "JSON", "list": false},
+      {"name": "canonical_json", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "548": {"values": [[{"schema": "lf.vn.state.v1", "fixtureId": "lf:fixture:a7857d7b-9b67-45b5-a427-e3ab5cf518c6", "values": {"trust": 52, "markers": []}, "appliedEffectIds": []}], {"~as": "/values/0"}, ["{\"appliedEffectIds\":[],\"fixtureId\":\"lf:fixture:a7857d7b-9b67-45b5-a427-e3ab5cf518c6\",\"schema\":\"lf.vn.state.v1\",\"values\":{\"markers\":[],\"trust\":52}}"]], "ui": null, "events": []}
+  }
+}

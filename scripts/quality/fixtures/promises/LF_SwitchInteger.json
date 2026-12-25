@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Switch Integer",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "on_true", "type": "INT", "place": "required", "default": 0, "max": 18446744073709551615},
+      {"name": "on_false", "type": "INT", "place": "required", "default": 0, "max": 18446744073709551615},
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "ui_widget", "type": "LF_PROGRESSBAR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "int", "type": "INT", "list": false},
+      {"name": "int_list", "type": "INT", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"on_true": 0, "on_false": 0, "boolean": false, "ui_widget": {}}, "gives": {"values": [[0], [0]], "ui": null, "events": [["lf-switchinteger", {"bool": false}]]}},
+    "with no more than it must have": {"inputs": {"on_true": 0, "on_false": 0, "boolean": false}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"on_true": 3, "on_false": 3, "boolean": true, "ui_widget": {}}, "gives": {"values": [[3], [3]], "ui": null, "events": [["lf-switchinteger", {"bool": true}]]}}
+  },
+  "canonical": {
+    "164": {"values": [[512], [512]], "ui": null, "events": [["lf-switchinteger", {"bool": false}]]}
+  }
+}

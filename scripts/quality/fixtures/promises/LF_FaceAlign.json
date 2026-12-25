@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Face Align",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "model_pack", "type": "COMBO", "choices": ["(no insightface pack found)"], "place": "required"},
+      {"name": "select", "type": "COMBO", "choices": ["center", "largest", "confident"], "place": "required", "default": "center"},
+      {"name": "crop_size", "type": "INT", "place": "required", "default": 512, "min": 64, "max": 4096, "step": 16},
+      {"name": "face_scale", "type": "FLOAT", "place": "required", "default": 0.5, "min": 0.1, "max": 1.0, "step": 0.01},
+      {"name": "det_size", "type": "INT", "place": "required", "default": 640, "min": 160, "max": 2048, "step": 32},
+      {"name": "score_threshold", "type": "FLOAT", "place": "required", "default": 0.5, "min": 0.05, "max": 0.99, "step": 0.01},
+      {"name": "extra_masks", "type": "MASK", "place": "optional"},
+      {"name": "extra_ids", "type": "STRING", "place": "optional", "default": "hair"},
+      {"name": "extra_priority", "type": "FLOAT", "place": "optional", "default": 35, "min": -1000, "max": 1000, "step": 1},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "masks", "type": "MASK", "list": false},
+      {"name": "metadata", "type": "JSON", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "mask_list", "type": "MASK", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "lf_nodes.modules.utils.helpers.face.insightface_onnx.FaceModelError: model_pack must name an InsightFace pack folder (antelopev2, buffalo_l)."
+}

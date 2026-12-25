@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "Register output file",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "relative_path", "type": "STRING", "place": "required", "default": ""},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "relative_path", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "588": {"values": [["LF_Nodes/DDS_E2E_1.dds"]], "ui": {"lf_output": [{"dataset": {"nodes": [{"children": [{"description": "201728 bytes", "icon": "file", "id": "LF_Nodes/DDS_E2E_1.dds", "value": "LF_Nodes/DDS_E2E_1.dds"}], "icon": "check", "id": "root", "value": "Output file registered."}]}, "file_names": ["LF_Nodes/DDS_E2E_1.dds"], "receipt": {"schema": "lf.output_file.receipt.v1", "file_name": "LF_Nodes/DDS_E2E_1.dds", "storage_type": "output", "byte_length": 201728}}]}, "events": [["lf-registeroutputfile", {"dataset": {"~as": "/ui/lf_output/0/dataset"}}]]}
+  }
+}

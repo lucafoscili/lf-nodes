@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Load metadata from image",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "file_names", "type": "LF_UPLOAD", "place": "optional", "default": ""},
+      {"name": "upload_dir", "type": "COMBO", "place": "optional", "choices": ["input", "output", "temp"], "default": "temp"},
+      {"name": "image", "type": "IMAGE", "place": "optional"}
+    ],
+    "outputs": [
+      {"name": "metadata", "type": "JSON", "list": false},
+      {"name": "metadata_list", "type": "JSON", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"file_names": "", "upload_dir": "temp"}, "gives": {"values": [[{}], []], "ui": {"lf_output": [{"metadata": []}]}, "events": [["lf-loadmetadata", {"value": ""}]]}},
+    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"file_names": "", "upload_dir": "temp", "image": ["IMAGE", "one"]}, "gives": {"values": [[{"file": "input_image_0", "metadata": {"error": "No EXIF metadata found in input_image_0"}}], {"~as": "/values/0"}], "ui": {"lf_output": [{"metadata": {"~as": "/values/0"}}]}, "events": [["lf-loadmetadata", {"value": "input_image"}]]}}
+  },
+  "canonical": {
+    "97": {"values": [[{}], []], "ui": {"lf_output": [{"metadata": []}]}, "events": [["lf-loadmetadata", {"value": ""}]]}
+  }
+}

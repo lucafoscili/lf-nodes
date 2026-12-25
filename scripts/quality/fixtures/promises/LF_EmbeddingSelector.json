@@ -1,0 +1,36 @@
+{
+  "promise": {
+    "name": "Embedding selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "embedding", "type": "COMBO", "choices": ["None"], "place": "required", "default": "None"},
+      {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "weight", "type": "FLOAT", "place": "required", "default": 1.0, "min": -3.0, "max": 3.0},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "embedding_stack", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CARD", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": [], "list": false},
+      {"name": "prompt", "type": "STRING", "list": false},
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "path", "type": "STRING", "list": false},
+      {"name": "image", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["validate"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"embedding": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "seed": 42, "filter": "", "ui_widget": {}}, "gives": {"values": [[null], [""], [""], [""], [null]], "ui": null, "events": [["lf-embeddingselector", {"apiFlags": [false]}]]}},
+    "with no more than it must have": {"inputs": {"embedding": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "seed": 42, "filter": ""}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "56": {"values": [["PONY\\outfit\\cl3r1c.safetensors"], ["embedding:PONY\\outfit\\cl3r1c.safetensors"], ["PONY\\outfit\\cl3r1c.safetensors"], [null], [null]], "ui": null, "events": [["lf-embeddingselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\outfit\\cl3r1c.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\outfit\\cl3r1c.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]},
+    "55": {"values": [["PONY\\location\\c4stl3.safetensors"], ["embedding:PONY\\outfit\\cl3r1c.safetensors, embedding:PONY\\outfit\\cl3r1c.safetensors"], ["PONY\\outfit\\cl3r1c.safetensors"], [null], [null]], "ui": null, "events": [["lf-embeddingselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\outfit\\cl3r1c.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\outfit\\cl3r1c.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]},
+    "48": {"values": [["PONY\\location\\fbf.safetensors"], ["embedding:PONY\\outfit\\cl3r1c.safetensors, embedding:PONY\\outfit\\cl3r1c.safetensors, embedding:PONY\\outfit\\cl3r1c.safetensors"], ["PONY\\outfit\\cl3r1c.safetensors"], [null], [null]], "ui": null, "events": [["lf-embeddingselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\outfit\\cl3r1c.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\outfit\\cl3r1c.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]}
+  }
+}

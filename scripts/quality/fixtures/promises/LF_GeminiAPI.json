@@ -1,0 +1,25 @@
+{
+  "promise": {
+    "name": "Gemini API (Google)",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "prompt", "type": "STRING", "place": "required", "default": ""},
+      {"name": "model", "type": "STRING", "place": "optional", "default": "gemini-2.5-image"},
+      {"name": "timeout", "type": "INT", "place": "optional", "default": 60},
+      {"name": "image", "type": "IMAGE", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "text", "type": "STRING", "list": false},
+      {"name": "clean", "type": "STRING", "list": false},
+      {"name": "raw_json", "type": "JSON", "list": false},
+      {"name": "json", "type": "JSON", "list": false},
+      {"name": "image", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: No proxy URL configured. Set GEMINI_PROXY_URL environment variable or ensure PromptServer is running."
+}

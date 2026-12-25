@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Checkpoint selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "checkpoint", "type": "COMBO", "choices": ["None"], "place": "required", "default": "None"},
+      {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_CARD", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": [], "list": false},
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "path", "type": "STRING", "list": false},
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "model", "type": "MODEL", "list": false},
+      {"name": "clip", "type": "CLIP", "list": false},
+      {"name": "vae", "type": "VAE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["fingerprint", "validate"]
+  },
+  "unheld": "ValueError: Checkpoint selector (node 1): no checkpoint was selected (it received 'None'). Pick a checkpoint in the node, or turn on randomize."
+}

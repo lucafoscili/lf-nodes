@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Apply Texture to GLB",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "source_glb", "type": "STRING", "place": "required", "default": ""},
+      {"name": "texture", "type": "IMAGE", "place": "required"},
+      {"name": "material_index", "type": "INT", "place": "required", "default": 0, "min": 0}
+    ],
+    "outputs": [
+      {"name": "glb", "type": "FILE_3D_GLB", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": ["fingerprint"]
+  },
+  "canonical": {
+    "612": {"values": [[{"~object": "File3D"}]], "ui": null, "events": []}
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "LMS Unload Model",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "prompt", "type": "STRING", "place": "required", "forceInput": true},
+      {"name": "instance_id", "type": "STRING", "place": "required", "forceInput": true},
+      {"name": "url", "type": "STRING", "place": "required", "default": "http://127.0.0.1:1234/api/v1/chat"},
+      {"name": "timeout", "type": "INT", "place": "optional", "default": 120, "min": 1}
+    ],
+    "outputs": [
+      {"name": "prompt", "type": "STRING", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": ["fingerprint"]
+  },
+  "unheld": "Required input is missing: instance_id; Required input is missing: prompt"
+}

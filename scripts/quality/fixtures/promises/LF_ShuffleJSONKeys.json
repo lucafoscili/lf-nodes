@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Shuffle JSON keys",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "mutate_source", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "seed", "type": "INT", "place": "required", "default": 0, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "mutate_source": false, "seed": 0, "ui_widget": ""}, "gives": {"values": [[{"first": "one", "third": [1, 2, 3], "second": {"deep": 2}}]], "ui": null, "events": [["lf-shufflejsonkeys", {"value": {"first": "one", "third": [1, 2, 3], "second": {"deep": 2}}}]]}},
+    "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"], "mutate_source": false, "seed": 0}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"json_input": ["JSON", "one"], "mutate_source": true, "seed": 3, "ui_widget": ""}, "gives": {"values": [[{"second": {"deep": 2}, "third": [1, 2, 3], "first": "one"}]], "ui": null, "events": [["lf-shufflejsonkeys", {"value": {"second": {"deep": 2}, "third": [1, 2, 3], "first": "one"}}]], "writes into": ["JSON one"]}},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "mutate_source": false, "seed": 0, "ui_widget": ""}, "gives": {"values": [[{"first": "one", "third": [1, 2, 3], "second": {"deep": 2}}, {"first": "another"}]], "ui": null, "events": [["lf-shufflejsonkeys", {"value": {"first": "one", "third": [1, 2, 3], "second": {"deep": 2}}}], ["lf-shufflejsonkeys", {"value": {"first": "another"}}]]}}
+  },
+  "canonical": {
+    "116": {"values": [[{"nodes": [{"id": "alpha", "value": "Alpha"}, {"id": "beta", "value": "Beta"}]}]], "ui": null, "events": [["lf-shufflejsonkeys", {"value": {"~as": "/values/0/0"}}]]}
+  }
+}

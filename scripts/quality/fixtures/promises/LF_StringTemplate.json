@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "String template",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "template", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "replacements", "type": "JSON", "place": "required", "default": [{}]},
+      {"name": "seed", "type": "INT", "place": "optional", "default": 42, "max": 18446744073709551615},
+      {"name": "randomize", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "use_regex_placeholders", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"template": "", "replacements": ["JSON", "one"], "seed": 42, "randomize": false, "use_regex_placeholders": false, "ui_widget": {}}, "gives": {"values": [[""], []], "ui": null, "events": [["lf-stringtemplate", {"value": "**Error**: Replacements must be a list of dictionaries."}]]}},
+    "with no more than it must have": {"inputs": {"template": "", "replacements": ["JSON", "one"]}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"template": "some words", "replacements": ["JSON", "one"], "seed": 45, "randomize": true, "use_regex_placeholders": true, "ui_widget": {}}, "gives": "as the page saves it"},
+    "with two sizes": {"inputs": {"template": "", "replacements": ["JSON", "two sizes"], "seed": 42, "randomize": false, "use_regex_placeholders": false, "ui_widget": {}}, "gives": {"values": [["", ""], []], "ui": null, "events": [["lf-stringtemplate", {"value": "**Error**: Replacements must be a list of dictionaries."}], {"~as": "/events/0"}]}}
+  },
+  "canonical": {
+    "453": {"values": [[""], []], "ui": null, "events": [["lf-stringtemplate", {"value": "**Error**: Replacements must be a list of dictionaries."}]]}
+  }
+}

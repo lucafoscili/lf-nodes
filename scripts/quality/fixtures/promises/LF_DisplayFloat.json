@@ -1,0 +1,22 @@
+{
+  "promise": {
+    "name": "Display float",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "float", "type": "FLOAT", "place": "required", "default": 0, "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "float", "type": "FLOAT", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "129": {"values": [[1.0]], "ui": null, "events": [["lf-displayfloat", {"value": "1.0"}]]},
+    "187": {"values": [[1.1]], "ui": null, "events": [["lf-displayfloat", {"value": "1.1"}]]},
+    "270": {"values": [[41678.200000000004, 20840.600000000002, 37889.36363636364, 37889.36363636364, 37889.36363636364, 20840.600000000002, 20840.600000000002, 408.83092783505157]], "ui": null, "events": [["lf-displayfloat", {"value": "41678.200000000004"}], ["lf-displayfloat", {"value": "20840.600000000002"}], ["lf-displayfloat", {"value": "37889.36363636364"}], ["lf-displayfloat", {"value": "37889.36363636364"}], ["lf-displayfloat", {"value": "37889.36363636364"}], ["lf-displayfloat", {"value": "20840.600000000002"}], ["lf-displayfloat", {"value": "20840.600000000002"}], ["lf-displayfloat", {"value": "408.83092783505157"}]]}
+  }
+}

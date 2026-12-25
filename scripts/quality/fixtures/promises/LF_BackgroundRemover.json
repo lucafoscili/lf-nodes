@@ -1,0 +1,30 @@
+{
+  "promise": {
+    "name": "Background Remover",
+    "category": "✨ LF Nodes/Filters",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "transparent_background", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "background_color", "type": "STRING", "place": "required", "default": "#000000"},
+      {"name": "model", "type": "COMBO", "choices": ["u2net", "u2netp", "u2net_human_seg", "silueta", "isnet-general-use", "isnet-anime", "RMBG-2.0", "RMBG-3.0"], "place": "required", "default": "u2net"},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}},
+      {"name": "diffusion_model", "type": "MODEL", "place": "optional"},
+      {"name": "text_encoder", "type": "CLIP", "place": "optional"},
+      {"name": "vae", "type": "VAE", "place": "optional"}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "cutout_list", "type": "IMAGE", "list": true},
+      {"name": "mask", "type": "MASK", "list": false},
+      {"name": "mask_list", "type": "MASK", "list": true},
+      {"name": "stats", "type": "JSON", "list": false},
+      {"name": "cutout", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "requests.exceptions.ConnectionError: HTTPSConnectionPool(host='github.com', port=443): Max retries exceeded with url: /danielgatis/rembg/releases/download/v0.0.0/u2net.onnx (Caused by NameResolutionError(\"HTTPSConnection(host='github.com', port=443): Failed to resolve 'github.com' (This ComfyUI has no network, and was asked for github.com.)\"))"
+}

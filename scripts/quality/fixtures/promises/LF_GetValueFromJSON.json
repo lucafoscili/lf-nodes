@@ -1,0 +1,40 @@
+{
+  "promise": {
+    "name": "Get Value from JSON",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "key", "type": "STRING", "place": "required", "default": ""},
+      {"name": "index", "type": "INT", "place": "required", "default": 0},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false},
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "number", "type": "NUMBER", "list": false},
+      {"name": "int", "type": "INT", "list": false},
+      {"name": "float", "type": "FLOAT", "list": false},
+      {"name": "boolean", "type": "BOOLEAN", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "key": "", "index": 0, "ui_widget": ""}, "gives": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\n\n\n## Content:\nNone"}]]}},
+    "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"], "key": "", "index": 0}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"json_input": ["JSON", "one"], "key": "some words", "index": 3, "ui_widget": ""}, "gives": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nsome words\n\n## Content:\nNone"}]]}},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "key": "", "index": 0, "ui_widget": ""}, "gives": {"values": [[null, null], [null, null], [null, null], [null, null], [null, null], [null, null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\n\n\n## Content:\nNone"}], {"~as": "/events/0"}]}}
+  },
+  "canonical": {
+    "112": {"values": [[[{"id": "alpha", "value": "Alpha"}, {"id": "beta", "value": "Beta"}]], ["[{'id': 'alpha', 'value': 'Alpha'}, {'id': 'beta', 'value': 'Beta'}]"], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nnodes\n\n## Content:\n[{'id': 'alpha', 'value': 'Alpha'}, {'id': 'beta', 'value': 'Beta'}]"}]]},
+    "120": {"values": [[{"value": "Alpha"}], ["Alpha"], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nvalue\n\n## Content:\nAlpha"}]]},
+    "259": {"values": [[{"value": "value1"}], ["value1"], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nkey1\n\n## Content:\nvalue1"}]]},
+    "261": {"values": [[{"value": 2}], ["2"], [2], [2], [2.0], [true]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nkey2\n\n## Content:\n2"}]]},
+    "263": {"values": [[{"value": 1.1}], ["1.1"], [1.1], [1], [1.1], [true]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nkey1\n\n## Content:\n1.1"}]]},
+    "265": {"values": [[{"value": true}], ["True"], [true], [true], [1.0], [true]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\nkey1\n\n## Content:\nTrue"}]]},
+    "369": {"values": [[{"value": "def one():\n    return 1"}], ["def one():\n    return 1"], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\ncode\n\n## Content:\ndef one():\n    return 1"}]]},
+    "545": {"values": [[{"value": "Beta"}], ["Beta"], [null], [null], [null], [null]], "ui": null, "events": [["lf-getvaluefromjson", {"value": "## Selected key\n1\n\n## Content:\nBeta"}]]}
+  }
+}

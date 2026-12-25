@@ -1,0 +1,22 @@
+{
+  "promise": {
+    "name": "Voice convert",
+    "category": "✨ LF Nodes/Speech",
+    "inputs": [
+      {"name": "source_audio", "type": "AUDIO", "place": "required"},
+      {"name": "target_audio", "type": "AUDIO", "place": "required"},
+      {"name": "model", "type": "COMBO", "choices": ["ResembleAI/chatterbox"], "place": "required", "default": "ResembleAI/chatterbox"},
+      {"name": "revision", "type": "STRING", "place": "required", "default": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18"},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "audio", "type": "AUDIO", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "huggingface_hub.errors.OfflineModeIsEnabled: Cannot reach https://huggingface.co/api/models/ResembleAI/chatterbox/tree/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18?recursive=true&expand=false: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable."
+}

@@ -1,0 +1,25 @@
+{
+  "promise": {
+    "name": "VN Switch",
+    "category": "✨ LF Nodes/Visual Novel",
+    "inputs": [
+      {"name": "state", "type": "LF_VN_STATE", "place": "required", "forceInput": true},
+      {"name": "switch_id", "type": "LF_ID", "place": "required", "default": "", "lf_id_kind": "switch"},
+      {"name": "switch_body", "type": "LF_TEXTAREA", "place": "required", "default": "{\n  \"cases\": [\n    {\n      \"when\": {},\n      \"targetSceneId\": \"\"\n    }\n  ],\n  \"fallback\": null\n}", "lf_id_paths": [{"path": "/cases/*", "kind": "switch-case"}, {"path": "/fallback", "kind": "switch-fallback"}], "lf_ref_paths": [{"path": "/cases/*/targetSceneId", "kind": "scene"}, {"path": "/fallback/targetSceneId", "kind": "scene"}]},
+      {"name": "graph", "type": "LF_VN_GRAPH", "place": "optional", "forceInput": true}
+    ],
+    "outputs": [
+      {"name": "graph", "type": "LF_VN_GRAPH", "list": false},
+      {"name": "selected_case", "type": "JSON", "list": false},
+      {"name": "target_scene_id", "type": "LF_REF", "list": false},
+      {"name": "preview_report", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "551": {"values": {"~text": "[[{\"schema\": \"lf.vn.graph.v1\", \"declarations\": {\"~text\": \"[{\\\"kind\\\": \\\"scene\\\",", "~length": 1077, "~words": 1747566203, "~numbers": 121, "~cells": [463.533333, 3.0000000000000002e+78, "eNpjYPj/nwEJAAAa9QH/"], "~power": [2610095.133333, 1.3500000000000004e+158, "eNpjYPj/nwEJAAAa9QH/"]}, "ui": null, "events": []}
+  }
+}

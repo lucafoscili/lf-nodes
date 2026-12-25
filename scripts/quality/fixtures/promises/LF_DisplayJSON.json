@@ -1,0 +1,39 @@
+{
+  "promise": {
+    "name": "Display JSON",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "ui_widget": ""}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}]], "ui": {"lf_output": [{"json": {"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}}]}, "events": [["lf-displayjson", {"value": {"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}}]]}},
+    "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"]}, "gives": "as the page saves it"},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "ui_widget": ""}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}]], "ui": {"lf_output": [{"json": {"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}}, {"json": {"first": "another"}}]}, "events": [["lf-displayjson", {"value": {"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}}], ["lf-displayjson", {"value": {"first": "another"}}]]}}
+  },
+  "canonical": {
+    "6": {"values": [[{"~text": "{\"columns\": [{\"id\": \"Axis_0\", \"title\": \"Keyword\"}, {\"id\": \"Series_0\", \"shape\": \"", "~length": 1304, "~words": 1401286021, "~numbers": 77, "~cells": [0.4, 6.777778, "eNpjYFBQmeWbXNA+I3vmzgv//wMALCkHqQ=="], "~power": [0.6, 89.222222, "eNpjYEjkqJTeZVoQU55Zue7/fwAngga+"]}]], "ui": {"lf_output": [{"json": {"~as": "/values/0/0"}}]}, "events": [["lf-displayjson", {"value": {"~as": "/values/0/0"}}]]},
+    "7": {"~text": "{\"values\": [[{\"nodes\": [{\"id\": \"key1\", \"value\": \"key1\"}, {\"id\": \"key2\", \"value\":", "~length": 1614, "~words": 4250975181, "~numbers": 90, "~cells": [3.5, 12.727273, "eNpjYNBYoLFAz1D4QoDD6oz//wEm7gZ0"], "~power": [15.166667, 164.545455, "eNpjYDhYe30rt9SZXQwh3K7//wMANTwHGA=="]},
+    "106": {"values": [[{"name": "a-pack", "version": "1.0.0", "scripts": {"test": "true"}, "files": ["one", "two"]}]], "ui": {"lf_output": [{"json": {"~as": "/values/0/0"}}]}, "events": [["lf-displayjson", {"value": {"~as": "/values/0/0"}}]]},
+    "108": {"values": [[{}]], "ui": {"lf_output": [{"json": {}}]}, "events": [["lf-displayjson", {"value": {}}]]},
+    "109": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}]], "ui": {"lf_output": [{"json": {"~as": "/values/0/0"}}]}, "events": [["lf-displayjson", {"value": {"~as": "/values/0/0"}}]]},
+    "125": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}]], "ui": {"lf_output": [{"json": {"~as": "/values/0/0"}}]}, "events": [["lf-displayjson", {"value": {"~as": "/values/0/0"}}]]},
+    "133": {"values": [[[{"Wow": "An array"}]]], "ui": {"lf_output": [{"json": [{"Wow": "An array"}]}]}, "events": [["lf-displayjson", {"value": [{"Wow": "An array"}]}]]},
+    "134": {"values": [[{"Wow": "An object!"}]], "ui": {"lf_output": [{"json": {"Wow": "An object!"}}]}, "events": [["lf-displayjson", {"value": {"Wow": "An object!"}}]]},
+    "180": {"values": [[{"red": "16711680"}]], "ui": {"lf_output": [{"json": {"red": "16711680"}}]}, "events": [["lf-displayjson", {"value": {"red": "16711680"}}]]},
+    "181": {"values": [[{"config": {}, "history": [{"role": "user", "content": "Return one short, generic test response."}]}]], "ui": {"lf_output": [{"json": {"~as": "/values/0/0"}}]}, "events": [["lf-displayjson", {"value": {"~as": "/values/0/0"}}]]},
+    "275": {"~text": "{\"values\": [[{\"nodes\": [{\"children\": [{\"id\": \"boolean_0\", \"value\": \"True\"}], \"de", "~length": 1470, "~words": 3693564496, "~numbers": 42, "~cells": [0.22, 1.02, "eNp7rzdz50zLNLeZPxkY/v+faQkAR4EIUA=="], "~power": [0.242, 1.842, "eNq7IOl+00Nyh9rHxwwM//97SAIAP8YHfA=="]},
+    "352": {"~text": "{\"values\": [[{\"nodes\": [{\"children\": [{\"id\": \"seed1\", \"value\": \"0\"}, {\"id\": \"see", "~length": 2295, "~words": 1179249452, "~numbers": 120, "~cells": [3.8, 16.2, "eNpjYDg2g2tNj2Hxua/Blun//wMAN1YH+Q=="], "~power": [19.666667, 267.666667, "eNpjYJhSxHHwmMTarZ8yOBz//wcANSAHsQ=="]},
+    "364": {"~text": "{\"values\": [[[{\"file\": \"~base~/input/custom_nodes/lf-nodes/modules/nodes/seeds/s", "~length": 1242, "~words": 3754823425, "~numbers": 6, "~cells": [1.0, 2.0, "eNpjYPj/nwGKASDrBfs="]},
+    "413": {"~text": "{\"values\": [[{\"Image #1\": {\"columns\": [{\"id\": \"intensity\", \"title\": \"Color Inten", "~length": 1785, "~words": 371434360, "~numbers": 45, "~cells": [1.2, 65747088.085417, "eNr7/5+BgZvh/39OBgYgyc0AADm5Bho="], "~power": [5.2, 2.5929747575661012e+16, "eNr7/58BCP7DSQA41wX7"]},
+    "334": {"values": [[{"nodes": [{"id": "alpha", "value": "Alpha"}]}]], "ui": {"lf_output": [{"json": {"nodes": [{"id": "alpha", "value": "Alpha"}]}}]}, "events": [["lf-displayjson", {"value": {"nodes": [{"id": "alpha", "value": "Alpha"}]}}]]}
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Diffusion model selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "diffusion_model", "type": "COMBO", "choices": ["None"], "place": "required", "default": "None"},
+      {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "weight_dtype", "type": "COMBO", "choices": ["default", "fp8_e4m3fn", "fp8_e4m3fn_fast", "fp8_e5m2"], "place": "required", "default": "default"},
+      {"name": "ui_widget", "type": "LF_CARD", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": [], "list": false},
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "path", "type": "STRING", "list": false},
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "model", "type": "MODEL", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["fingerprint", "validate"]
+  },
+  "canonical": {
+    "497": {"values": [["z_image_turbo_bf16.safetensors"], ["z_image_turbo_bf16.safetensors"], [null], [null], [null]], "ui": null, "events": [["lf-diffusionmodelselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "z_image_turbo_bf16.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "z_image_turbo_bf16.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]}
+  }
+}

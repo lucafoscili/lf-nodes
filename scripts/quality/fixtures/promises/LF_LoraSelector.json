@@ -1,0 +1,36 @@
+{
+  "promise": {
+    "name": "LoRA selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "lora", "type": "COMBO", "choices": ["None"], "place": "required", "default": "None"},
+      {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "weight", "type": "FLOAT", "place": "required", "default": 1.0, "min": -3.0, "max": 3.0},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "lora_stack", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CARD", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "lora", "type": "COMBO", "choices": [], "list": false},
+      {"name": "lora_tag", "type": "STRING", "list": false},
+      {"name": "lora_name", "type": "STRING", "list": false},
+      {"name": "model_path", "type": "STRING", "list": false},
+      {"name": "model_cover", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["validate"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [[null], [""], [""], [""], [null]], "ui": null, "events": [["lf-loraselector", {"apiFlags": [false]}]]}},
+    "with no more than it must have": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "58": {"values": [["PONY\\location\\fbf.safetensors"], ["<lora:PONY\\style\\d0f_v2.safetensors:1.0>, <lora:PONY\\style\\d0f_v2.safetensors:1.0>, <lora:PONY\\style\\d0f_v2.safetensors:1.0>"], ["PONY\\style\\d0f_v2.safetensors"], [null], [null]], "ui": null, "events": [["lf-loraselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\style\\d0f_v2.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\style\\d0f_v2.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]},
+    "57": {"values": [["PONY\\location\\c4stl3.safetensors"], ["<lora:PONY\\style\\d0f_v2.safetensors:1.0>, <lora:PONY\\style\\d0f_v2.safetensors:1.0>"], ["PONY\\style\\d0f_v2.safetensors"], [null], [null]], "ui": null, "events": [["lf-loraselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\style\\d0f_v2.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\style\\d0f_v2.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]},
+    "50": {"values": [["PONY\\style\\d0f_v2.safetensors"], ["<lora:PONY\\style\\d0f_v2.safetensors:1.0>"], ["PONY\\style\\d0f_v2.safetensors"], [null], [null]], "ui": null, "events": [["lf-loraselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\style\\d0f_v2.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\style\\d0f_v2.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]}
+  }
+}

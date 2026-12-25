@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Image rating",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "tagger", "type": "TAGGER", "place": "required"},
+      {"name": "limit", "type": "FLOAT", "place": "required", "default": 0.5, "min": 0.01, "max": 1.0, "step": 0.01},
+      {"name": "ratings", "type": "STRING", "place": "required", "default": "questionable, explicit"},
+      {"name": "tags", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "depth", "type": "INT", "place": "required", "default": 2, "min": 1, "max": 4, "step": 1},
+      {"name": "tags_depth", "type": "INT", "place": "optional", "default": 0, "min": 0, "max": 4, "step": 1},
+      {"name": "labels", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "ui_widget", "type": "LF_TAB_BAR_CHART", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "report", "type": "JSON", "list": false},
+      {"name": "within", "type": "BOOLEAN", "list": false},
+      {"name": "within_list", "type": "BOOLEAN", "list": true},
+      {"name": "score_list", "type": "FLOAT", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: tagger"
+}

@@ -1,0 +1,24 @@
+{
+  "promise": {
+    "name": "Tiled Super Resolution",
+    "category": "✨ LF Nodes/Image",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "upscale_model", "type": "UPSCALE_MODEL", "place": "required"},
+      {"name": "target_long_edge", "type": "INT", "place": "required", "default": 2048, "max": 16384, "min": 0, "step": 64},
+      {"name": "tile_count", "type": "INT", "place": "required", "default": 4, "min": 1, "max": 32},
+      {"name": "sharpen", "type": "FLOAT", "place": "required", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "stats", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: upscale_model"
+}

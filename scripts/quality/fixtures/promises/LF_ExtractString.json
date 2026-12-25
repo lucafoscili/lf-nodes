@@ -1,0 +1,32 @@
+{
+  "promise": {
+    "name": "Extract string",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "text", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "starting_delimiter", "type": "STRING", "place": "required", "default": "{"},
+      {"name": "ending_delimiter", "type": "STRING", "place": "required", "default": "}"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "result_as_json", "type": "JSON", "list": false},
+      {"name": "extracted_text", "type": "STRING", "list": false},
+      {"name": "result_as_int", "type": "INT", "list": false},
+      {"name": "result_as_float", "type": "FLOAT", "list": false},
+      {"name": "result_as_boolean", "type": "BOOLEAN", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"text": "", "starting_delimiter": "{", "ending_delimiter": "}", "ui_widget": ""}, "gives": {"values": [[null], [""], [null], [null], [false]], "ui": null, "events": [["lf-extractstring", {"value": "...No matches..."}]]}},
+    "with no more than it must have": {"inputs": {"text": "", "starting_delimiter": "{", "ending_delimiter": "}"}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"text": "some words", "starting_delimiter": "{", "ending_delimiter": "}", "ui_widget": ""}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "389": {"values": [[16711680], ["16711680"], [16711680], [16711680.0], [null]], "ui": null, "events": [["lf-extractstring", {"value": "16711680"}]]},
+    "388": {"values": [[65280], ["65280"], [65280], [65280.0], [null]], "ui": null, "events": [["lf-extractstring", {"value": "65280"}]]}
+  }
+}

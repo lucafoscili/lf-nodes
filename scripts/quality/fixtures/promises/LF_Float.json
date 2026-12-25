@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Float",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "float", "type": "FLOAT", "place": "required", "default": 0, "step": 0.1},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "float", "type": "FLOAT", "list": false},
+      {"name": "float_list", "type": "FLOAT", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"float": 0, "enable_history": true, "randomize": false, "seed": 42, "ui_widget": {}}, "gives": {"values": [[0.0], [0.0]], "ui": null, "events": [["lf-float", {"dataset": {"nodes": [{"icon": "history", "id": "0.0", "description": "Execution date: ~date~.", "value": "0.0"}]}}]]}},
+    "with no more than it must have": {"inputs": {"float": 0, "enable_history": true, "randomize": false, "seed": 42}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"float": 0.3, "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}}, "gives": {"values": [[0.0], [0.0]], "ui": null, "events": [["lf-float", {"dataset": {"nodes": []}}]]}}
+  },
+  "canonical": {
+    "192": {"values": [[1.1], [1.1]], "ui": null, "events": [["lf-float", {"dataset": {"nodes": [{"icon": "history", "id": "1.1", "description": "Execution date: ~date~.", "value": "1.1"}]}}]]}
+  }
+}

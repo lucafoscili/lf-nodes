@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Blob to Image",
+    "category": "✨ LF Nodes/Image",
+    "inputs": [
+      {"name": "file_blob", "type": "FILE_BLOB", "place": "required"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "480": {"values": [[{"~tensor": "float32 1x96x128x3", "~cells": [0.290993, 0.92549, "eNpjYEiQ8DQ5wPHZYEtUPGea8aE4H+Y81ZeeqnbzDK1lY6LWOYfLS7hrmN2XEjeX0t0i81hA2F2odof8xcaEexBSQ+pU9qOdzQdc2hi1/v9/se6AHoR8OuFEeqEapvppriVlZ5c9WPC38WkgpvrpvGxWRelPxC8ksa7mc+ZqOrFPT1xDVlrzvnK/5juTlmOzZ84NCjn5snul1vmUfm9V5XTZM95/7PL151QvC78XcGjqp+Kp7YzdNyaKTdOdGTNffvajiB9539tYzG4HKAU3qr63vq+sn3jbY6Mr+7bPpRByS/PmrXJz560JaimfLHNaylM2a+ap1e5PM+4UbdNVc8dUz2RpNo0rtWzGNYu5oRCVyOpN+EN1fXV15dNCZzhlS//wnmorKCniVmy10+Gh3D1jJ99pShss9KO3qnHbXdXeJHFVGwAeg7AY"], "~power": [0.196625, 0.856717, "eNpjYODg99HYxeIuv9TnKcthhfyAFwxfxJptljo0qrYLNMfwGQcLTvPk10jgXWcpqxQi4M7JqWeSG8O7PlD7BIS8yh3owrfM5+DN1Nni//+HtaRKQki3SX/8nMUw1Zc57kiaMEdwWWXxNQ9M9fEcsmp/I0y579lpzGiwNk2fuslY4rHkR1khtXXqndonTn1o7nVnPCWadUt8d9oFS1bRd4LGNgyashKHEmTNPex5GrWjhCZzTYmZ9nbR2cXPllr1/fH4EZFS9F52u+Eh97+iSqpThT575+v+kG/pXegBIbdXL1ud0D9xFWdDb5fUKgdVS3vblQXK/baViVUSs7Uw1X+WeleSZ2fdoCO7ywiiEll9Otcj5QsyOwVuOK3QtOXvt16k5s/HZL5fpczCXOiY/HanE8I1StJ+raJ1qgnqs/mdpQEJq5gr"]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-blobtoimage", {"value": "## Blob → Image Breakdown\n\n### Status\n✅ Decoding successful\n\n### Details\n- **Blob Size**: 1111 bytes\n- **Detected Format**: PNG\n- **Original Mode**: RGB\n- **Dimensions**: 128x96\n"}]]}
+  }
+}

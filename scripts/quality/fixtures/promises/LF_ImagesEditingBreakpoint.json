@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Images editing breakpoint",
+    "category": "✨ LF Nodes/Image",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "model", "type": "MODEL", "place": "optional"},
+      {"name": "clip", "type": "CLIP", "place": "optional"},
+      {"name": "vae", "type": "VAE", "place": "optional"},
+      {"name": "positive_conditioning", "type": "CONDITIONING", "place": "optional"},
+      {"name": "negative_conditioning", "type": "CONDITIONING", "place": "optional"},
+      {"name": "wd14_tagger", "type": "TAGGER", "place": "optional"},
+      {"name": "config", "type": "JSON", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_IMAGE_EDITOR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "orig_image", "type": "IMAGE", "list": false},
+      {"name": "orig_image_list", "type": "IMAGE", "list": true},
+      {"name": "config", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "it waits for a person"
+}

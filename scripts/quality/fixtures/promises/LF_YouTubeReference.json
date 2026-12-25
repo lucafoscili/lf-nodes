@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "YouTube Reference (opt-in)",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "youtube_url", "type": "STRING", "place": "required", "default": "", "multiline": false},
+      {"name": "media_kind", "type": "COMBO", "choices": ["audio_m4a", "audio_flac", "video_mp4"], "place": "required", "default": "audio_m4a"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": "## YouTube Reference\nEnable external intake, then run to populate the verified cache receipt."}
+    ],
+    "outputs": [
+      {"name": "input_reference", "type": "STRING", "list": false},
+      {"name": "video_id", "type": "STRING", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "RuntimeError: YouTube ingress is disabled; set LF_YOUTUBE_INGEST_ENABLED=1 to enable it"
+}

@@ -1,0 +1,37 @@
+{
+  "promise": {
+    "name": "LoRA and embedding selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "lora", "type": "COMBO", "choices": ["None"], "place": "required", "default": "None"},
+      {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "weight", "type": "FLOAT", "place": "required", "default": 1.0, "min": -3.0, "max": 3.0},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "lora_stack", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "embedding_stack", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CARD", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "lora_combo", "type": "COMBO", "choices": [], "list": false},
+      {"name": "emb_combo", "type": "COMBO", "choices": [], "list": false},
+      {"name": "lora_tag", "type": "STRING", "list": false},
+      {"name": "emb_prompt", "type": "STRING", "list": false},
+      {"name": "lora_string", "type": "STRING", "list": false},
+      {"name": "emb_string", "type": "STRING", "list": false},
+      {"name": "lora_path", "type": "STRING", "list": false},
+      {"name": "emb_path", "type": "STRING", "list": false},
+      {"name": "lora_image", "type": "IMAGE", "list": false},
+      {"name": "emb_image", "type": "IMAGE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["validate"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [[null], [null], [""], [""], [""], [""], [""], [""], [null], [null]], "ui": null, "events": [["lf-loraandembeddingselector", {"apiFlags": [false]}]]}},
+    "with no more than it must have": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+  }
+}

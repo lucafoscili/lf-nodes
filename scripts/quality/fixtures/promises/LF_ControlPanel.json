@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Control panel",
+    "category": "✨ LF Nodes/Configuration",
+    "inputs": [
+      {"name": "ui_widget", "type": "LF_CONTROL_PANEL", "place": "optional", "default": {}}
+    ],
+    "outputs": [],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"ui_widget": {}}, "gives": {"values": [], "ui": null, "events": []}},
+    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "13": {"values": [], "ui": null, "events": []}
+  }
+}

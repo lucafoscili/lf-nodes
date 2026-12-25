@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Face Identity",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "metadata", "type": "JSON", "place": "required"},
+      {"name": "model_pack", "type": "COMBO", "choices": ["(no insightface pack found)"], "place": "required"},
+      {"name": "reference_index", "type": "INT", "place": "required", "default": 0, "min": 0, "max": 4096},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "identity", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: metadata must come from Face Align (it carries lf.face-alignment.v1)."
+}

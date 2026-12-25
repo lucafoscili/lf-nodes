@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Display primitive as JSON",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "integer", "type": "INT", "place": "optional", "default": 0, "forceInput": true, "max": 18446744073709551615},
+      {"name": "float", "type": "FLOAT", "place": "optional", "default": 0.0, "forceInput": true, "step": 0.1},
+      {"name": "string", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
+      {"name": "boolean", "type": "BOOLEAN", "place": "optional", "default": false, "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"ui_widget": ""}, "gives": {"values": [[{"nodes": []}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"nodes": []}}]]}},
+    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "121": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]},
+    "189": {"values": [[{"nodes": [{"children": [{"id": "boolean_0", "value": "True"}], "description": "True", "id": "boolean_0", "value": "boolean"}, {"children": [{"id": "float_0", "value": "1.1"}], "description": "1.1", "id": "float_0", "value": "float"}, {"children": [{"id": "integer_0", "value": "2"}], "description": "2", "id": "integer_0", "value": "integer"}, {"children": [{"id": "string_0", "value": "value1"}], "description": "value1", "id": "string_0", "value": "string"}]}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]},
+    "378": {"values": [[{"nodes": [{"children": [{"id": "integer_0", "value": "4"}], "description": "4", "id": "integer_0", "value": "integer"}, {"children": [{"id": "string_0", "value": "4lch3my_l4b, test, test2, c4stl3_v2a"}], "description": "4lch3my_l4b, test, test2, c4stl3_v2a", "id": "string_0", "value": "string"}]}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]}
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "Get Key From JSON by Index",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "index", "type": "INT", "place": "required", "default": 0, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "index": 0, "ui_widget": ""}, "gives": {"values": [["first"]], "ui": {"lf_output": [{"value": "## Selected key (index 0)\nfirst"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 0)\nfirst"}]]}},
+    "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"], "index": 0}, "gives": "as the page saves it"},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "index": 0, "ui_widget": ""}, "gives": {"values": [["first", "first"]], "ui": {"lf_output": [{"value": "## Selected key (index 0)\nfirst"}, {"value": "## Selected key (index 0)\nfirst"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 0)\nfirst"}], {"~as": "/events/0"}]}}
+  },
+  "canonical": {
+    "596": {"values": [["Alpha"]], "ui": {"lf_output": [{"value": "## Selected key (index 1)\nAlpha"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 1)\nAlpha"}]]}
+  }
+}

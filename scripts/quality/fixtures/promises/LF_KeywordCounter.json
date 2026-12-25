@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Keyword counter",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "prompt", "type": "STRING", "place": "required"},
+      {"name": "separator", "type": "STRING", "place": "required", "default": ", "},
+      {"name": "ui_widget", "type": "LF_COUNT_BAR_CHART", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "chart_dataset", "type": "JSON", "list": false},
+      {"name": "chip_dataset", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"prompt": "", "separator": ", ", "ui_widget": {}}, "gives": {"values": [[{"columns": [{"id": "Axis_0", "title": "Keyword"}, {"id": "Series_0", "shape": "number", "title": "Count"}], "nodes": []}], [{"nodes": []}]], "ui": null, "events": [["lf-keywordcounter", {"datasets": {"chart": {"~as": "/values/0/0"}, "chip": {"nodes": []}}}]]}},
+    "with no more than it must have": {"inputs": {"prompt": "", "separator": ", "}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"prompt": "some words", "separator": ", ", "ui_widget": {}}, "gives": {"values": [[{"columns": [{"id": "Axis_0", "title": "Keyword"}, {"id": "Series_0", "shape": "number", "title": "Count"}], "nodes": [{"cells": {"Axis_0": {"value": "some words"}, "Series_0": {"value": 1}}, "id": "0"}]}], [{"nodes": [{"id": "some words", "value": "some words"}]}]], "ui": null, "events": [["lf-keywordcounter", {"datasets": {"chart": {"~as": "/values/0/0"}, "chip": {"nodes": [{"id": "some words", "value": "some words"}]}}}]]}}
+  },
+  "canonical": {
+    "2": {"~text": "{\"values\": [[{\"~text\": \"{\\\"columns\\\": [{\\\"id\\\": \\\"Axis_0\\\", \\\"title\\\": \\\"Keyword", "~length": 1642, "~words": 4005239823, "~numbers": 84, "~cells": [3.2, 127389777.909091, "eNr7/58BDP5DaQAt4gP9"], "~power": [13.4, 1.7850931933197542e+17, "eNr7/58BDP5DaQAt4gP9"]}
+  }
+}

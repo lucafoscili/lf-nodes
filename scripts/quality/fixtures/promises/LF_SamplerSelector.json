@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Sampler selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "sampler", "type": "COMBO", "choices": ["None", "euler", "euler_cfg_pp", "euler_ancestral", "euler_ancestral_cfg_pp", "heun", "heunpp2", "exp_heun_2_x0", "exp_heun_2_x0_sde", "dpm_2", "dpm_2_ancestral", "lms", "ab3", "dpm_fast", "dpm_adaptive", "dpmpp_2s_ancestral", "dpmpp_2s_ancestral_cfg_pp", "dpmpp_sde", "dpmpp_sde_gpu", "dpmpp_2m", "dpmpp_2m_cfg_pp", "dpmpp_2m_sde", "dpmpp_2m_sde_gpu", "dpmpp_2m_sde_heun", "dpmpp_2m_sde_heun_gpu", "dpmpp_3m_sde", "dpmpp_3m_sde_gpu", "ddpm", "lcm", "ipndm", "ipndm_v", "deis", "cfgpp_ud10_ab", "res_multistep", "res_multistep_cfg_pp", "res_multistep_ancestral", "res_multistep_ancestral_cfg_pp", "gradient_estimation", "gradient_estimation_cfg_pp", "er_sde", "seeds_2", "seeds_3", "sa_solver", "sa_solver_pece", "ddim", "uni_pc", "uni_pc_bh2"], "place": "required", "default": "None"},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": "ComfyUI's samplers", "list": false},
+      {"name": "string", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"sampler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [["None"], ["None"]], "ui": null, "events": [["lf-samplerselector", {"dataset": {"nodes": [{"icon": "history", "id": "None", "description": "Execution date: ~date~.", "value": "None"}]}}]]}},
+    "with no more than it must have": {"inputs": {"sampler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "51": {"values": [["euler_ancestral"], ["euler_ancestral"]], "ui": null, "events": [["lf-samplerselector", {"dataset": {"nodes": [{"icon": "history", "id": "euler_ancestral", "description": "Execution date: ~date~.", "value": "euler_ancestral"}]}}]]}
+  }
+}

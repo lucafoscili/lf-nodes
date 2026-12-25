@@ -1,0 +1,37 @@
+{
+  "promise": {
+    "name": "Display string",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "string", "type": "STRING", "place": "required", "default": "", "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "65": {"values": [["1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"], {"~as": "/values/0"}], "ui": {"lf_output": [{"string": "1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"}]}, "events": [["lf-displaystring", {"value": "1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"}]]},
+    "137": {"values": [["alpha\nAlpha"], ["alpha\nAlpha"]], "ui": {"lf_output": [{"string": "alpha\nAlpha"}]}, "events": [["lf-displaystring", {"value": "alpha\nAlpha"}]]},
+    "190": {"values": [["value1"], ["value1"]], "ui": {"lf_output": [{"string": "value1"}]}, "events": [["lf-displaystring", {"value": "value1"}]]},
+    "198": {"~text": "{\"values\": [[\"{\\\"nodes\\\": [{\\\"children\\\": [{\\\"id\\\": \\\"boolean_0\\\", \\\"value\\\": \\\"", "~length": 2304, "~words": 1949469820, "~numbers": 56, "~cells": [0.314286, 0.857143, "eNpjYPj/nwEJAwA71Af5"], "~power": [0.345714, 1.428571, "eNpjYPj/nwEJAwA71Af5"]},
+    "329": {"values": [["Names:\n\ntitanic-fixture~date~titanic-fixture"], ["Names:\n\ntitanic-fixture~date~titanic-fixture"]], "ui": {"lf_output": [{"string": "Names:\n\ntitanic-fixture~date~titanic-fixture"}]}, "events": [["lf-displaystring", {"value": "Names:\n\ntitanic-fixture~date~titanic-fixture"}]]},
+    "336": {"values": [["Return one short, generic test response."], ["Return one short, generic test response."]], "ui": {"lf_output": [{"string": "Return one short, generic test response."}]}, "events": [["lf-displaystring", {"value": "Return one short, generic test response."}]]},
+    "202": {"~text": "{\"values\": [[{\"~text\": \"{\\\"nodes\\\": [{\\\"children\\\": [{\\\"id\\\": \\\"boolean_0\\\", \\\"v", "~length": 1104, "~words": 72812953, "~numbers": 52, "~cells": [85662451.528254, 772212585.806815, "eNpjYPj/nwEJAwA71Af5"], "~power": [5.136214228243365e+16, 3.5778736428394394e+18, "eNpjYPj/nwEJAwA71Af5"]},
+    "223": {"values": [["{\"red\": \"16711680\"}"], ["{\"red\": \"16711680\"}"]], "ui": {"lf_output": [{"string": "{\"red\": \"16711680\"}"}]}, "events": [["lf-displaystring", {"value": "{\"red\": \"16711680\"}"}]]},
+    "454": {"values": [["{\"redSUCCESS!16711680\"}"], ["{\"redSUCCESS!16711680\"}"]], "ui": {"lf_output": [{"string": "{\"redSUCCESS!16711680\"}"}]}, "events": [["lf-displaystring", {"value": "{\"redSUCCESS!16711680\"}"}]]},
+    "387": {"values": [["Return one short, generic test response."], ["Return one short, generic test response."]], "ui": {"lf_output": [{"string": "Return one short, generic test response."}]}, "events": [["lf-displaystring", {"value": "Return one short, generic test response."}]]},
+    "385": {"values": [[""], [""]], "ui": {"lf_output": [{"string": ""}]}, "events": [["lf-displaystring", {"value": ""}]]},
+    "386": {"values": [["Return one short, generic test response."], ["Return one short, generic test response."]], "ui": {"lf_output": [{"string": "Return one short, generic test response."}]}, "events": [["lf-displaystring", {"value": "Return one short, generic test response."}]]},
+    "200": {"values": [[{"~text": "WoT 1 #16711680$ <lora:gy4rd.safetensors:wwWEIGHTww> , <lora:l4k3SEPtestSEPtest2", "~length": 1521, "~words": 1681043538, "~numbers": 56, "~cells": [0.442857, 2387385.0, "eNr7/5+JkQEMQBQTAwAfJAIF"], "~power": [0.458571, 39897178346063.86, "eNr7/5+RARkAAB7/AgA="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"string": {"~as": "/values/0/0"}}]}, "events": [["lf-displaystring", {"value": {"~as": "/values/0/0"}}]]},
+    "518": {"~text": "{\"values\": [[{\"~text\": \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" version=\\\"1.1\\", "~length": 1068, "~words": 3527558354, "~numbers": 64, "~cells": [9027154.917485, 82024967.1375, "eNr7/5+B4T8SBgBLxAf5"], "~power": [651898593318048.8, 5.382006182002882e+16, "eNr7/5+B4T8SBgBLxAf5"]},
+    "517": {"values": [["#181f2a"], ["#181f2a", "#232832", "#3182ce", "#51ae76", "#c1516b", "#e6ebf1", "#eea83a", "#ffffff"]], "ui": {"lf_output": [{"string": "#181f2a"}]}, "events": [["lf-displaystring", {"value": "1. #181f2a\n\n2. #232832\n\n3. #3182ce\n\n4. #51ae76\n\n5. #c1516b\n\n6. #e6ebf1\n\n7. #eea83a\n\n8. #ffffff"}]]},
+    "546": {"values": [["Beta"], ["Beta"]], "ui": {"lf_output": [{"string": "Beta"}]}, "events": [["lf-displaystring", {"value": "Beta"}]]},
+    "597": {"values": [["Alpha"], ["Alpha"]], "ui": {"lf_output": [{"string": "Alpha"}]}, "events": [["lf-displaystring", {"value": "Alpha"}]]}
+  }
+}

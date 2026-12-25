@@ -1,0 +1,34 @@
+{
+  "promise": {
+    "name": "Load file from disk once",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "dir", "type": "STRING", "place": "required"},
+      {"name": "subdir", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "strip_ext", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "filter", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "file_blob", "type": "FILE_BLOB", "list": false},
+      {"name": "file_content", "type": "STRING", "list": false},
+      {"name": "name", "type": "STRING", "list": false},
+      {"name": "file_blob_list", "type": "FILE_BLOB", "list": true},
+      {"name": "file_content_list", "type": "STRING", "list": true},
+      {"name": "name_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "with every widget turned": {"inputs": {"dir": "some words", "subdir": true, "strip_ext": false, "enable_history": false, "filter": "some words", "ui_widget": {}}, "gives": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]}}
+  },
+  "canonical": {
+    "240": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]},
+    "241": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]},
+    "481": {"values": [[{"~bytes": 1111}], [""], ["titanic-fixture"], [{"~bytes": 1111}], [""], ["titanic-fixture"]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]}
+  }
+}

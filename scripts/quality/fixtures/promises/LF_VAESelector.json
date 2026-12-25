@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "VAE selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "vae", "type": "COMBO", "choices": ["None", "pixel_space"], "place": "required", "default": "None"},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": ["pixel_space"], "list": false},
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "vae", "type": "VAE", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["fingerprint"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"vae": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [["None"], ["None"], [null]], "ui": null, "events": [["lf-vaeselector", {"dataset": {"nodes": [{"icon": "history", "id": "None", "description": "Execution date: ~date~.", "value": "None"}]}}]]}},
+    "with no more than it must have": {"inputs": {"vae": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Convert string to JSON",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "string", "type": "STRING", "place": "required", "default": "{}", "multiline": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"string": "{}", "ui_widget": ""}, "gives": {"values": [[{}]], "ui": {"lf_output": [{"value": "{}"}]}, "events": [["lf-stringtojson", {"value": "{}"}]]}},
+    "with no more than it must have": {"inputs": {"string": "{}"}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "122": {"values": [[[{"Wow": "An array"}]]], "ui": {"lf_output": [{"value": "[{\n  \"Wow\": \"An array\"\n}]"}]}, "events": [["lf-stringtojson", {"value": "[{\n  \"Wow\": \"An array\"\n}]"}]]},
+    "132": {"values": [[{"Wow": "An object!"}]], "ui": {"lf_output": [{"value": "{\n  \"Wow\": \"An object!\"\n}"}]}, "events": [["lf-stringtojson", {"value": "{\n  \"Wow\": \"An object!\"\n}"}]]},
+    "274": {"~text": "{\"values\": [[{\"nodes\": [{\"children\": [{\"id\": \"boolean_0\", \"value\": \"True\"}], \"de", "~length": 1656, "~words": 237739129, "~numbers": 42, "~cells": [0.22, 1.02, "eNp7rzdz50zLNLeZPxkY/v+faQkAR4EIUA=="], "~power": [0.242, 1.842, "eNq7IOl+00Nyh9rHxwwM//97SAIAP8YHfA=="]},
+    "393": {"values": [[{"green": "65280"}]], "ui": {"lf_output": [{"value": "{\"green\": \"65280\"}"}]}, "events": [["lf-stringtojson", {"value": "{\"green\": \"65280\"}"}]]},
+    "396": {"values": [[{"red": "16711680"}]], "ui": {"lf_output": [{"value": "{\"red\": \"16711680\"}"}]}, "events": [["lf-stringtojson", {"value": "{\"red\": \"16711680\"}"}]]}
+  }
+}

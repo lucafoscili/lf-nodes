@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Scale GLB Nodes",
+    "category": "✨ LF Nodes/IO Operations",
+    "inputs": [
+      {"name": "glb", "type": "FILE_3D_GLB", "place": "required"},
+      {"name": "targets", "type": "JSON", "place": "required"},
+      {"name": "percent", "type": "FLOAT", "place": "required", "default": 100.0, "min": 1.0, "max": 200.0, "step": 1.0}
+    ],
+    "outputs": [
+      {"name": "glb", "type": "FILE_3D_GLB", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "614": {"values": [[{"~object": "File3D"}]], "ui": null, "events": []}
+  }
+}

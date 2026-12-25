@@ -1,0 +1,26 @@
+{
+  "promise": {
+    "name": "Upscale model selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "upscale_model", "type": "COMBO", "choices": ["None"], "place": "required", "default": "None"},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": [], "list": false},
+      {"name": "string", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"upscale_model": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [["None"], ["None"]], "ui": null, "events": [["lf-upscalemodelselector", {"dataset": {"nodes": [{"icon": "history", "id": "None", "description": "Execution date: ~date~.", "value": "None"}]}}]]}},
+    "with no more than it must have": {"inputs": {"upscale_model": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+  }
+}

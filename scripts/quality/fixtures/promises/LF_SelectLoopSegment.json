@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Select loop segment",
+    "category": "✨ LF Nodes/Image",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "source_fps", "type": "FLOAT", "place": "required", "default": 24.0, "min": 0.01, "max": 1000.0, "step": 0.01},
+      {"name": "target_count", "type": "INT", "place": "required", "default": 24, "min": 0, "max": 4096, "step": 1},
+      {"name": "min_period_frames", "type": "INT", "place": "required", "default": 12, "min": 2, "max": 4096, "step": 1},
+      {"name": "max_period_frames", "type": "INT", "place": "required", "default": 96, "min": 2, "max": 4096, "step": 1},
+      {"name": "motion_floor", "type": "FLOAT", "place": "required", "default": 0.6, "min": 0.0, "max": 4.0, "step": 0.05},
+      {"name": "analysis_max_edge", "type": "INT", "place": "optional", "default": 96, "min": 8, "max": 1024, "step": 1},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "600": {"values": [[{"~tensor": "float32 4x64x64x3", "~cells": [0.188235, 0.533333, "eNpjYNj54v9/hlFylBwlR8lRcoSRAGTVny4="], "~power": [0.035433, 0.284444, "eNpjYJh97/9/hlFylBwlR8lRcoSRAD/Ndy4="]}], [{"schema": "lf.select_loop_segment.receipt.v1", "sourceFrameCount": 6, "sourceFps": 24.0, "analysisMaxEdge": 96, "medianStep": 0.0, "motionFloor": 0.0, "minPeriodFrames": 2, "maxPeriodFrames": 5, "candidateCount": 3, "selected": {"start": 0, "periodFrames": 4, "seam": 0.0, "motion": 0.0, "ratio": 0.0, "cycleSeconds": 0.16666666666666666}, "topCandidates": [{"start": 0, "periodFrames": 4, "seam": 0.0, "motion": 0.0, "ratio": 0.0}, {"start": 1, "periodFrames": 4, "seam": 0.0, "motion": 0.0, "ratio": 0.0}, {"start": 0, "periodFrames": 5, "seam": 0.0, "motion": 0.0, "ratio": 0.0}], "targetCount": 4, "everyFrame": false, "intendedFps": 24.0, "sampledSourceIndices": [0, 1, 2, 3]}], [{"~tensor": "float32 1x64x64x3", "~cells": [0.188235, 0.533333, "eNpjYNj54v9/hlFygEgASqPnwQ=="], "~power": [0.035433, 0.284444, "eNpjYJh97/9/hlFygEgAwqvdwQ=="]}, {"~as": "/values/2/0"}, {"~as": "/values/2/0"}, {"~as": "/values/2/0"}]], "ui": {"lf_output": [{"dataset": {"nodes": {"~text": "[{\"cells\": {\"lfImage\": {\"htmlProps\": {\"id\": \"Loop frame 0\", \"title\": \"Loop frame", "~length": 1292, "~words": 1066852252, "~numbers": 24, "~cells": [0.333333, 3.0, "eNpjYGBwAMIGhob/+4HwPwAg+wb7"], "~power": [0.333333, 11.0, "eNpjYGAQAEIHBof//UD4HwAW+wW7"]}}, "receipt": {"~as": "/values/1/0"}, "preview": {"displayedOutputFrameIndices": [0, 1, 2, 3], "displayedFrameCount": 4, "totalOutputFrameCount": 4, "truncated": false}}]}, "events": [["lf-selectloopsegment", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

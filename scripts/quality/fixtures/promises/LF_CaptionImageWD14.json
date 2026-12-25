@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Caption Image (WD14, TAGGER)",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "tagger", "type": "TAGGER", "place": "required"},
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "show_probabilities", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "prefix", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "suffix", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "ui_widget", "type": "LF_COUNT_BAR_CHART", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true},
+      {"name": "json", "type": "JSON", "list": false},
+      {"name": "json_list", "type": "JSON", "list": true},
+      {"name": "chart_dataset", "type": "JSON", "list": false},
+      {"name": "chip_dataset", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: tagger"
+}

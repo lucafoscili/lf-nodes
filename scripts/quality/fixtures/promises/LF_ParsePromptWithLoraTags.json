@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Parse Prompt with LoRA tags",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "text", "type": "STRING", "place": "required", "multiline": true},
+      {"name": "separator", "type": "STRING", "place": "required", "default": "SEP"},
+      {"name": "weight", "type": "FLOAT", "place": "required", "default": 0.5},
+      {"name": "weight_placeholder", "type": "STRING", "place": "required", "default": "wwWEIGHTww"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "prompt", "type": "STRING", "list": false},
+      {"name": "loras", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"text": "", "separator": "SEP", "weight": 0.5, "weight_placeholder": "wwWEIGHTww", "ui_widget": ""}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-parsepromptwithloratags", {"value": "## Breakdown\n\n**Original Text**: \n**Separator Used**: 'SEP'\n**Weight Placeholder**: 'wwWEIGHTww', Weight Value: 0.5\n\n### Extracted LoRA Tags:\n\n\n### Keyword Mapping:\n\n\n### Final Prompt Substitution:\n\n**Modified Text**: "}]]}},
+    "with no more than it must have": {"inputs": {"text": "", "separator": "SEP", "weight": 0.5, "weight_placeholder": "wwWEIGHTww"}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"text": "some words", "separator": "SEP", "weight": 0.8, "weight_placeholder": "wwWEIGHTww", "ui_widget": ""}, "gives": {"values": [["some words"], [""]], "ui": null, "events": [["lf-parsepromptwithloratags", {"value": "## Breakdown\n\n**Original Text**: some words\n**Separator Used**: 'SEP'\n**Weight Placeholder**: 'wwWEIGHTww', Weight Value: 0.8\n\n### Extracted LoRA Tags:\n\n\n### Keyword Mapping:\n\n\n### Final Prompt Substitution:\n\n**Modified Text**: some words"}]]}}
+  },
+  "canonical": {
+    "374": {"values": [[{"~text": "{\"nodes\": [{\"children\": [{\"id\": \"boolean_0\", \"value\": \"True\"}], \"description\": \"", "~length": 1922, "~words": 2111758759, "~numbers": 72, "~cells": [0.688889, 22735.066667, "eNpjYHBgYGD4/5+BYTITAwMLIwAaAgLZ"], "~power": [1.157778, 4633275499.775555, "eNpjYACB//8ZGNjBLAATJwIG"]}], ["<lora:4lch3my_l4bSEPtestSEPtest2.safetensors:1><lora:c4stl3_v2a.safetensors:0.5>"]], "ui": null, "events": [["lf-parsepromptwithloratags", {"value": {"~text": "## Breakdown\n\n**Original Text**: {\"nodes\": [{\"children\": [{\"id\": \"boolean_0\", \"v", "~length": 4400, "~words": 1674673998, "~numbers": 168, "~cells": [1.914286, 9831.97619, "eNozZ9j6t4WJiZGBoYLh//8/DAAsYwXl"], "~power": [5.639048, 1985886463.614762, "eNpjYPj5n50BAv7/Z2AAACHuA/4="]}}]]}
+  }
+}

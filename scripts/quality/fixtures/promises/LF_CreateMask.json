@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Create Mask",
+    "category": "✨ LF Nodes/Image",
+    "inputs": [
+      {"name": "processor", "type": "CLIP_PROCESSOR", "place": "required"},
+      {"name": "model", "type": "CLIP_MODEL", "place": "required"},
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "prompt", "type": "STRING", "place": "required"},
+      {"name": "threshold_mode", "type": "COMBO", "choices": ["fixed", "relative", "otsu"], "place": "required", "default": "otsu"},
+      {"name": "clip", "type": "CLIP", "place": "optional"},
+      {"name": "threshold", "type": "FLOAT", "place": "optional", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "relative_scale", "type": "FLOAT", "place": "optional", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "mask", "type": "MASK", "list": false},
+      {"name": "mask_list", "type": "MASK", "list": true},
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: model; Required input is missing: processor"
+}

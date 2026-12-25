@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Patch probe",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "teach", "type": "CLIP_VISION_OUTPUT", "place": "required"},
+      {"name": "labels", "type": "STRING", "place": "required", "default": "0,1"},
+      {"name": "groups", "type": "STRING", "place": "required", "default": "a,a,b,b"},
+      {"name": "frames", "type": "CLIP_VISION_OUTPUT", "place": "required"},
+      {"name": "frame_images", "type": "IMAGE", "place": "required"},
+      {"name": "crop", "type": "COMBO", "choices": ["none", "center"], "place": "required"},
+      {"name": "l2", "type": "FLOAT", "place": "required", "default": 0.01, "min": 0.0, "max": 100.0, "step": 0.001},
+      {"name": "frame_groups", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "frame_masks", "type": "MASK", "place": "optional"},
+      {"name": "names", "type": "STRING", "place": "optional", "default": "0,1"},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "report", "type": "JSON", "list": false},
+      {"name": "painted", "type": "IMAGE", "list": false},
+      {"name": "probability", "type": "MASK", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "Required input is missing: frames; Required input is missing: teach"
+}

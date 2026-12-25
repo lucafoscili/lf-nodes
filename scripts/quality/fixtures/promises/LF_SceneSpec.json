@@ -1,0 +1,25 @@
+{
+  "promise": {
+    "name": "Scene Spec",
+    "category": "✨ LF Nodes/Visual Novel",
+    "inputs": [
+      {"name": "scene_id", "type": "LF_ID", "place": "required", "default": "", "lf_id_kind": "scene", "lf_label_widget": "title"},
+      {"name": "title", "type": "STRING", "place": "required", "default": "Opening"},
+      {"name": "scene_body", "type": "LF_TEXTAREA", "place": "required", "default": "{\n  \"participants\": [],\n  \"entryPredicate\": {},\n  \"beats\": [\n    {\n      \"text\": \"A new story begins.\"\n    }\n  ],\n  \"choices\": [],\n  \"artRequests\": []\n}", "lf_id_paths": [{"path": "/beats/*", "kind": "beat"}, {"path": "/choices/*", "kind": "choice", "label": "label"}, {"path": "/choices/*/effects/*", "kind": "effect"}, {"path": "/artRequests/*", "kind": "art-request"}], "lf_ref_paths": [{"path": "/choices/*/nextSceneId", "kind": "scene"}]},
+      {"name": "graph", "type": "LF_VN_GRAPH", "place": "optional", "forceInput": true}
+    ],
+    "outputs": [
+      {"name": "graph", "type": "LF_VN_GRAPH", "list": false},
+      {"name": "scene", "type": "JSON", "list": false},
+      {"name": "scene_ref", "type": "LF_REF", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "549": {"values": {"~text": "[[{\"schema\": \"lf.vn.graph.v1\", \"declarations\": [{\"kind\": \"scene\", \"id\": \"lf:scen", "~length": 2045, "~words": 1281308328, "~numbers": 146, "~cells": [343.157895, 1000000000.0, "eNpjYFjDwMDw/z8DlAYAI2oFVQ=="], "~power": [2067667.684211, 123997232685086.44, "eNpjYPj/n4GBkYEBSgMAJfYD/w=="]}, "ui": null, "events": []},
+    "550": {"values": [[{"schema": "lf.vn.graph.v1", "declarations": {"~text": "[{\"kind\": \"scene\", \"id\": \"lf:scene:6232a0c1-b1d2-4c62-82b0-7fc9c073c137\", \"title", "~length": 1348, "~words": 3178077446, "~numbers": 88, "~cells": [-304.727273, 1000000000.0, "eNpjYGBkkGRkAIL//0EkAAxKAho="], "~power": [42289.818182, 202903900584309.28, "eNpjYGBg+P+fAQ4AFvkB/w=="]}}], [{"kind": "scene", "id": "lf:scene:090bc846-280f-4110-9c9b-d47dac6af3bc", "title": "The Reply", "participants": ["actor.guide"], "entryPredicate": {"has-marker": "signal.answered"}, "beats": [{"speaker": "actor.guide", "text": "The distant light answers in a steady rhythm.", "id": "lf:beat:cc5c41c6-38a1-4f4b-a163-e366d7b24a5f"}], "choices": [], "artRequests": [], "source": {"nodeId": "550"}}], ["lf:scene:090bc846-280f-4110-9c9b-d47dac6af3bc"]], "ui": null, "events": []}
+  }
+}

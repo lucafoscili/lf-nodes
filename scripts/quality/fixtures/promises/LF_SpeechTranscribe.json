@@ -1,0 +1,24 @@
+{
+  "promise": {
+    "name": "Speech transcribe",
+    "category": "✨ LF Nodes/Speech",
+    "inputs": [
+      {"name": "dir", "type": "STRING", "place": "required", "default": ""},
+      {"name": "subdir", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "language", "type": "STRING", "place": "required", "default": "english"},
+      {"name": "with_prosody", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "asr_model", "type": "COMBO", "choices": ["openai/whisper-large-v3-turbo"], "place": "required", "default": "openai/whisper-large-v3-turbo"},
+      {"name": "asr_revision", "type": "STRING", "place": "required", "default": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"},
+      {"name": "ui_widget", "type": "LF_TREE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "transcripts", "type": "STRING", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "lf_nodes.modules.utils.allowed_path.PathOutsideRoots: dir: no path was given"
+}

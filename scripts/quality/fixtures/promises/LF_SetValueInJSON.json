@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Set/Create a Value in a JSON Object",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "key", "type": "STRING", "place": "required"},
+      {"name": "value", "type": "*", "place": "required"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false},
+      {"name": "json_list", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "with every widget turned": {"inputs": {"json_input": ["JSON", "one"], "key": "some words", "value": ["*", "one"], "ui_widget": ""}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3], "some words": "some words"}], [{"~as": "/values/0"}]], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\nsome words\n\n## Content:\n\n[0]: some words"}]], "writes into": ["JSON one"]}},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "key": "", "value": ["*", "one"], "ui_widget": ""}, "gives": {"values": [[[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3], "": "some words"}, {"first": "another", "": "some words"}]], {"~as": "/values/0"}], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\n\n\n## Content:\n\n[0]: some words\n[1]: some words"}]], "writes into": ["JSON two sizes"]}}
+  },
+  "canonical": {
+    "115": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}], [{"~as": "/values/0"}]], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\nnewKey\n\n## Content:\n\n[0]: nodes"}]]}
+  }
+}

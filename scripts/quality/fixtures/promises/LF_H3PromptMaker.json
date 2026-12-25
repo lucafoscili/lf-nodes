@@ -1,0 +1,37 @@
+{
+  "promise": {
+    "name": "MiniMax H3 prompt maker",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "intent", "type": "STRING", "place": "required", "default": "", "multiline": true},
+      {"name": "mode", "type": "COMBO", "choices": ["auto", "t2va", "i2va", "fl2va", "l2va", "ref2va"], "place": "required", "default": "auto", "advanced": true},
+      {"name": "duration_seconds", "type": "FLOAT", "place": "required", "default": 6.0, "min": 0.001, "max": 5999.999, "step": 0.001},
+      {"name": "url", "type": "STRING", "place": "required", "default": "http://127.0.0.1:1234/api/v1/chat", "advanced": true},
+      {"name": "image", "type": "IMAGE", "place": "optional"},
+      {"name": "model", "type": "STRING", "place": "optional", "default": "", "advanced": true},
+      {"name": "temperature", "type": "FLOAT", "place": "optional", "default": 0.2, "advanced": true, "min": 0.0, "max": 1.0, "step": 0.1},
+      {"name": "reasoning", "type": "COMBO", "choices": ["vision", "off", "auto", "on"], "place": "optional", "default": "vision", "advanced": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""},
+      {"name": "review", "type": "BOOLEAN", "place": "optional", "default": true},
+      {"name": "image_2", "type": "IMAGE", "place": "optional"},
+      {"name": "image_3", "type": "IMAGE", "place": "optional"},
+      {"name": "image_4", "type": "IMAGE", "place": "optional"},
+      {"name": "image_5", "type": "IMAGE", "place": "optional"},
+      {"name": "image_6", "type": "IMAGE", "place": "optional"},
+      {"name": "image_7", "type": "IMAGE", "place": "optional"},
+      {"name": "image_8", "type": "IMAGE", "place": "optional"},
+      {"name": "image_9", "type": "IMAGE", "place": "optional"},
+      {"name": "instructions", "type": "STRING", "place": "optional", "default": "", "multiline": true, "advanced": true}
+    ],
+    "outputs": [
+      {"name": "prompt", "type": "STRING", "list": false},
+      {"name": "validation_report", "type": "JSON", "list": false},
+      {"name": "visual_inventory", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["fingerprint"]
+  },
+  "unheld": "ValueError: Input validation stage failed: intent must not be blank"
+}

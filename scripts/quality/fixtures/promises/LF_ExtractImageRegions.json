@@ -1,0 +1,24 @@
+{
+  "promise": {
+    "name": "Extract Image Regions",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "regions", "type": "JSON", "place": "required"},
+      {"name": "canvas_size", "type": "INT", "place": "required", "default": 512, "min": 1, "max": 4096}
+    ],
+    "outputs": [
+      {"name": "images", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true},
+      {"name": "layout", "type": "JSON", "list": false},
+      {"name": "editor_config", "type": "JSON", "list": false}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "618": {"values": [[{"~tensor": "float32 2x32x32x3", "~cells": [0.141176, 0.278431, "eNpjYGAv/f+fYZQcJUckCQAjxj0Q"], "~power": [0.019931, 0.077524, "eNpjYLBP+P+fYZQcJUckCQCBTE6Q"]}], [{"~tensor": "float32 1x32x32x3", "~cells": [0.141176, 0.278431, "eNpjYGAv/f+fYZQcIBIAKuqegQ=="], "~power": [0.019931, 0.077524, "eNpjYLBP+P+fYZQcIBIAyUSnQQ=="]}, {"~as": "/values/1/0"}], [{"schema": "lf.image-regions.v1", "source_size": [64, 48], "channels": 3, "canvas_size": 32, "regions": [{"id": "left", "label": "Left panel", "rect": [0, 0, 32, 24], "content_rect": [0, 4, 32, 24]}, {"id": "right", "label": "Right panel", "rect": [32, 24, 32, 24], "content_rect": [0, 4, 32, 24]}]}], [{"image_entries": [{"id": "left", "label": "Left panel"}, {"id": "right", "label": "Right panel"}]}]], "ui": null, "events": []}
+  }
+}

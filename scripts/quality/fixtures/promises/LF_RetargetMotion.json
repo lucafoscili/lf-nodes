@@ -1,0 +1,25 @@
+{
+  "promise": {
+    "name": "Retarget motion",
+    "category": "✨ LF Nodes/Motion",
+    "inputs": [
+      {"name": "motion_file", "type": "STRING", "place": "required", "default": ""},
+      {"name": "body", "type": "COMBO", "choices": ["female", "neutral", "male"], "place": "required", "default": "female"},
+      {"name": "betas", "type": "STRING", "place": "required", "default": "0.5,-1.5"},
+      {"name": "glb_path", "type": "STRING", "place": "required", "default": ""},
+      {"name": "bone_map_path", "type": "STRING", "place": "required", "default": ""},
+      {"name": "keep_rest_facing", "type": "STRING", "place": "optional", "default": "[]"},
+      {"name": "flatten_slope", "type": "STRING", "place": "optional", "default": "[]"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "glb_file", "type": "STRING", "list": false},
+      {"name": "report", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "lf_nodes.modules.utils.allowed_path.PathOutsideRoots: motion_file: no path was given"
+}

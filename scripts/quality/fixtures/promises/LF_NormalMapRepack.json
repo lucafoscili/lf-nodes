@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Normal map check and repack",
+    "category": "✨ LF Nodes/Texture",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "layout", "type": "COMBO", "choices": ["xyz_rgb", "xy_ag"], "place": "required", "default": "xyz_rgb"},
+      {"name": "green_in", "type": "COMBO", "choices": ["opengl", "directx"], "place": "required", "default": "opengl"},
+      {"name": "green_out", "type": "COMBO", "choices": ["opengl", "directx"], "place": "required", "default": "opengl"},
+      {"name": "z_mode", "type": "COMBO", "choices": ["rebuild_z", "normalize_xyz"], "place": "required", "default": "rebuild_z"},
+      {"name": "max_invalid_share", "type": "FLOAT", "place": "required", "default": 0.01, "min": 0.0, "max": 1.0, "step": 0.005},
+      {"name": "mask", "type": "MASK", "place": "optional"},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "report", "type": "JSON", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "665": {"values": [[{"~tensor": "float32 1x64x64x3", "~cells": [0.372549, 0.966382, "eNp7nMvA8P//41FygEgAzELTgQ=="], "~power": [0.138793, 0.933895, "eNoTCmJg+P9faJQcIBIA31+YgQ=="]}], [{"schema": "lf.normal-map-repack.v1", "decode": "value * 2 - 1", "mask_membership": "value > 0.5", "disc_slack": 1.05, "vanishing_length": 0.2, "unit_tolerance": 0.02, "layout": "xyz_rgb", "green_in": "opengl", "green_out": "directx", "z_mode": "rebuild_z", "max_invalid_share": 0.01, "image_count": 1, "images": [{"index": 0, "layout": "xyz_rgb", "green_in": "opengl", "green_out": "directx", "green_flipped": true, "z_mode": "rebuild_z", "width": 64, "height": 64, "checked_pixels": 4096, "outside_disc_share": 0.0, "facing_away_share": 0.0, "vanishing_share": 0.0, "invalid_share": 0.0, "max_invalid_share": 0.01, "renormalized_share": 1.0, "stored_length": {"mean": 0.8383264885233609, "min": 0.838326488523361, "max": 0.838326488523361}}]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"~text": "{\"dataset\": {\"nodes\": [{\"cells\": {\"lfImage\": {\"shape\": \"image\", \"lfValue\": \"/vie", "~length": 1289, "~words": 349053660, "~numbers": 37, "~cells": [0.002, 1056.0, "eNr7w/KHRY/NiUGG4f9/BgYzBgAvRwTH"], "~power": [2e-05, 4196352.0, "eNqTZ5BnUGcAgf//QSQAEHsCZA=="]}]}, "events": [["lf-normalmaprepack", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

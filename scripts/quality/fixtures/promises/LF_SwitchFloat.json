@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Switch Float",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "on_true", "type": "FLOAT", "place": "required", "lazy": true, "default": 0},
+      {"name": "on_false", "type": "FLOAT", "place": "required", "lazy": true, "default": 0},
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "ui_widget", "type": "LF_PROGRESSBAR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "float", "type": "FLOAT", "list": false},
+      {"name": "float_list", "type": "FLOAT", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["lazy"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"on_true": 0, "on_false": 0, "boolean": false, "ui_widget": {}}, "gives": {"values": [[0.0], [0.0]], "ui": null, "events": [["lf-switchfloat", {"bool": false}]]}},
+    "with no more than it must have": {"inputs": {"on_true": 0, "on_false": 0, "boolean": false}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"on_true": 0.3, "on_false": 0.3, "boolean": true, "ui_widget": {}}, "gives": {"values": [[0.3], [0.3]], "ui": null, "events": [["lf-switchfloat", {"bool": true}]]}}
+  },
+  "canonical": {
+    "316": {"values": [[0.0], [0.0]], "ui": null, "events": [["lf-switchfloat", {"bool": false}]]},
+    "165": {"values": [[0.0], [0.0]], "ui": null, "events": [["lf-switchfloat", {"bool": false}]]}
+  }
+}

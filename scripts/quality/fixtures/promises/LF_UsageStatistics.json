@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Usage statistics",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "ui_widget", "type": "LF_TAB_BAR_CHART", "place": "optional", "default": {}}
+    ],
+    "outputs": [],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"ui_widget": {}}, "gives": {"values": [], "ui": null, "events": []}},
+    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "380": {"values": [], "ui": null, "events": []}
+  }
+}

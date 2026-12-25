@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "String replace",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "input_text", "type": "STRING", "place": "required", "default": ""},
+      {"name": "target", "type": "STRING", "place": "required", "default": ""},
+      {"name": "replacement", "type": "STRING", "place": "required", "default": ""},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"input_text": "", "target": "", "replacement": "", "ui_widget": {}}, "gives": {"values": [[""], []], "ui": null, "events": [["lf-stringreplace", {"value": "**Error**: Input text or target is empty. Replacement cannot proceed."}]]}},
+    "with no more than it must have": {"inputs": {"input_text": "", "target": "", "replacement": ""}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"input_text": "some words", "target": "some words", "replacement": "some words", "ui_widget": {}}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-stringreplace", {"value": "## Result:\n\n  **Original Text**: some words\n  **Target Substring**: some words\n  **Replacement Substring**: some words\n  **Resulting Text**: some words\n  **Replacements Made**: 1\n        "}]]}}
+  },
+  "canonical": {
+    "452": {"values": [["{\"redTESTING16711680\"}"], ["{\"redTESTING16711680\"}"]], "ui": null, "events": [["lf-stringreplace", {"value": "## Result:\n\n  **Original Text**: {\"red\": \"16711680\"}\n  **Target Substring**: \": \"\n  **Replacement Substring**: TESTING\n  **Resulting Text**: {\"redTESTING16711680\"}\n  **Replacements Made**: 1\n        "}]]}
+  }
+}

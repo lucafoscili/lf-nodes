@@ -1,0 +1,37 @@
+{
+  "promise": {
+    "name": "Write JSON",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "ui_widget", "type": "LF_TEXTAREA", "place": "required", "default": "{}"}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"ui_widget": "{}"}, "gives": {"values": [[{}]], "ui": null, "events": [["lf-writejson", {"value": {}}]]}}
+  },
+  "canonical": {
+    "254": {"values": [[{"key1": "value1", "key2": "value2"}]], "ui": null, "events": [["lf-writejson", {"value": {"key1": "value1", "key2": "value2"}}]]},
+    "255": {"values": [[{"key1": 1, "key2": 2}]], "ui": null, "events": [["lf-writejson", {"value": {"key1": 1, "key2": 2}}]]},
+    "256": {"values": [[{"key1": true, "key2": false}]], "ui": null, "events": [["lf-writejson", {"value": {"key1": true, "key2": false}}]]},
+    "257": {"values": [[{"key1": 1.1, "key2": 2.2}]], "ui": null, "events": [["lf-writejson", {"value": {"key1": 1.1, "key2": 2.2}}]]},
+    "357": {"~text": "{\"values\": [[{\"nodes\": [{\"id\": \"fixture-seeds\", \"value\": \"Fixture seeds\", \"child", "~length": 1463, "~words": 745896032, "~numbers": 80, "~cells": [2.5, 17.5, "eNpjYAgNXbXq/38GKA0ANoQH+Q=="], "~power": [8.5, 308.5, "eNpjYFilxdDw/z8DlAYALTYGpQ=="]},
+    "119": {"values": [[{"nodes": [{"id": "alpha", "value": "Alpha"}, {"id": "beta", "value": "Beta"}]}]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "415": {"values": [[{"Image #1": {"columns": [{"id": "intensity", "title": "Color Intensity"}, {"id": "red", "title": "Red Channel LUT"}, {"id": "green", "title": "Green Channel LUT"}, {"id": "blue", "title": "Blue Channel LUT"}], "nodes": {"~text": "[{\"id\": \"intensity\", \"cells\": {\"intensity\": {\"value\": \"0\"}, \"red\": {\"value\": \"0\"", "~length": 48640, "~words": 3991912958, "~numbers": 1024, "~cells": [13.703125, 245.195312, "eNpjYLinVuWTWRgxbf6upXf//wcANY8IbA=="], "~power": [301.421875, 60190.882812, "eNpjYAjibJJ5ZfE8rrpX7fD//wAstAdQ"]}}}]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "544": {"values": [[["Alpha", "Beta", "Gamma"]]], "ui": null, "events": [["lf-writejson", {"value": ["Alpha", "Beta", "Gamma"]}]]},
+    "564": {"values": [[{"columns": [{"id": "stage_1", "title": "Stage 1"}, {"id": "stage_2", "title": "Stage 2"}, {"id": "stage_3", "title": "Stage 3"}], "nodes": [{"id": "pass_a", "value": "Pass A"}, {"id": "pass_b", "value": "Pass B"}]}]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "595": {"values": [[{"Zebra": "", "Alpha": "", "Middle": ""}]], "ui": null, "events": [["lf-writejson", {"value": {"Zebra": "", "Alpha": "", "Middle": ""}}]]},
+    "613": {"values": [[{"nodes": [{"nodeIndex": 1, "nodeName": "Root joint", "anchorLocal": [0, 0, 0]}], "minPercent": 65, "maxPercent": 115}]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "616": {"values": [[{"regions": [{"id": "left", "label": "Left panel", "rect": [0, 0, 32, 24]}, {"id": "right", "label": "Right panel", "rect": [32, 24, 32, 24]}]}]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "622": {"values": [[{"root": "scripts/quality/fixtures/titanic-cpu", "layers": [{"id": "lower", "label": "Orange strip", "file": "lower.png", "sha256": "~picture 1~", "rect": [8, 8, 32, 16]}, {"id": "upper", "label": "Blue diagonal", "file": "upper.png", "sha256": "~picture 2~", "rect": [24, 8, 16, 16]}]}]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "640": {"values": [[[{"id": "surface", "prompt": "outer surface", "priority": 0}, {"id": "detail", "prompt": "central detail", "priority": 10}]]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]},
+    "646": {"values": [[[{"id": "dress", "prompt": "pink dress", "priority": 0}]]], "ui": null, "events": [["lf-writejson", {"value": [{"id": "dress", "prompt": "pink dress", "priority": 0}]}]]},
+    "688": {"values": [[[{"id": "square", "prompt": "central square", "priority": 10}, {"id": "band", "prompt": "top band", "priority": 0}]]], "ui": null, "events": [["lf-writejson", {"value": {"~as": "/values/0/0"}}]]}
+  }
+}

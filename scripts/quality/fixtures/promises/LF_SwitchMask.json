@@ -1,0 +1,30 @@
+{
+  "promise": {
+    "name": "Switch Mask",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "on_true", "type": "MASK", "place": "required", "lazy": true},
+      {"name": "on_false", "type": "MASK", "place": "required", "lazy": true},
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "ui_widget", "type": "LF_PROGRESSBAR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "mask", "type": "MASK", "list": false},
+      {"name": "mask_list", "type": "MASK", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["lazy"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"on_true": ["MASK", "one"], "on_false": ["MASK", "one"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchmask", {"bool": false}]]}},
+    "with no more than it must have": {"inputs": {"on_true": ["MASK", "one"], "on_false": ["MASK", "one"], "boolean": false}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"on_true": ["MASK", "one"], "on_false": ["MASK", "one"], "boolean": true, "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchmask", {"bool": true}]]}},
+    "with a batch": {"inputs": {"on_true": ["MASK", "a batch"], "on_false": ["MASK", "a batch"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 2x24x32", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXxizMYHKHUHPgAAE5B/gQ=="], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXxizMYHKHUHPgAAE5B/gQ=="]}], [{"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}, {"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNr7/58wYIACcvn4AAAZuF+h"], "~power": [0.0, 1.0, "eNr7/58wYIACcvn4AAAZuF+h"]}]], "ui": null, "events": [["lf-switchmask", {"bool": false}]]}},
+    "with two sizes": {"inputs": {"on_true": ["MASK", "two sizes"], "on_false": ["MASK", "two sizes"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}, {"~tensor": "float32 1x20x16", "~cells": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"], "~power": [0.0, 1.0, "eNpjYCAM/kMBuXx8AAAI6B/h"]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchmask", {"bool": false}], ["lf-switchmask", {"bool": false}]]}}
+  },
+  "canonical": {
+    "581": {"values": [[{"~tensor": "float32 1x320x512", "~cells": [0.0, 0.0, "eNpjYBhYAAAAgAAB"], "~power": [0.0, 0.0, "eNpjYBhYAAAAgAAB"]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchmask", {"bool": false}]]}
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "promise": {
+    "name": "LUT Generation",
+    "category": "✨ LF Nodes/Analytics",
+    "inputs": [
+      {"name": "color_analysis_dataset", "type": "JSON", "place": "required"},
+      {"name": "ui_widget", "type": "LF_TAB_BAR_CHART", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "lut_dataset", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "540": {"values": [[{"Image #1": {"columns": [{"id": "intensity", "title": "Color Intensity"}, {"id": "red", "title": "Red Channel LUT"}, {"id": "green", "title": "Green Channel LUT"}, {"id": "blue", "title": "Blue Channel LUT"}], "nodes": {"~text": "[{\"id\": \"0\", \"cells\": {\"intensity\": {\"value\": \"0\"}, \"red\": {\"value\": \"0\", \"shape", "~length": 46592, "~words": 394434384, "~numbers": 1280, "~cells": [7.59375, 228.91875, "eNpjYFBWf+36LpWp9elsvkv//wMAMIwHsw=="], "~power": [165.00625, 52833.19375, "eNpjYKjg+CFWoSvr/T3j5Yb//wEtVweS"]}}}]], "ui": null, "events": [["lf-lutgeneration", {"datasets": {"~as": "/values/0/0"}}]]}
+  }
+}

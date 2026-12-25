@@ -1,0 +1,27 @@
+{
+  "promise": {
+    "name": "Motion to video",
+    "category": "✨ LF Nodes/Motion",
+    "inputs": [
+      {"name": "motion_file", "type": "STRING", "place": "required", "default": ""},
+      {"name": "body", "type": "COMBO", "choices": ["female", "neutral", "male"], "place": "required", "default": "female"},
+      {"name": "betas", "type": "STRING", "place": "required", "default": "0.5,-1.5"},
+      {"name": "width", "type": "INT", "place": "required", "default": 320, "min": 64, "max": 2048, "step": 2},
+      {"name": "height", "type": "INT", "place": "required", "default": 560, "min": 64, "max": 2048, "step": 2},
+      {"name": "source_video", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""},
+      {"name": "image_frame_limit", "type": "INT", "place": "optional", "default": 32, "min": 0},
+      {"name": "body_glb", "type": "STRING", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "video_file", "type": "STRING", "list": false},
+      {"name": "frames", "type": "IMAGE", "list": false},
+      {"name": "frame_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "lf_nodes.modules.utils.allowed_path.PathOutsideRoots: motion_file: no path was given"
+}

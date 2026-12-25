@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Notify",
+    "category": "✨ LF Nodes/Configuration",
+    "inputs": [
+      {"name": "any", "type": "*", "place": "required"},
+      {"name": "title", "type": "STRING", "place": "required", "default": "ComfyUI - LF Nodes"},
+      {"name": "message", "type": "STRING", "place": "required", "default": "Your ComfyUI workflow sent you a notification!", "multiline": true},
+      {"name": "on_click_action", "type": "COMBO", "choices": ["None", "Focus tab", "Interrupt", "Interrupt and queue", "Queue prompt"], "place": "required"},
+      {"name": "silent", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "image", "type": "IMAGE", "place": "optional"},
+      {"name": "tag", "type": "STRING", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "any", "type": "*", "list": false},
+      {"name": "any_list", "type": "*", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"any": ["*", "one"], "title": "ComfyUI - LF Nodes", "message": "Your ComfyUI workflow sent you a notification!", "on_click_action": "None", "silent": true, "tag": ""}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-notify", {"title": "ComfyUI - LF Nodes", "message": "Your ComfyUI workflow sent you a notification!", "action": "none", "image": null, "silent": true, "tag": ""}]]}},
+    "with no more than it must have": {"inputs": {"any": ["*", "one"], "title": "ComfyUI - LF Nodes", "message": "Your ComfyUI workflow sent you a notification!", "on_click_action": "None", "silent": true}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-notify", {"title": "ComfyUI - LF Nodes", "message": "Your ComfyUI workflow sent you a notification!", "action": "none", "image": null, "silent": true, "tag": null}]]}},
+    "with every widget turned": {"inputs": {"any": ["*", "one"], "title": "ComfyUI - LF Nodes", "message": "Your ComfyUI workflow sent you a notification!", "on_click_action": "Queue prompt", "silent": false, "image": ["IMAGE", "one"], "tag": "some words"}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-notify", {"title": "ComfyUI - LF Nodes", "message": "Your ComfyUI workflow sent you a notification!", "action": "queue prompt", "image": "data:image/png;charset=utf-8;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAA/ElEQVR4nLWW/QqEIBDE56A/iu5RdgLr/d/tUEnEz/UykJjW/InruPYBsMK4dq4wmxWXj2wu4uKhy+vT6bjLf2nHRl1mw7VgF0AAuqcAB2CiCIHz7mLp1dTH2uYnmEJnJixtwT6LztJqGFI0RJdMlOkhRW26RK02fZnuJ+jSeUeG6cCRu4gT6XCbrHER/6P7FL1BZxBdF1FBz41ApYuoo8eR9IMF3yG6NE9AIXWJi7p01ldT3pjYRfHgtmVFSU9clIhu8TBdesNFc+iouOgJnYnIa9FDOtsu0tOlZ9mCizRFm6PXZ3CRvmiLnh5clF/W3ROgvfrzUjH3x+L4ATiqisjtGaKPAAAAAElFTkSuQmCC", "silent": false, "tag": "some words"}]]}}
+  }
+}

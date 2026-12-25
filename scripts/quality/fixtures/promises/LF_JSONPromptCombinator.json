@@ -1,0 +1,37 @@
+{
+  "promise": {
+    "name": "JSON Prompt Combinator",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "separator", "type": "STRING", "place": "optional", "default": ", "},
+      {"name": "include_keys", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "full_path_keys", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "generate_root_prompts", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "dedupe", "type": "BOOLEAN", "place": "optional", "default": true},
+      {"name": "max_combinations", "type": "INT", "place": "optional", "default": 5000, "min": 1, "max": 200000},
+      {"name": "shuffle", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "limit", "type": "INT", "place": "optional", "default": 0, "min": 0},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true},
+      {"name": "count", "type": "INT", "list": false},
+      {"name": "json", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "separator": ", ", "include_keys": false, "full_path_keys": false, "generate_root_prompts": false, "dedupe": true, "max_combinations": 5000, "shuffle": false, "limit": 0, "ui_widget": ""}, "gives": {"values": [["one, 2, 1\none, 2, 2\none, 2, 3"], ["one, 2, 1", "one, 2, 2", "one, 2, 3"], [3], [{"0": "one, 2, 1", "1": "one, 2, 2", "2": "one, 2, 3"}]], "ui": null, "events": [["lf-jsonpromptcombinator", {"value": "## JSON Prompt Combinator\n\n**Generated:** 3 prompt(s)\n**Theoretical (pre-cap):** 3\n**Truncated:** No\n**Root extras added:** 0\n**Duplicates removed:** Yes\n\n### Options\nSeparator: `, ` | Include Keys: False (last key) | Root Prompts: False | Dedupe: True | Shuffle: False | Limit: none | Max Comb.: 5000\n\n### Dimensions\n- **first** (str): 1 variant(s) | sample: one\n- **second** (dict): 1 variant(s) | sample: 2\n- **third** (list): 3 variant(s) | sample: 1, 2, 3\n\n### Sample Prompts (first 3)\n1. one, 2, 1\n2. one, 2, 2\n3. one, 2, 3\n\n### Tail (last 3)\n_Not enough prompts for tail preview_\n\n"}]]}},
+    "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"]}, "gives": {"values": [["one, 2, 1\none, 2, 2\none, 2, 3\none"], ["one, 2, 1", "one, 2, 2", "one, 2, 3", "one"], [4], [{"0": "one, 2, 1", "1": "one, 2, 2", "2": "one, 2, 3", "3": "one"}]], "ui": null, "events": [["lf-jsonpromptcombinator", {"value": "## JSON Prompt Combinator\n\n**Generated:** 4 prompt(s)\n**Theoretical (pre-cap):** 3\n**Truncated:** No\n**Root extras added:** 2\n**Duplicates removed:** Yes\n\n### Options\nSeparator: `, ` | Include Keys: False (last key) | Root Prompts: True | Dedupe: True | Shuffle: False | Limit: none | Max Comb.: 5000\n\n### Dimensions\n- **first** (str): 1 variant(s) | sample: one\n- **second** (dict): 1 variant(s) | sample: 2\n- **third** (list): 3 variant(s) | sample: 1, 2, 3\n\n### Sample Prompts (first 4)\n1. one, 2, 1\n2. one, 2, 2\n3. one, 2, 3\n4. one\n\n### Tail (last 3)\n\n- one, 2, 2\n- one, 2, 3\n- one\n\n"}]]}},
+    "with every widget turned": {"inputs": {"json_input": ["JSON", "one"], "separator": ", ", "include_keys": true, "full_path_keys": true, "generate_root_prompts": true, "dedupe": false, "max_combinations": 5003, "shuffle": true, "limit": 3, "ui_widget": ""}, "gives": {"values": [["first: one, second/deep: 2, third/2: 3\nfirst: one, second/deep: 2, third/0: 1\nfirst: one, second/deep: 2, third/1: 2"], ["first: one, second/deep: 2, third/2: 3", "first: one, second/deep: 2, third/0: 1", "first: one, second/deep: 2, third/1: 2"], [3], [{"0": "first: one, second/deep: 2, third/2: 3", "1": "first: one, second/deep: 2, third/0: 1", "2": "first: one, second/deep: 2, third/1: 2"}]], "ui": null, "events": [["lf-jsonpromptcombinator", {"value": "## JSON Prompt Combinator\n\n**Generated:** 3 prompt(s)\n**Theoretical (pre-cap):** 3\n**Truncated:** No\n**Root extras added:** 2\n**Duplicates removed:** No\n\n### Options\nSeparator: `, ` | Include Keys: True (full path) | Root Prompts: True | Dedupe: False | Shuffle: True | Limit: 3 | Max Comb.: 5003\n\n### Dimensions\n- **first** (str): 1 variant(s) | sample: one\n- **second** (dict): 1 variant(s) | sample: 2\n- **third** (list): 3 variant(s) | sample: 1, 2, 3\n\n### Sample Prompts (first 3)\n1. first: one, second/deep: 2, third/2: 3\n2. first: one, second/deep: 2, third/0: 1\n3. first: one, second/deep: 2, third/1: 2\n\n### Tail (last 3)\n_Not enough prompts for tail preview_\n\n"}]]}},
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "separator": ", ", "include_keys": false, "full_path_keys": false, "generate_root_prompts": false, "dedupe": true, "max_combinations": 5000, "shuffle": false, "limit": 0, "ui_widget": ""}, "gives": {"~text": "{\"values\": [[\"one, 2, 1\\none, 2, 2\\none, 2, 3\", \"another\"], [\"one, 2, 1\", \"one, ", "~length": 1401, "~words": 3734508234, "~numbers": 54, "~cells": [1.428571, 834.333333, "eNrTZdBlYGBQYOi6rctgwfD/PwAVzgRD"], "~power": [2.571429, 4166668.666667, "eNpjYICA3Nsg8v9/AAxyA0c="]}}
+  },
+  "canonical": {
+    "504": {"values": [["alpha\nAlpha"], ["alpha", "Alpha"], [2], [{"0": "alpha", "1": "Alpha"}]], "ui": null, "events": [["lf-jsonpromptcombinator", {"value": "## JSON Prompt Combinator\n\n**Generated:** 2 prompt(s)\n**Theoretical (pre-cap):** 2\n**Truncated:** No\n**Root extras added:** 0\n**Duplicates removed:** Yes\n\n### Options\nSeparator: `, ` | Include Keys: False (last key) | Root Prompts: False | Dedupe: True | Shuffle: False | Limit: none | Max Comb.: 5000\n\n### Dimensions\n- **nodes** (list): 2 variant(s) | sample: alpha, Alpha\n\n### Sample Prompts (first 2)\n1. alpha\n2. Alpha\n\n### Tail (last 3)\n_Not enough prompts for tail preview_\n\n"}]]}
+  }
+}

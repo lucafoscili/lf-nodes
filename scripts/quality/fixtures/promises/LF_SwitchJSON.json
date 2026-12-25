@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Switch JSON",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "on_true", "type": "JSON", "place": "required", "lazy": true},
+      {"name": "on_false", "type": "JSON", "place": "required", "lazy": true},
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "ui_widget", "type": "LF_PROGRESSBAR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false},
+      {"name": "json_list", "type": "JSON", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": ["lazy"]
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": false}]]}},
+    "with no more than it must have": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": false}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": true, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": true}]]}},
+    "with two sizes": {"inputs": {"on_true": ["JSON", "two sizes"], "on_false": ["JSON", "two sizes"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": false}], ["lf-switchjson", {"bool": false}]]}}
+  },
+  "canonical": {
+    "166": {"values": [[{"red": "16711680"}], [{"red": "16711680"}]], "ui": null, "events": [["lf-switchjson", {"bool": false}]]}
+  }
+}

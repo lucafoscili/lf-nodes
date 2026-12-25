@@ -1,0 +1,23 @@
+{
+  "promise": {
+    "name": "Keyword toggle from JSON",
+    "category": "✨ LF Nodes/JSON",
+    "inputs": [
+      {"name": "json_input", "type": "JSON", "place": "required"},
+      {"name": "separator", "type": "STRING", "place": "required", "default": ", "},
+      {"name": "ui_widget", "type": "LF_CHIP", "place": "required", "default": ""}
+    ],
+    "outputs": [
+      {"name": "json", "type": "JSON", "list": false},
+      {"name": "keywords", "type": "STRING", "list": false},
+      {"name": "keywords_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "333": {"values": [[{"nodes": [{"id": "alpha", "value": "Alpha"}]}], ["Alpha"], ["Alpha"]], "ui": null, "events": []}
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "promise": {
+    "name": "Compile VN",
+    "category": "✨ LF Nodes/Visual Novel",
+    "inputs": [
+      {"name": "graph", "type": "LF_VN_GRAPH", "place": "required", "forceInput": true},
+      {"name": "state", "type": "LF_VN_STATE", "place": "required", "forceInput": true},
+      {"name": "workflow_id", "type": "LF_ID", "place": "required", "default": "", "lf_id_kind": "workflow"},
+      {"name": "entry_scene_id", "type": "LF_REF", "place": "required", "default": "", "lf_ref_kind": "scene"},
+      {"name": "selected_choice_id", "type": "LF_REF", "place": "required", "default": "", "lf_ref_kind": "choice"},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "bundle", "type": "LF_VN_BUNDLE", "list": false},
+      {"name": "preview", "type": "JSON", "list": false},
+      {"name": "validation", "type": "JSON", "list": false},
+      {"name": "derived_state", "type": "LF_VN_STATE", "list": false},
+      {"name": "canonical_bundle", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "552": {"values": {"~text": "[[{\"~text\": \"{\\\"schema\\\": \\\"lf.vn.bundle.v1\\\", \\\"source\\\": {\\\"workflowId\\\": \\\"lf", "~length": 1692, "~words": 3495234894, "~numbers": 161, "~cells": [-1156.25, 3.4615384615384618e+78, "eNoT3cAABv/P///PwLCqCwAmJAXG"], "~power": [10291203.25, 2.396449704142012e+158, "eNrTqWcAg/8r/v9nYJDxBgAiSQS4"]}, "ui": {"lf_output": [{"~text": "{\"bundle\": {\"~text\": \"{\\\"schema\\\": \\\"lf.vn.bundle.v1\\\", \\\"source\\\": {\\\"workflowI", "~length": 1314, "~words": 326604347, "~numbers": 119, "~cells": [-1516.266667, 4.6153846153846154e+78, "eNp7vIMBCv6f//+fgQEAKgYFaA=="], "~power": [7056676.285714, 3.195266272189349e+158, "eNprb2WAgv8r/v9nYAAAIIYEsg=="]}]}, "events": [["lf-vncompile", {"value": "## ✅ Visual Novel Compile\n\n- Status: **complete**\n- Scenes: **2**\n- Switches: **1**\n- Receipt: `sha256:~picture 1~`\n\n### Fixture preview\n- Fixture: `lf:fixture:a7857d7b-9b67-45b5-a427-e3ab5cf518c6`\n- Active scene: `lf:scene:090bc846-280f-4110-9c9b-d47dac6af3bc`\n- Available choices: none\n- Applied effects: **1**\n- Deferred effects: **0**"}]]}
+  }
+}

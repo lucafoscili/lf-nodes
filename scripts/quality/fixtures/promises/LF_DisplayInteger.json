@@ -1,0 +1,22 @@
+{
+  "promise": {
+    "name": "Display integer",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "integer", "type": "INT", "place": "required", "default": 0, "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "integer", "type": "INT", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "128": {"values": [[1]], "ui": null, "events": [["lf-displayinteger", {"value": "1"}]]},
+    "188": {"values": [[2]], "ui": null, "events": [["lf-displayinteger", {"value": "2"}]]},
+    "269": {"values": [[41678, 20840, 37889, 37889, 37889, 20840, 20840, 408]], "ui": null, "events": [["lf-displayinteger", {"value": "41678"}], ["lf-displayinteger", {"value": "20840"}], ["lf-displayinteger", {"value": "37889"}], ["lf-displayinteger", {"value": "37889"}], ["lf-displayinteger", {"value": "37889"}], ["lf-displayinteger", {"value": "20840"}], ["lf-displayinteger", {"value": "20840"}], ["lf-displayinteger", {"value": "408"}]]}
+  }
+}

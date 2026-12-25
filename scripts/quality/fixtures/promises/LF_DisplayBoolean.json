@@ -1,0 +1,21 @@
+{
+  "promise": {
+    "name": "Display boolean",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "boolean", "type": "BOOLEAN", "place": "required", "default": false, "forceInput": true},
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "boolean", "type": "BOOLEAN", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": true,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "canonical": {
+    "185": {"values": [[true]], "ui": null, "events": [["lf-displayboolean", {"value": "True"}]]},
+    "266": {"values": [[true]], "ui": null, "events": [["lf-displayboolean", {"value": "True"}]]}
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "promise": {
+    "name": "Voice clone speech",
+    "category": "✨ LF Nodes/Speech",
+    "inputs": [
+      {"name": "text", "type": "STRING", "place": "required", "multiline": true, "default": ""},
+      {"name": "model", "type": "COMBO", "choices": ["k2-fsa/OmniVoice"], "place": "required", "default": "k2-fsa/OmniVoice"},
+      {"name": "revision", "type": "STRING", "place": "required", "default": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4"},
+      {"name": "language", "type": "STRING", "place": "required", "default": "English"},
+      {"name": "seed", "type": "INT", "place": "required", "default": 0, "min": 0, "max": 4294967295},
+      {"name": "num_step", "type": "INT", "place": "required", "default": 32, "min": 4, "max": 128},
+      {"name": "guidance_scale", "type": "FLOAT", "place": "required", "default": 2.0, "min": 0.0, "max": 10.0, "step": 0.1},
+      {"name": "speed", "type": "FLOAT", "place": "required", "default": 0.0, "min": 0.0, "max": 3.0, "step": 0.05},
+      {"name": "reference_audio", "type": "AUDIO", "place": "optional"},
+      {"name": "reference_text", "type": "STRING", "place": "optional", "multiline": true, "default": ""},
+      {"name": "voice_design", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "t_shift", "type": "FLOAT", "place": "optional", "default": 0.1, "min": 0.01, "max": 1.0, "step": 0.01},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "audio", "type": "AUDIO", "list": false},
+      {"name": "receipt", "type": "JSON", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "unheld": "ValueError: text is empty: there is nothing to say."
+}

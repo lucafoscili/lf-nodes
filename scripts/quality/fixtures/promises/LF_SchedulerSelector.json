@@ -1,0 +1,29 @@
+{
+  "promise": {
+    "name": "Scheduler selector",
+    "category": "✨ LF Nodes/Selectors",
+    "inputs": [
+      {"name": "scheduler", "type": "COMBO", "choices": ["None", "simple", "sgm_uniform", "karras", "exponential", "ddim_uniform", "beta", "normal", "linear_quadratic", "kl_optimal"], "place": "required", "default": "None"},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "filter", "type": "STRING", "place": "required", "default": ""},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "combo", "type": "COMBO", "choices": "ComfyUI's schedulers", "list": false},
+      {"name": "string", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"scheduler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [["None"], ["None"]], "ui": null, "events": [["lf-schedulerselector", {"dataset": {"nodes": [{"icon": "history", "id": "None", "description": "Execution date: ~date~.", "value": "None"}]}}]]}},
+    "with no more than it must have": {"inputs": {"scheduler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+  },
+  "canonical": {
+    "52": {"values": [["karras"], ["karras"]], "ui": null, "events": [["lf-schedulerselector", {"dataset": {"nodes": [{"icon": "history", "id": "karras", "description": "Execution date: ~date~.", "value": "karras"}]}}]]}
+  }
+}

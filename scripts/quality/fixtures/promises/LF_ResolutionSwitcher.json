@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Resolution switcher",
+    "category": "✨ LF Nodes/Logic",
+    "inputs": [
+      {"name": "chance_landscape", "type": "FLOAT", "place": "required", "default": 20.0, "step": 5, "min": 0, "max": 100},
+      {"name": "portrait_width", "type": "INT", "place": "required", "default": 832, "min": 1, "step": 1},
+      {"name": "portrait_height", "type": "INT", "place": "required", "default": 1216, "min": 1, "step": 1},
+      {"name": "landscape_width", "type": "INT", "place": "required", "default": 1216, "min": 1, "step": 1},
+      {"name": "landscape_height", "type": "INT", "place": "required", "default": 832, "min": 1, "step": 1},
+      {"name": "ui_widget", "type": "LF_PROGRESSBAR", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "width", "type": "INT", "list": false},
+      {"name": "height", "type": "INT", "list": false},
+      {"name": "is_landscape", "type": "BOOLEAN", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"chance_landscape": 20.0, "portrait_width": 832, "portrait_height": 1216, "landscape_width": 1216, "landscape_height": 832, "ui_widget": {}}, "gives": {"values": [[832], [1216], [false]], "ui": null, "events": [["lf-resolutionswitcher", {"bool": false, "roll": 84.4421851525048}]]}},
+    "with no more than it must have": {"inputs": {"chance_landscape": 20.0, "portrait_width": 832, "portrait_height": 1216, "landscape_width": 1216, "landscape_height": 832}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"chance_landscape": 35.0, "portrait_width": 835, "portrait_height": 1219, "landscape_width": 1219, "landscape_height": 835, "ui_widget": {}}, "gives": {"values": [[835], [1219], [false]], "ui": null, "events": [["lf-resolutionswitcher", {"bool": false, "roll": 84.4421851525048}]]}}
+  },
+  "canonical": {
+    "162": {"values": [[256], [512], [false]], "ui": null, "events": [["lf-resolutionswitcher", {"bool": false, "roll": 84.4421851525048}]]}
+  }
+}

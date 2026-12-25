@@ -1,0 +1,33 @@
+{
+  "promise": {
+    "name": "Empty image",
+    "category": "✨ LF Nodes/Image",
+    "inputs": [
+      {"name": "width", "type": "INT", "place": "required", "default": 1024, "min": 64, "max": 8192, "step": 64},
+      {"name": "height", "type": "INT", "place": "required", "default": 512, "min": 1, "max": 4096, "step": 1},
+      {"name": "color", "type": "STRING", "place": "required", "default": "000000"},
+      {"name": "ui_widget", "type": "LF_MASONRY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "image", "type": "IMAGE", "list": false},
+      {"name": "image_list", "type": "IMAGE", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"width": 1024, "height": 512, "color": "000000", "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x512x1024x3", "~cells": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="], "~power": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "1024×512 #000000", "title": "1024×512 #000000"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]}},
+    "with no more than it must have": {"inputs": {"width": 1024, "height": 512, "color": "000000"}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"width": 1216, "height": 515, "color": "000000", "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x515x1216x3", "~cells": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="], "~power": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "1216×515 #000000", "title": "1216×515 #000000"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]}}
+  },
+  "canonical": {
+    "553": {"values": [[{"~tensor": "float32 1x150x448x3", "~cells": [0.141176, 0.278431, "eNpjYGAv/f+fYZQcIBIAKuqegQ=="], "~power": [0.019931, 0.077524, "eNpjYLBP+P+fYZQcIBIAyUSnQQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "448×150 #243447", "title": "448×150 #243447"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]},
+    "555": {"values": [[{"~tensor": "float32 1x320x512x3", "~cells": [0.062745, 0.25098, "eNpjYPhf//8/wyg5QCQAy7rfAQ=="], "~power": [0.003937, 0.062991, "eNpjYJgZ+f8/wyg5QCQAcLS8AQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "512×320 #102840", "title": "512×320 #102840"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]},
+    "617": {"values": [[{"~tensor": "float32 1x48x64x3", "~cells": [0.141176, 0.278431, "eNpjYGAv/f+fYZQcIBIAKuqegQ=="], "~power": [0.019931, 0.077524, "eNpjYLBP+P+fYZQcIBIAyUSnQQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "64×48 #243447", "title": "64×48 #243447"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]},
+    "630": {"values": [[{"~tensor": "float32 1x48x64x3", "~cells": [0.141176, 0.278431, "eNpjYGAv/f+fYZQcIBIAKuqegQ=="], "~power": [0.019931, 0.077524, "eNpjYLBP+P+fYZQcIBIAyUSnQQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "64×48 #243447", "title": "64×48 #243447"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]},
+    "631": {"values": [[{"~tensor": "float32 1x48x64x3", "~cells": [0.258824, 0.529412, "eNpjYLjV+P8/wyg5QCQAMiDWQQ=="], "~power": [0.06699, 0.280277, "eNpjYHic/f8/wyg5QCQAxDPTAQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "64×48 #426587", "title": "64×48 #426587"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]},
+    "664": {"values": [[{"~tensor": "float32 1x64x64x3", "~cells": [0.627451, 0.878431, "eNpjYGBg+P+fYZQcIBIA58J/gQ=="], "~power": [0.393695, 0.771642, "eNpjYGBg+P+fYZQcIBIA58J/gQ=="]}], {"~as": "/values/0"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"htmlProps": {"id": "64×64 #A0A0E0", "title": "64×64 #A0A0E0"}, "shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~"}}, "id": "1", "value": "1"}]}}]}, "events": [["lf-emptyimage", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

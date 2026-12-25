@@ -1,0 +1,45 @@
+{
+  "promise": {
+    "name": "Generate sequential seeds",
+    "category": "✨ LF Nodes/Seed generation",
+    "inputs": [
+      {"name": "seed", "type": "INT", "place": "required", "default": 0, "max": 18446744073709551615},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false},
+      {"name": "seed", "type": "INT", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"seed": 0, "enable_history": true, "ui_widget": {}}, "gives": {"values": [[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [10], [11], [12], [13], [14], [15], [16], [17], [18], [19]], "ui": {"lf_output": [{"dataset": {"nodes": [{"icon": "history", "id": "0", "description": "Execution date: ~date~.", "value": "0"}]}}]}, "events": [["lf-sequentialseedsgenerator", {"~as": "/ui/lf_output/0"}]]}},
+    "with no more than it must have": {"inputs": {"seed": 0, "enable_history": true}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"seed": 3, "enable_history": false, "ui_widget": {}}, "gives": {"values": [[3], [4], [5], [6], [7], [8], [9], [10], [11], [12], [13], [14], [15], [16], [17], [18], [19], [20], [21], [22]], "ui": {"lf_output": [{"dataset": {"nodes": []}}]}, "events": [["lf-sequentialseedsgenerator", {"dataset": {"nodes": []}}]]}}
+  },
+  "canonical": {
+    "350": {"values": [[824313884679848], [824313884679849], [824313884679850], [824313884679851], [824313884679852], [824313884679853], [824313884679854], [824313884679855], [824313884679856], [824313884679857], [824313884679858], [824313884679859], [824313884679860], [824313884679861], [824313884679862], [824313884679863], [824313884679864], [824313884679865], [824313884679866], [824313884679867]], "ui": {"lf_output": [{"dataset": {"nodes": [{"icon": "history", "id": "824313884679848", "description": "Execution date: ~date~.", "value": "824313884679848"}]}}]}, "events": [["lf-sequentialseedsgenerator", {"~as": "/ui/lf_output/0"}]]}
+  }
+}

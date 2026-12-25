@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "LLM Messenger",
+    "category": "✨ LF Nodes/LLM",
+    "inputs": [
+      {"name": "ui_widget", "type": "LF_MESSENGER", "place": "required", "default": ""},
+      {"name": "dataset", "type": "JSON", "place": "optional", "default": ""},
+      {"name": "config", "type": "JSON", "place": "optional", "default": ""}
+    ],
+    "outputs": [
+      {"name": "chat_history_json", "type": "JSON", "list": false},
+      {"name": "chat_history_string", "type": "STRING", "list": false},
+      {"name": "last_message", "type": "STRING", "list": false},
+      {"name": "last_user_message", "type": "STRING", "list": false},
+      {"name": "last_llm_message", "type": "STRING", "list": false},
+      {"name": "styled_prompt", "type": "STRING", "list": false},
+      {"name": "character_name", "type": "STRING", "list": false},
+      {"name": "outfit_name", "type": "STRING", "list": false},
+      {"name": "location_name", "type": "STRING", "list": false},
+      {"name": "style_name", "type": "STRING", "list": false},
+      {"name": "timeframe_name", "type": "STRING", "list": false}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": false,
+    "asks": []
+  },
+  "canonical": {
+    "145": {"values": [[[{"role": "user", "content": "Hello."}, {"role": "assistant", "content": "Welcome to this generic test scene."}]], ["User: \"Hello.\"\nGuide: \"Welcome to this generic test scene.\""], ["Welcome to this generic test scene."], ["Hello."], ["Welcome to this generic test scene."], ["Envision the scene described below from the viewer's point of view.\nGuide said to the viewer:\n\"Welcome to this generic test scene.\"\nStyle of the image: Illustration, Clean generic illustration.\nGuide's outfit: Everyday clothes, Simple generic clothing.\nLocation: Studio, Neutral studio backdrop.\nTimeframe: Present day, Contemporary setting.\n"], ["Guide"], ["Everyday clothes"], ["Studio"], ["Illustration"], ["Present day"]], "ui": null, "events": []}
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "promise": {
+    "name": "Region Mask",
+    "category": "✨ LF Nodes/Regions",
+    "inputs": [
+      {"name": "image", "type": "IMAGE", "place": "required"},
+      {"name": "region_meta", "type": "REGION_META", "place": "required"},
+      {"name": "region_index", "type": "INT", "place": "optional", "default": -1, "min": -1, "max": 256},
+      {"name": "shape", "type": "COMBO", "choices": ["rectangle", "ellipse"], "place": "optional", "default": "rectangle"},
+      {"name": "padding", "type": "FLOAT", "place": "optional", "default": 0.05, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "padding_px", "type": "FLOAT", "place": "optional", "default": 0.0, "min": 0.0, "max": 1024.0, "step": 0.5},
+      {"name": "feather", "type": "FLOAT", "place": "optional", "default": 0.05, "min": 0.0, "max": 1.0, "step": 0.01},
+      {"name": "invert", "type": "BOOLEAN", "place": "optional", "default": false},
+      {"name": "ui_widget", "type": "LF_COMPARE", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "mask", "type": "MASK", "list": false},
+      {"name": "mask_list", "type": "MASK", "list": true},
+      {"name": "region", "type": "REGION_META", "list": false},
+      {"name": "region_list", "type": "REGION_META", "list": true}
+    ],
+    "takes lists": true,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "one region": {"inputs": {"image": ["IMAGE", "one"], "region_meta": {"regions": [{"id": "a face", "bbox": [6, 4, 20, 16], "score": 0.9, "label": "face"}], "selected_region": {"id": "a face", "bbox": [6, 4, 20, 16], "score": 0.9, "label": "face"}}}, "gives": {"values": [[{"~tensor": "float32 1x24x32", "~cells": [0.0, 1.0, "eNpjYEAHoaGrwAAu0PAfDIjlr9IKBQMGogAA/+oa5w=="], "~power": [0.0, 1.0, "eNpjYEAHoaGrwAAu0PAfDIjlr9IKBQMGogAA/+oa5w=="]}], {"~as": "/values/0"}, [{"id": "a face", "bbox": [6, 4, 20, 16], "score": 0.9, "label": "face", "mask_shape": "rectangle", "padding": 0.0, "padding_px": 0.0, "feather": 0.0, "invert": false}], {"~as": "/values/2"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": ""}, "lfImage_after": {"shape": "image", "lfValue": "/view?filename=~picture 2~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": ""}}, "id": "image_1", "value": "Comparison 1"}]}}]}, "events": [["lf-regionmask", {"~as": "/ui/lf_output/0"}]]}},
+    "every widget turned": {"inputs": {"image": ["IMAGE", "one"], "region_meta": {"regions": [{"id": "a face", "bbox": [6, 4, 20, 16], "score": 0.9, "label": "face"}], "selected_region": {"id": "a face", "bbox": [6, 4, 20, 16], "score": 0.9, "label": "face"}}, "region_index": 0, "shape": "ellipse", "padding": 0.2, "padding_px": 1.0, "feather": 0.2, "invert": true, "ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x24x32", "~cells": [0.001936, 0.99995, "eNoBgAB//8DaUYidOHMpQFkNukz1qP/atzdbGBu+EXkyg5Fg6MD+PInDLyIGeQKvEoFkndUO/QZ5KyQ2AgAAjQvnVr3OV/yHly88Cw09CAccmXGB26H9n8mMeZw+pTWHVIOovO4w/73uIMacnb+VW6663iP73f++/OrwneEf3mvoZfg2////7gFCBQ=="], "~power": [8e-06, 0.9999, "eNoBgAB//8e7UEx7DfwGpCE3ilDrUf8VhpYkjQN/AfYLuVfr04b9uEs6C0EADAAAAqcsgbQw+vQ6vgYNAAAA2wBWIrKpyvgBXBMR9gBoABkEvTcPvlD7c6AVPo0RGw0hHx5zQt9k/g3fsptIZPJav3kdw3X2uv+P+fbiQccswV7TIPFv/v//SzQ5oA=="]}], {"~as": "/values/0"}, [{"id": "a face", "bbox": [6, 4, 20, 16], "score": 0.9, "label": "face", "mask_shape": "ellipse", "padding": 0.2, "padding_px": 1.0, "feather": 0.2, "invert": true}], {"~as": "/values/2"}], "ui": {"lf_output": [{"dataset": {"nodes": [{"cells": {"lfImage": {"shape": "image", "lfValue": "/view?filename=~picture 1~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": ""}, "lfImage_after": {"shape": "image", "lfValue": "/view?filename=~picture 2~.png&type=input&subfolder=_lf_external_previews/generated/v1/~", "value": ""}}, "id": "image_1", "value": "Comparison 1"}]}}]}, "events": [["lf-regionmask", {"~as": "/ui/lf_output/0"}]]}}
+  }
+}

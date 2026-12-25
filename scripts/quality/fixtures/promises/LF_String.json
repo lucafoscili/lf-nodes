@@ -1,0 +1,37 @@
+{
+  "promise": {
+    "name": "String",
+    "category": "✨ LF Nodes/Primitives",
+    "inputs": [
+      {"name": "string", "type": "STRING", "place": "required", "default": ""},
+      {"name": "enable_history", "type": "BOOLEAN", "place": "required", "default": true},
+      {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "max": 18446744073709551615},
+      {"name": "ui_widget", "type": "LF_HISTORY", "place": "optional", "default": {}}
+    ],
+    "outputs": [
+      {"name": "string", "type": "STRING", "list": false},
+      {"name": "string_list", "type": "STRING", "list": true}
+    ],
+    "takes lists": false,
+    "ends a graph": false,
+    "runs once for each place": true,
+    "asks": []
+  },
+  "runs": {
+    "as the page saves it": {"inputs": {"string": "", "enable_history": true, "randomize": false, "seed": 42, "ui_widget": {}}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "", "description": "Execution date: ~date~.", "value": ""}]}}]]}},
+    "with no more than it must have": {"inputs": {"string": "", "enable_history": true, "randomize": false, "seed": 42}, "gives": "as the page saves it"},
+    "with every widget turned": {"inputs": {"string": "some words", "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}}, "gives": {"values": [[false], [false]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": []}}]]}}
+  },
+  "canonical": {
+    "130": {"values": [["[{\n  \"Wow\": \"An array\"\n}]"], ["[{\n  \"Wow\": \"An array\"\n}]"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": []}}]]},
+    "131": {"values": [["{\n  \"Wow\": \"An object!\"\n}"], ["{\n  \"Wow\": \"An object!\"\n}"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": []}}]]},
+    "135": {"values": [["nodes"], ["nodes"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "nodes", "description": "Execution date: ~date~.", "value": "nodes"}]}}]]},
+    "337": {"values": [["What is this image about?"], ["What is this image about?"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "What is this image about?", "description": "Execution date: ~date~.", "value": "What is this image about?"}]}}]]},
+    "338": {"values": [["State your name and tell me about your day!"], ["State your name and tell me about your day!"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "State your name and tell me about your day!", "description": "Execution date: ~date~.", "value": "State your name and tell me about your day!"}]}}]]},
+    "400": {"values": [["{\"green\": \""], ["{\"green\": \""]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "{\"green\": \"", "description": "Execution date: ~date~.", "value": "{\"green\": \""}]}}]]},
+    "401": {"values": [["{\"red\": \""], ["{\"red\": \""]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "{\"red\": \"", "description": "Execution date: ~date~.", "value": "{\"red\": \""}]}}]]},
+    "196": {"values": [["value1"], ["value1"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "value1", "description": "Execution date: ~date~.", "value": "value1"}]}}]]},
+    "470": {"values": [["\"}"], ["\"}"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "\"}", "description": "Execution date: ~date~.", "value": "\"}"}]}}]]}
+  }
+}
