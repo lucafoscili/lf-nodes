@@ -1,4 +1,6 @@
-from .contracts import CATEGORY, FUNCTION, Input
+from comfy_api.latest import io
+
+from .contracts import CATEGORY
 from .core import (
     append_declaration,
     build_switch_declaration,
@@ -6,6 +8,8 @@ from .core import (
     normalize_switch_body,
     normalize_state,
 )
+from ...utils.constants import Input
+from ...utils.node import JSON, lf_schema
 
 
 _DEFAULT_BODY = """{
@@ -19,31 +23,28 @@ _DEFAULT_BODY = """{
 }"""
 
 
-class LF_VNSwitch:
+class LF_VNSwitch(io.ComfyNode):
     """Preserve every authored route while selecting one fixture preview."""
 
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "state": (
-                    Input.LF_VN_STATE,
-                    {
-                        "forceInput": True,
-                        "tooltip": "Fixture state used only to preview route selection.",
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_VNSwitch", "VN Switch", CATEGORY,
+            inputs=[
+                io.Custom(Input.LF_VN_STATE).Input(
+                    "state",
+                    tooltip="Fixture state used only to preview route selection.",
+                    extra_dict={"forceInput": True},
                 ),
-                "switch_id": (
-                    Input.LF_ID,
-                    {
-                        "default": "",
-                        "lf_id_kind": "switch",
-                        "tooltip": "LF-owned persistent switch identity. Generated once by the authoring UI.",
-                    },
+                io.Custom(Input.LF_ID).Input(
+                    "switch_id",
+                    tooltip="LF-owned persistent switch identity. Generated once by the authoring UI.",
+                    extra_dict={"default": "", "lf_id_kind": "switch"},
                 ),
-                "switch_body": (
-                    Input.LF_TEXTAREA,
-                    {
+                io.Custom(Input.LF_TEXTAREA).Input(
+                    "switch_body",
+                    tooltip="One strict-JSON switch body containing ordered cases and an explicit fallback object or null.",
+                    extra_dict={
                         "default": _DEFAULT_BODY,
                         "lf_id_paths": [
                             {"path": "/cases/*", "kind": "switch-case"},
@@ -53,46 +54,42 @@ class LF_VNSwitch:
                             {"path": "/cases/*/targetSceneId", "kind": "scene"},
                             {"path": "/fallback/targetSceneId", "kind": "scene"},
                         ],
-                        "tooltip": "One strict-JSON switch body containing ordered cases and an explicit fallback object or null.",
                     },
                 ),
-            },
-            "optional": {
-                "graph": (
-                    Input.LF_VN_GRAPH,
-                    {
-                        "forceInput": True,
-                        "tooltip": "Existing declaration chain.",
-                    },
+                io.Custom(Input.LF_VN_GRAPH).Input(
+                    "graph",
+                    optional=True,
+                    tooltip="Existing declaration chain.",
+                    extra_dict={"forceInput": True},
                 ),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+            ],
+            outputs=[
+                io.Custom(Input.LF_VN_GRAPH).Output(
+                    display_name="graph",
+                    tooltip="Declaration chain retaining every switch case and explicit fallback."),
+                JSON.Output(display_name="selected_case",
+                            tooltip="Selected preview case, or an empty object when unmatched."),
+                io.Custom(Input.LF_REF).Output(
+                    display_name="target_scene_id",
+                    tooltip="Selected target scene reference, or an empty string when unmatched."),
+                JSON.Output(display_name="preview_report", tooltip="Machine-readable case evaluation trace."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Declaration chain retaining every switch case and explicit fallback.",
-        "Selected preview case, or an empty object when unmatched.",
-        "Selected target scene reference, or an empty string when unmatched.",
-        "Machine-readable case evaluation trace.",
-    )
-    RETURN_NAMES = ("graph", "selected_case", "target_scene_id", "preview_report")
-    RETURN_TYPES = (Input.LF_VN_GRAPH, Input.JSON, Input.LF_REF, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
-        state = normalize_state(kwargs.get("state"))
-        body = normalize_switch_body(kwargs.get("switch_body", "{}"))
+    @classmethod
+    def execute(cls, state, switch_id="", switch_body="{}", graph=None, **_) -> io.NodeOutput:
+        state = normalize_state(state)
+        body = normalize_switch_body(switch_body)
         declaration = build_switch_declaration(
-            switch_id=kwargs.get("switch_id", ""),
+            switch_id=switch_id,
             cases=body.get("cases"),
             fallback=body.get("fallback"),
-            source_node_id=kwargs.get("node_id"),
+            source_node_id=cls.hidden.unique_id,
         )
         selected, report = evaluate_switch(declaration, state)
-        graph = append_declaration(kwargs.get("graph"), declaration)
+        graph = append_declaration(graph, declaration)
         target_scene_id = selected["targetSceneId"] if selected else ""
-        return (graph, selected or {}, target_scene_id, report)
+        return io.NodeOutput(graph, selected or {}, target_scene_id, report)
 
 
 NODE_CLASS_MAPPINGS = {

@@ -1,47 +1,42 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_json_input
+from ...utils.node import JSON, lf_schema, tell
 
 # region LF_WriteJSON
-class LF_WriteJSON:
+class LF_WriteJSON(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "ui_widget": (Input.LF_TEXTAREA, {
-                    "default": "{}",
-                    "tooltip": "Write your JSON content here."
-                }),
-            },
-            "hidden": { "node_id": "UNIQUE_ID" }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_WriteJSON", "Write JSON", CATEGORY,
+            inputs=[
+                # Not ui_widget(): this one is the node's own input, required and with a tooltip.
+                io.Custom(Input.LF_TEXTAREA).Input("ui_widget", tooltip="Write your JSON content here.",
+                                                   extra_dict={"default": "{}"}),
+            ],
+            outputs=[
+                JSON.Output(display_name="json", tooltip="Parsed JSON value authored in the textarea."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Parsed JSON value authored in the textarea.",
-    )
-    RETURN_NAMES = ("json",)
-    RETURN_TYPES = (Input.JSON,)
+    @classmethod
+    def execute(cls, ui_widget, **_) -> io.NodeOutput:
+        ui_widget = normalize_json_input(ui_widget)
 
-    def on_exec(self, **kwargs: dict):
-        ui_widget: dict = normalize_json_input(kwargs.get("ui_widget", {}))
+        tell(cls, {"value": ui_widget})
 
-        safe_send_sync("writejson", {
-            "value": ui_widget,
-        }, kwargs.get("node_id"))
-
-        return (ui_widget,)
+        return io.NodeOutput(ui_widget)
 # endregion
 
 # region Mappings
 NODE_CLASS_MAPPINGS = {
-    "LF_WriteJSON": LF_WriteJSON
+    "LF_WriteJSON": LF_WriteJSON,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "LF_WriteJSON": "Write JSON"
+    "LF_WriteJSON": "Write JSON",
 }
 # endregion

@@ -1,43 +1,40 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from ._documents import unwrap_object
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
-
-class LF_GetKeyFromJSONByIndex:
+# region LF_GetKeyFromJSONByIndex
+class LF_GetKeyFromJSONByIndex(io.ComfyNode):
     """Select one key in object insertion order, without random selection."""
 
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "json_input": (Input.JSON, {"tooltip": "Object whose keys are read in insertion order."}),
-                "index": (Input.INTEGER, {
-                    "default": 0, "min": 0, "max": INT_MAX,
-                    "tooltip": "Zero-based key position: 0 selects the first key. Does not wrap.",
-                }),
-            },
-            "optional": {"ui_widget": (Input.LF_CODE, {"default": ""})},
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_GetKeyFromJSONByIndex", "Get Key From JSON by Index", CATEGORY,
+            inputs=[
+                JSON.Input("json_input", tooltip="Object whose keys are read in insertion order."),
+                io.Int.Input("index", default=0, min=0, max=INT_MAX,
+                             tooltip="Zero-based key position: 0 selects the first key. Does not wrap."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name="string",
+                                 tooltip="Key at the requested zero-based position in JSON insertion order."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = (Input.STRING,)
-    RETURN_NAMES = ("string",)
-    OUTPUT_IS_LIST = (False,)
-    OUTPUT_TOOLTIPS = ("Key at the requested zero-based position in JSON insertion order.",)
-
-    def on_exec(self, **kwargs):
-        target = normalize_json_input(kwargs.get("json_input"))
-        if isinstance(target, list) and len(target) == 1 and isinstance(target[0], dict):
-            target = target[0]
+    @classmethod
+    def execute(cls, json_input, index, **_) -> io.NodeOutput:
+        target = unwrap_object(normalize_json_input(json_input))
         if not isinstance(target, dict) or not target:
             raise ValueError("Get Key From JSON by Index requires a nonempty JSON object.")
         if any(not isinstance(key, str) for key in target):
             raise ValueError("JSON object keys must be strings.")
 
-        index = normalize_list_to_value(kwargs.get("index"))
+        index = normalize_list_to_value(index)
         if isinstance(index, bool) or not isinstance(index, int):
             raise ValueError("Index must be a zero-based integer.")
         if not 0 <= index < len(target):
@@ -45,9 +42,15 @@ class LF_GetKeyFromJSONByIndex:
 
         key = list(target)[index]
         payload = {"value": f"## Selected key (index {index})\n{key}"}
-        safe_send_sync("getkeyfromjsonbyindex", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (key,)}
+        return io.NodeOutput(key, ui=show(cls, payload))
+# endregion
 
+# region Mappings
+NODE_CLASS_MAPPINGS = {
+    "LF_GetKeyFromJSONByIndex": LF_GetKeyFromJSONByIndex,
+}
 
-NODE_CLASS_MAPPINGS = {"LF_GetKeyFromJSONByIndex": LF_GetKeyFromJSONByIndex}
-NODE_DISPLAY_NAME_MAPPINGS = {"LF_GetKeyFromJSONByIndex": "Get Key From JSON by Index"}
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "LF_GetKeyFromJSONByIndex": "Get Key From JSON by Index",
+}
+# endregion

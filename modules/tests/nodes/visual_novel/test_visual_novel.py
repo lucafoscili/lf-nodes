@@ -7,7 +7,6 @@ import json
 import pytest
 
 from modules.nodes.visual_novel.compile import LF_VNCompile
-from modules.nodes.visual_novel.contracts import Input
 from modules.nodes.visual_novel.core import (
     BUNDLE_SCHEMA,
     GRAPH_SCHEMA,
@@ -30,7 +29,9 @@ from modules.nodes.visual_novel.core import (
 from modules.nodes.visual_novel.scene_spec import LF_SceneSpec
 from modules.nodes.visual_novel.state import LF_VNState
 from modules.nodes.visual_novel.switch import LF_VNSwitch
+from modules.tests.page import heard  # noqa: F401 (fixtures)
 from modules.tests.run_node import run_node
+from modules.utils.constants import Input
 
 
 def _scene(
@@ -167,7 +168,8 @@ class TestStateAndPredicates:
         assert compile_inputs["selected_choice_id"][0] == Input.LF_REF
 
     def test_state_node_emits_a_neutral_versioned_envelope(self):
-        state, generic_json, serialized = LF_VNState().on_exec(
+        state, generic_json, serialized = run_node(
+            LF_VNState,
             fixture_id="fixture.curious",
             profile_ref="example.profile",
             state_body='{"trust":52,"markers":[]}',
@@ -188,7 +190,7 @@ class TestStateAndPredicates:
 
     def test_state_missing_fixture_id_fails_closed_with_structured_error(self):
         with pytest.raises(VNContractError) as error:
-            LF_VNState().on_exec(state_body='{"markers":[]}', node_id="9")
+            run_node(LF_VNState, state_body='{"markers":[]}', node_id="9")
 
         payload = error.value.payload
         assert payload["status"] == "blocked"
@@ -198,7 +200,8 @@ class TestStateAndPredicates:
     @pytest.mark.parametrize("bad_id", [None, 7, " fixture.curious "])
     def test_state_does_not_coerce_semantic_ids(self, bad_id):
         with pytest.raises(VNContractError) as error:
-            LF_VNState().on_exec(
+            run_node(
+                LF_VNState,
                 fixture_id=bad_id,
                 state_body='{"markers":[]}',
                 node_id="9",
@@ -212,7 +215,8 @@ class TestStateAndPredicates:
     @pytest.mark.parametrize("bad_ref", [None, 7, " example.profile "])
     def test_optional_profile_ref_only_accepts_exact_empty_string_as_absent(self, bad_ref):
         with pytest.raises(VNContractError) as error:
-            LF_VNState().on_exec(
+            run_node(
+                LF_VNState,
                 fixture_id="fixture.curious",
                 profile_ref=bad_ref,
                 state_body='{"markers":[]}',
@@ -222,7 +226,8 @@ class TestStateAndPredicates:
         assert error.value.payload["errors"][0]["path"] == "/profileId"
 
     def test_optional_profile_ref_is_not_required_or_fabricated(self):
-        state, _, _ = LF_VNState().on_exec(
+        state, _, _ = run_node(
+            LF_VNState,
             fixture_id="fixture.curious",
             state_body='{"markers":[]}',
             node_id="9",
@@ -362,7 +367,8 @@ class TestDeclarationsAndCompilation:
         fallback = {"id": "route.fallback", "targetSceneId": "scene.opening"}
 
         switch_body = json.dumps({"cases": cases, "fallback": fallback})
-        out_graph, selected, target, report = LF_VNSwitch().on_exec(
+        out_graph, selected, target, report = run_node(
+            LF_VNSwitch,
             graph=graph,
             state=state,
             switch_id="route.by-trust",
@@ -391,7 +397,8 @@ class TestDeclarationsAndCompilation:
     )
     def test_switch_body_requires_cases_and_explicit_fallback(self, switch_body):
         with pytest.raises(VNContractError) as error:
-            LF_VNSwitch().on_exec(
+            run_node(
+                LF_VNSwitch,
                 state=_state(),
                 switch_id="route.by-trust",
                 switch_body=switch_body,
@@ -404,7 +411,8 @@ class TestDeclarationsAndCompilation:
 
     def test_switch_missing_id_fails_closed_with_structured_error(self):
         with pytest.raises(VNContractError) as error:
-            LF_VNSwitch().on_exec(
+            run_node(
+                LF_VNSwitch,
                 state=_state(),
                 switch_body=json.dumps(
                     {
@@ -428,7 +436,8 @@ class TestDeclarationsAndCompilation:
     @pytest.mark.parametrize("bad_id", [None, 7, " route.by-trust "])
     def test_switch_does_not_coerce_semantic_ids(self, bad_id):
         with pytest.raises(VNContractError) as error:
-            LF_VNSwitch().on_exec(
+            run_node(
+                LF_VNSwitch,
                 state=_state(),
                 switch_id=bad_id,
                 switch_body=json.dumps(
@@ -685,7 +694,8 @@ class TestFixtureReplay:
         assert bundle["scenes"][0]["choices"][0]["id"] == "choice.answer"
 
     def test_compile_node_emits_bundle_preview_report_and_canonical_text(self):
-        result = LF_VNCompile().on_exec(
+        result = run_node(
+            LF_VNCompile,
             graph=_story_graph(),
             state=_state(52),
             workflow_id="example.signal",
@@ -701,6 +711,20 @@ class TestFixtureReplay:
         assert derived["schema"] == STATE_SCHEMA
         assert serialized == canonical_json(bundle)
         assert result["ui"]["lf_output"][0]["bundle"] == bundle
+
+    def test_compile_node_says_why_and_raises_when_the_graph_is_blocked(self, heard):
+        with pytest.raises(VNContractError):
+            run_node(LF_VNCompile,
+                graph={},
+                state=_state(),
+                workflow_id="",
+                entry_scene_id="",
+                node_id="99",
+            )
+
+        assert tuple(LF_VNCompile.RETURN_NAMES)[0] == "bundle"
+        assert [event for event, _ in heard] == ["lf-vncompile"]
+        assert "blocked" in heard[0][1]["value"]
 
 
 class TestOpaqueConsumerBoundary:

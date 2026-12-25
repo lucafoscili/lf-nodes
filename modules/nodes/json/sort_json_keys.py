@@ -1,77 +1,40 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ._documents import reorder_keys
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value, normalize_json_input
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_SortJSONKeys
-class LF_SortJSONKeys:
+class LF_SortJSONKeys(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "json_input": (Input.JSON, {
-                    "tooltip": "Input JSON object."
-                }),
-                "ascending": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Sort ascending (True) or descending (False)."
-                }),
-                "mutate_source": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Sorts the input JSON in place without creating a new dictionary as a copy."
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "JSON value with object keys sorted.",
-    )
-    RETURN_NAMES = ("json",)
-    RETURN_TYPES = (Input.JSON,)
-
-    def on_exec(self, **kwargs: dict):
-        json_input = normalize_json_input(kwargs.get("json_input"))
-        mutate_source: bool = normalize_list_to_value(kwargs.get("mutate_source"))
-        ascending: bool = normalize_list_to_value(kwargs.get("ascending"))
-
-        is_wrapped_single_dict = (
-            isinstance(json_input, list)
-            and len(json_input) == 1
-            and isinstance(json_input[0], dict)
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SortJSONKeys", "Sort JSON keys", CATEGORY,
+            inputs=[
+                JSON.Input("json_input", tooltip="Input JSON object."),
+                io.Boolean.Input("ascending", default=True, tooltip="Sort ascending (True) or descending (False)."),
+                io.Boolean.Input("mutate_source", default=False,
+                                 tooltip="Sorts the input JSON in place without creating a new dictionary as a copy."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                JSON.Output(display_name="json", tooltip="JSON value with object keys sorted."),
+            ],
+            is_output_node=True,
         )
 
-        target = json_input[0] if is_wrapped_single_dict else json_input
+    @classmethod
+    def execute(cls, json_input, ascending, mutate_source, **_) -> io.NodeOutput:
+        ascending = normalize_list_to_value(ascending)
 
-        if not isinstance(target, dict):
-            sorted_json = json_input
-        elif mutate_source:
-            items = {key: target[key] for key in target}
-            target.clear()
-            for key in sorted(items.keys(), reverse=not ascending):
-                target[key] = items[key]
-            sorted_json = json_input if is_wrapped_single_dict else target
-        else:
-            sorted_target = {
-                key: target[key] for key in sorted(target.keys(), reverse=not ascending)
-            }
-            sorted_json = [sorted_target] if is_wrapped_single_dict else sorted_target
+        sorted_json = reorder_keys(normalize_json_input(json_input), lambda keys: keys.sort(reverse=not ascending),
+                                   in_place=normalize_list_to_value(mutate_source))
 
-        safe_send_sync("sortjsonkeys", {
-            "value": sorted_json,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": sorted_json})
 
-        return (sorted_json,)
+        return io.NodeOutput(sorted_json)
 # endregion
 
 # region Mappings

@@ -165,7 +165,7 @@ What reaches `execute`:
 
 What a whole family shares is in its `__init__.py`: a filter with words of its own for its
 picture hands `filter_schema` an `image_tooltip`, one that takes lists `is_input_list=True`.
-What two or three nodes share is in a module beside them with a leading underscore
+What some of its nodes share is in a module beside them with a leading underscore
 (`filters/_inpaint.py`), as functions each of them calls for what it needs. A method they share
 stands in a plain class before `io.ComfyNode` among the bases, which each node still names
 itself (`LazySwitch` in `logic`).
@@ -177,7 +177,8 @@ A test changes in how it calls and where it listens, never in what it finds out:
   or the outputs alone as a tuple where the node has nothing in its `ui`.
 - What the page is sent is heard at the server, whichever API the node is written for: the
   `heard` fixture of `modules/tests/page.py`, and `previews` beside it for the pictures of a
-  compare widget. A test written so passes on the old code first and then on the new.
+  compare widget. A test written so passes on the old code first and then on the new. A
+  `unittest.TestCase` takes them through a fixture of its own, `@pytest.fixture(autouse=True)`.
 - The schema read in its older form holds lists where there were tuples, and the choices
   among the options: `tuple(LF_MyNode.RETURN_TYPES)`,
   `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`, and `hidden` as

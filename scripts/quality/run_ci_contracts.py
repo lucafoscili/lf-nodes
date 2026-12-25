@@ -102,6 +102,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/json/test_get_key_from_json_by_index.py",
     "modules/tests/nodes/json/test_get_random_key_from_json.py",
     "modules/tests/nodes/json/test_get_value_from_json.py",
+    "modules/tests/nodes/json/test_reorder_json_keys.py",
     "modules/tests/nodes/json/test_string_to_json_contract.py",
     "modules/tests/nodes/llm/test_gemini_node.py",
     "modules/tests/nodes/llm/test_h3_prompt_maker.py",

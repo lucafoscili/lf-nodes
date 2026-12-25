@@ -1,96 +1,62 @@
+import random
+
 from itertools import product
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Tuple
+
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ._documents import unwrap_object
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_JSONPromptCombinator
-class LF_JSONPromptCombinator:
+class LF_JSONPromptCombinator(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "json_input": (Input.JSON, {
-                    "tooltip": "Hierarchical JSON of prompt parts."
-                }),
-            },
-            "optional": {
-                "separator": (Input.STRING, {
-                    "default": ", ",
-                    "tooltip": "Separator between merged parts."
-                }),
-                "include_keys": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Include path keys before each leaf."
-                }),
-                "full_path_keys": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "If true and include_keys, use full path; else only last key."
-                }),
-                "generate_root_prompts": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Include standalone root-level direct string leaves."
-                }),
-                "dedupe": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Remove duplicate final prompts."
-                }),
-                "max_combinations": (Input.INTEGER, {
-                    "default": 5000,
-                    "min": 1,
-                    "max": 200000,
-                    "tooltip": "Safety cap."
-                }),
-                "shuffle": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Randomize order (after generation, before limiting)."
-                }),
-                "limit": (Input.INTEGER, {
-                    "default": 0,
-                    "min": 0,
-                    "tooltip": "If > 0, limit number of prompts after processing."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_JSONPromptCombinator", "JSON Prompt Combinator", CATEGORY,
+            inputs=[
+                JSON.Input("json_input", tooltip="Hierarchical JSON of prompt parts."),
+                io.String.Input("separator", default=", ", optional=True, tooltip="Separator between merged parts."),
+                io.Boolean.Input("include_keys", default=False, optional=True,
+                                 tooltip="Include path keys before each leaf."),
+                io.Boolean.Input("full_path_keys", default=False, optional=True,
+                                 tooltip="If true and include_keys, use full path; else only last key."),
+                io.Boolean.Input("generate_root_prompts", default=False, optional=True,
+                                 tooltip="Include standalone root-level direct string leaves."),
+                io.Boolean.Input("dedupe", default=True, optional=True, tooltip="Remove duplicate final prompts."),
+                io.Int.Input("max_combinations", default=5000, min=1, max=200000, optional=True,
+                             tooltip="Safety cap."),
+                io.Boolean.Input("shuffle", default=False, optional=True,
+                                 tooltip="Randomize order (after generation, before limiting)."),
+                io.Int.Input("limit", default=0, min=0, optional=True,
+                             tooltip="If > 0, limit number of prompts after processing."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Combined prompt string."),
+                io.String.Output(display_name="string_list", tooltip="List of combined prompt strings.",
+                                 is_output_list=True),
+                io.Int.Output(display_name="count", tooltip="Number of prompts generated."),
+                JSON.Output(display_name="json", tooltip="JSON representation of all prompts."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True, False, False)
-    OUTPUT_TOOLTIPS = (
-        "Combined prompt string.",
-        "List of combined prompt strings.",
-        "Number of prompts generated.",
-        "JSON representation of all prompts."
-    )
-    RETURN_NAMES = ("string", "string_list", "count", "json")
-    RETURN_TYPES = (Input.STRING, Input.STRING, Input.INTEGER, Input.JSON)
-
-    def on_exec(self, **kwargs: Any) -> Tuple[str, List[str], int, Dict[str, str]]:
-        json_input_raw: Union[Dict[str, Any], List[Any]] = normalize_json_input(kwargs.get("json_input", {}))
-        if (
-            isinstance(json_input_raw, list)
-            and len(json_input_raw) == 1
-            and isinstance(json_input_raw[0], dict)
-        ):
-            json_input = json_input_raw[0]
-        else:
-            json_input = json_input_raw
-        separator: str = normalize_list_to_value(kwargs.get("separator", ", "))
-        include_keys: bool = bool(normalize_list_to_value(kwargs.get("include_keys", False)))
-        full_path_keys: bool = bool(normalize_list_to_value(kwargs.get("full_path_keys", False)))
-        generate_root_prompts: bool = bool(normalize_list_to_value(kwargs.get("generate_root_prompts", True)))
-        dedupe: bool = bool(normalize_list_to_value(kwargs.get("dedupe", True)))
-        max_combinations: int = int(normalize_list_to_value(kwargs.get("max_combinations", 5000)))
-        shuffle_flag: bool = bool(normalize_list_to_value(kwargs.get("shuffle", False)))
-        limit: int = int(normalize_list_to_value(kwargs.get("limit", 0)))
+    # A prompt that leaves generate_root_prompts out gets True, though the widget starts at False.
+    @classmethod
+    def execute(cls, json_input, separator=", ", include_keys=False, full_path_keys=False, generate_root_prompts=True,
+                dedupe=True, max_combinations=5000, shuffle=False, limit=0, **_) -> io.NodeOutput:
+        json_input = unwrap_object(normalize_json_input(json_input))
+        separator = normalize_list_to_value(separator)
+        include_keys = bool(normalize_list_to_value(include_keys))
+        full_path_keys = bool(normalize_list_to_value(full_path_keys))
+        generate_root_prompts = bool(normalize_list_to_value(generate_root_prompts))
+        dedupe = bool(normalize_list_to_value(dedupe))
+        max_combinations = int(normalize_list_to_value(max_combinations))
+        shuffle_flag = bool(normalize_list_to_value(shuffle))
+        limit = int(normalize_list_to_value(limit))
 
         def collect_leaves(node: Any, path: List[str]) -> List[Tuple[str, List[str]]]:
             leaves: List[Tuple[str, List[str]]] = []
@@ -108,7 +74,7 @@ class LF_JSONPromptCombinator:
         if not isinstance(json_input, dict):
             prompts: List[str] = [str(json_input)]
             flat_json: Dict[str, str] = {str(i): p for i, p in enumerate(prompts)}
-            return ("\n".join(prompts), prompts, len(prompts), flat_json)
+            return io.NodeOutput("\n".join(prompts), prompts, len(prompts), flat_json)
 
         top_level_keys = list(json_input.keys())
 
@@ -186,8 +152,7 @@ class LF_JSONPromptCombinator:
             combinations = deduped
 
         if shuffle_flag:
-            from random import shuffle
-            shuffle(combinations)
+            random.shuffle(combinations)
 
         if limit > 0:
             combinations = combinations[:limit]
@@ -245,11 +210,9 @@ class LF_JSONPromptCombinator:
 
 """
 
-        safe_send_sync("jsonpromptcombinator", {
-            "value": log_markdown,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": log_markdown})
 
-        return ("\n".join(combinations), combinations, count, flat_json)
+        return io.NodeOutput("\n".join(combinations), combinations, count, flat_json)
 # endregion
 
 # region Mappings

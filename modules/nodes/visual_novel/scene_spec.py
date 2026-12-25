@@ -1,11 +1,12 @@
 from comfy_api.latest import io
 
-from .contracts import CATEGORY, Input
+from .contracts import CATEGORY
 from .core import (
     append_declaration,
     build_scene_declaration,
     normalize_scene_body,
 )
+from ...utils.constants import Input
 from ...utils.node import JSON, lf_schema
 
 

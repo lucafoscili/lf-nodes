@@ -1,85 +1,42 @@
 import random
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from ._documents import reorder_keys
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.logic import normalize_list_to_value, normalize_json_input
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_ShuffleJSONKeys
-class LF_ShuffleJSONKeys:
+class LF_ShuffleJSONKeys(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "json_input": (Input.JSON, {
-                    "tooltip": "Input JSON object."
-                }),
-                "mutate_source": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Shuffles the input JSON in place without creating a new dictionary as a copy."
-                }),
-                "seed": (Input.INTEGER, {
-                    "default": 0,
-                    "min": 0,
-                    "max": INT_MAX,
-                    "tooltip": "Seed for the random shuffle."
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "JSON value with object keys shuffled.",
-    )
-    RETURN_NAMES = ("json",)
-    RETURN_TYPES = (Input.JSON,)
-
-    def on_exec(self, **kwargs: dict):
-        json_input = normalize_json_input(kwargs.get("json_input"))
-        mutate_source: bool = normalize_list_to_value(kwargs.get("mutate_source"))
-        seed: int = normalize_list_to_value(kwargs.get("seed"))
-
-        random.seed(seed)
-
-        is_wrapped_single_dict = (
-            isinstance(json_input, list)
-            and len(json_input) == 1
-            and isinstance(json_input[0], dict)
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ShuffleJSONKeys", "Shuffle JSON keys", CATEGORY,
+            inputs=[
+                JSON.Input("json_input", tooltip="Input JSON object."),
+                io.Boolean.Input("mutate_source", default=False,
+                                 tooltip="Shuffles the input JSON in place without creating a new dictionary as a copy."),
+                io.Int.Input("seed", default=0, min=0, max=INT_MAX, tooltip="Seed for the random shuffle."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                JSON.Output(display_name="json", tooltip="JSON value with object keys shuffled."),
+            ],
+            is_output_node=True,
         )
 
-        target = json_input[0] if is_wrapped_single_dict else json_input
+    @classmethod
+    def execute(cls, json_input, mutate_source, seed, **_) -> io.NodeOutput:
+        random.seed(normalize_list_to_value(seed))
 
-        if not isinstance(target, dict):
-            shuffled_json = json_input
-        elif mutate_source:
-            items = {key: target[key] for key in target}
-            target.clear()
-            keys = list(items.keys())
-            random.shuffle(keys)
-            for key in keys:
-                target[key] = items[key]
-            shuffled_json = json_input if is_wrapped_single_dict else target
-        else:
-            keys = list(target.keys())
-            random.shuffle(keys)
-            shuffled_target = {key: target[key] for key in keys}
-            shuffled_json = [shuffled_target] if is_wrapped_single_dict else shuffled_target
+        shuffled_json = reorder_keys(normalize_json_input(json_input), random.shuffle,
+                                     in_place=normalize_list_to_value(mutate_source))
 
-        safe_send_sync("shufflejsonkeys", {
-            "value": shuffled_json,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": shuffled_json})
 
-        return (shuffled_json,)
+        return io.NodeOutput(shuffled_json)
 # endregion
 
 # region Mappings

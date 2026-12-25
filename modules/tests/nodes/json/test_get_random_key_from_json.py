@@ -1,27 +1,5 @@
 import random
-import sys
-import types
 import unittest
-from pathlib import Path
-from unittest.mock import MagicMock, patch
-
-
-REPO_ROOT = Path(__file__).resolve().parents[4]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-folder_paths_mock = MagicMock()
-folder_paths_mock.models_dir = "."
-sys.modules.setdefault("folder_paths", folder_paths_mock)
-sys.modules.setdefault("torch", MagicMock())
-
-helpers_package = types.ModuleType("modules.utils.helpers")
-helpers_package.__path__ = [str(REPO_ROOT / "modules" / "utils" / "helpers")]
-sys.modules.setdefault("modules.utils.helpers", helpers_package)
-
-ui_mock = MagicMock()
-ui_mock.prepare_model_dataset = MagicMock(return_value={})
-sys.modules.setdefault("modules.utils.helpers.ui", ui_mock)
 
 from modules.nodes.json.get_random_key_from_json import (
     JSON_SAFE_SEED_MAX,
@@ -32,6 +10,7 @@ from modules.nodes.json.get_random_key_from_json import (
     MAX_WEIGHT,
     select_weighted_key,
 )
+from modules.tests.run_node import run_node
 
 
 class TestGetRandomKeyFromJSON(unittest.TestCase):
@@ -39,8 +18,7 @@ class TestGetRandomKeyFromJSON(unittest.TestCase):
         target = {"first": "", "second": "", "third": ""}
         expected = random.Random(42).choice(list(target.keys()))
 
-        with patch("modules.nodes.json.get_random_key_from_json.safe_send_sync"):
-            actual = LF_GetRandomKeyFromJSON().on_exec(seed=42, json_input=target)
+        actual = run_node(LF_GetRandomKeyFromJSON, seed=42, json_input=target)
 
         self.assertEqual(actual, (expected,))
         optional = LF_GetRandomKeyFromJSON.INPUT_TYPES()["optional"]
@@ -51,13 +29,13 @@ class TestGetRandomKeyFromJSON(unittest.TestCase):
         target = {"braid hairstyle": 1, "high ponytail hairstyle": 10}
         expected_legacy = random.Random(17).choice(list(target.keys()))
 
-        with patch("modules.nodes.json.get_random_key_from_json.safe_send_sync"):
-            legacy = LF_GetRandomKeyFromJSON().on_exec(seed=17, json_input=target)
-            weighted = LF_GetRandomKeyFromJSON().on_exec(
-                seed=17,
-                json_input=target,
-                selection_mode=WEIGHTED_SELECTION_MODE,
-            )
+        legacy = run_node(LF_GetRandomKeyFromJSON, seed=17, json_input=target)
+        weighted = run_node(
+            LF_GetRandomKeyFromJSON,
+            seed=17,
+            json_input=target,
+            selection_mode=WEIGHTED_SELECTION_MODE,
+        )
 
         self.assertEqual(legacy, (expected_legacy,))
         self.assertEqual(weighted, ("high ponytail hairstyle",))

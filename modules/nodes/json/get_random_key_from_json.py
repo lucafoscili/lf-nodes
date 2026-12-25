@@ -1,10 +1,13 @@
 import hashlib
 import random
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from ._documents import unwrap_object
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.logic import normalize_list_to_value, normalize_json_input
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 
 LEGACY_SELECTION_MODE = "uniform_legacy"
@@ -71,65 +74,40 @@ def select_weighted_key(seed: int, target: dict) -> str:
     raise WeightedKeySelectionError("weighted JSON selection did not resolve")
 
 # region LF_GetRandomKeyFromJSON
-class LF_GetRandomKeyFromJSON:
+class LF_GetRandomKeyFromJSON(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "seed": (Input.INTEGER, {
-                    "default": 0,
-                    "min": 0,
-                    "max": INT_MAX,
-                    "tooltip": "The seed for the random pick."
-                }),
-                "json_input": (Input.JSON, {
-                    "tooltip": "JSON object from which a random key will be picked."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_GetRandomKeyFromJSON", "Get Random Key From JSON", CATEGORY,
+            inputs=[
+                io.Int.Input("seed", default=0, min=0, max=INT_MAX, tooltip="The seed for the random pick."),
+                JSON.Input("json_input", tooltip="JSON object from which a random key will be picked."),
+                ui_widget(Input.LF_CODE, ""),
                 # Kept after the existing ui_widget so old workflow widget
                 # arrays retain their historical positions on load.
-                "selection_mode": (Input.COMBO, {
-                    "default": LEGACY_SELECTION_MODE,
-                    "options": [LEGACY_SELECTION_MODE, WEIGHTED_SELECTION_MODE],
-                    "tooltip": "Legacy mode preserves insertion-order random.choice. Weighted mode treats positive integer JSON values as weights."
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Randomly selected key from JSON.",
-    )
-    RETURN_NAMES = ("string",)
-    RETURN_TYPES = (Input.STRING,)
-
-    def on_exec(self, **kwargs: dict):
-        seed: int = normalize_list_to_value(kwargs.get("seed"))
-        json_input = normalize_json_input(kwargs.get("json_input"))
-
-        is_wrapped_single_dict = (
-            isinstance(json_input, list)
-            and len(json_input) == 1
-            and isinstance(json_input[0], dict)
+                io.Combo.Input(
+                    "selection_mode",
+                    options=[LEGACY_SELECTION_MODE, WEIGHTED_SELECTION_MODE],
+                    default=LEGACY_SELECTION_MODE,
+                    optional=True,
+                    tooltip="Legacy mode preserves insertion-order random.choice. Weighted mode treats positive integer JSON values as weights.",
+                ),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Randomly selected key from JSON."),
+            ],
         )
 
-        target = json_input[0] if is_wrapped_single_dict else json_input
+    @classmethod
+    def execute(cls, seed, json_input, selection_mode=LEGACY_SELECTION_MODE, **_) -> io.NodeOutput:
+        seed = normalize_list_to_value(seed)
+        target = unwrap_object(normalize_json_input(json_input))
 
         if not isinstance(target, dict) or not target:
-            safe_send_sync("getrandomkeyfromjson", {
-                "value": "**Warning**: JSON input does not contain any keys.",
-            }, kwargs.get("node_id"))
-            return ("",)
+            tell(cls, {"value": "**Warning**: JSON input does not contain any keys."})
+            return io.NodeOutput("")
 
-        selection_mode = normalize_list_to_value(kwargs.get("selection_mode", LEGACY_SELECTION_MODE))
+        selection_mode = normalize_list_to_value(selection_mode)
         if selection_mode == LEGACY_SELECTION_MODE:
             # This is intentionally the exact historical behavior.  Existing
             # LoRA Tester buckets use empty-string values and remain unchanged.
@@ -141,11 +119,9 @@ class LF_GetRandomKeyFromJSON:
         else:
             raise ValueError("Unsupported random-key selection mode")
 
-        safe_send_sync("getrandomkeyfromjson", {
-            "value": f"## Selected key\n{selected_key}\n\n## Content:\n{target.get(selected_key)}",
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": f"## Selected key\n{selected_key}\n\n## Content:\n{target.get(selected_key)}"})
 
-        return (selected_key,)
+        return io.NodeOutput(selected_key)
 # endregion
 
 # region Mappings

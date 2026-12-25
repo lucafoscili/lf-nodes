@@ -1,52 +1,33 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_json_input
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_DisplayJSON
-class LF_DisplayJSON:
+class LF_DisplayJSON(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "json_input": (Input.JSON, {
-                    "tooltip": "JSON object to display."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_DisplayJSON", "Display JSON", CATEGORY,
+            inputs=[
+                JSON.Input("json_input", tooltip="JSON object to display."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                JSON.Output(display_name="json", tooltip="Pass-through JSON object."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Pass-through JSON object.",
-    )
-    RETURN_NAMES = ("json",)
-    RETURN_TYPES = (Input.JSON,)
+    @classmethod
+    def execute(cls, json_input, **_) -> io.NodeOutput:
+        json_input = normalize_json_input(json_input)
 
-    def on_exec(self, **kwargs: dict):
-        json_input: dict = normalize_json_input(kwargs.get("json_input"))
+        tell(cls, {"value": json_input})
 
-        safe_send_sync("displayjson", {
-            "value": json_input,
-        }, kwargs.get("node_id"))
-
-        return {
-            "ui": {
-                "lf_output": [{
-                    "json": json_input
-                }],
-            },
-            "result": (json_input,)
-        }
+        return io.NodeOutput(json_input, ui={"lf_output": [{"json": json_input}]})
 # endregion
 
 # region Mappings
