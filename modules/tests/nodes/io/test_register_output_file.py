@@ -29,7 +29,7 @@ helpers.__path__ = [str(REPO_ROOT / "modules" / "utils" / "helpers")]
 comfy_helpers = sys.modules.setdefault(
     "modules.utils.helpers.comfy", types.ModuleType("modules.utils.helpers.comfy")
 )
-comfy_helpers.safe_send_sync = lambda *_args, **_kwargs: None
+comfy_helpers.safe_send_sync = getattr(comfy_helpers, "safe_send_sync", lambda *_args, **_kwargs: None)
 comfy_helpers.get_comfy_dir = getattr(comfy_helpers, "get_comfy_dir", lambda _kind: ".")
 comfy_helpers.resolve_filepath = getattr(
     comfy_helpers,
