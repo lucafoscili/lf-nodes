@@ -1,40 +1,38 @@
 from __future__ import annotations
 
 from modules.nodes.image import view_svgs
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 from modules.utils.constants import Input
 
 
 def test_view_svgs_preserves_first_raw_input_and_extracts_every_svg(
-    monkeypatch,
+    heard,
 ) -> None:
-    events: list[tuple[str, dict, object]] = []
-    monkeypatch.setattr(
-        view_svgs,
-        "safe_send_sync",
-        lambda event, payload, node_id: events.append((event, payload, node_id)),
-    )
     first_raw = b"prefix<svg id='first'>one</svg>suffix"
     second_raw = "before<svg id='second'>two</svg>after"
 
-    response = view_svgs.LF_ViewSVGs().on_exec(
+    response = run_node(
+        view_svgs.LF_ViewSVGs,
         svg=[first_raw, second_raw],
-        node_id=["svg-node"],
+        node_id="svg-node",
     )
     result = response["result"]
 
-    assert view_svgs.LF_ViewSVGs.RETURN_TYPES == (Input.STRING, Input.STRING)
-    assert view_svgs.LF_ViewSVGs.RETURN_NAMES == ("svg", "svg_list")
-    assert view_svgs.LF_ViewSVGs.OUTPUT_IS_LIST == (False, True)
+    assert tuple(view_svgs.LF_ViewSVGs.RETURN_TYPES) == (Input.STRING, Input.STRING)
+    assert tuple(view_svgs.LF_ViewSVGs.RETURN_NAMES) == ("svg", "svg_list")
+    assert tuple(view_svgs.LF_ViewSVGs.OUTPUT_IS_LIST) == (False, True)
     assert result == (
         first_raw.decode("utf-8"),
         ["<svg id='first'>one</svg>", "<svg id='second'>two</svg>"],
     )
     assert isinstance(result[0], str)
     assert isinstance(result[1], list)
-    assert response["ui"]["lf_output"][0] is events[0][1]
-    assert events == [
+    [payload] = response["ui"]["lf_output"]
+    assert heard == [("lf-viewsvgs", {**payload, "node": "svg-node"})]
+    assert heard == [
         (
-            "viewsvgs",
+            "lf-viewsvgs",
             {
                 "dataset": {
                     "nodes": [
@@ -58,7 +56,7 @@ def test_view_svgs_preserves_first_raw_input_and_extracts_every_svg(
                     "slot-0": "<svg id='first'>one</svg>",
                     "slot-1": "<svg id='second'>two</svg>",
                 },
+                "node": "svg-node",
             },
-            ["svg-node"],
         )
     ]

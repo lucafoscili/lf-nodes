@@ -1,60 +1,45 @@
-import io
+from io import BytesIO
+
 import torch
 
 from PIL import Image
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.conversion import pil_to_tensor, tensor_to_pil
 from ...utils.helpers.logic import normalize_input_image, normalize_input_list, normalize_output_image
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 # region LF_MultipleImageResizeForWeb
-class LF_MultipleImageResizeForWeb:
+class LF_MultipleImageResizeForWeb(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "type": "IMAGE",
-                    "tooltip": "List of images to process."
-                }),
-                "file_name": (Input.STRING, {
-                    "forceInput": True,
-                    "tooltip": "Corresponding list of file names for the images."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_TREE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_MultipleImageResizeForWeb", "Multiple image resize for Web", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="List of images to process.", extra_dict={"type": "IMAGE"}),
+                io.String.Input("file_name", force_input=True, tooltip="Corresponding list of file names for the images."),
+                ui_widget(Input.LF_TREE),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Resized image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of resized image tensors.", is_output_list=True),
+                io.String.Output(display_name="name", tooltip="First generated file name."),
+                io.String.Output(display_name="name_list", tooltip="List of all generated file names.",
+                                 is_output_list=True),
+                io.String.Output(display_name="names_with_dir", tooltip="Names with directory.", is_output_list=True),
+                JSON.Output(display_name="dataset", tooltip="Dataset information for visualization."),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False, True, True, False)
-    OUTPUT_TOOLTIPS = (
-        "Resized image tensor.",
-        "List of resized image tensors.",
-        "First generated file name.",
-        "List of all generated file names.",
-        "Names with directory.",
-        "Dataset information for visualization."
-    )
-    RETURN_NAMES = ("image", "image_list", "name", "name_list", "names_with_dir", "dataset")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.STRING, Input.STRING, Input.STRING, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        file_name: list[str] = normalize_input_list(kwargs.get("file_name"))
+    @classmethod
+    def execute(cls, image, file_name, **_) -> io.NodeOutput:
+        image = normalize_input_image(image)
+        file_name = normalize_input_list(file_name)
 
         nodes: list[dict] = []
-        dataset: dict = { "nodes": nodes }
 
         output_file_names: list[str] = []
         output_file_names_with_dir: list[str] = []
@@ -78,7 +63,7 @@ class LF_MultipleImageResizeForWeb:
 
             img = tensor_to_pil(img)
 
-            img_byte_arr = io.BytesIO()
+            img_byte_arr = BytesIO()
 
             try:
                 image_format = 'PNG' if original_extension not in ['jpeg', 'jpg', 'png', 'webp'] else original_extension.upper()
@@ -110,7 +95,7 @@ class LF_MultipleImageResizeForWeb:
 
                 resized_image = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
 
-                img_byte_arr = io.BytesIO()
+                img_byte_arr = BytesIO()
                 resized_image.save(img_byte_arr, format='WEBP', quality=60)
                 img_byte_arr = img_byte_arr.getvalue()
 
@@ -126,22 +111,20 @@ class LF_MultipleImageResizeForWeb:
 
             nodes.append(rootNode)
 
-        payload = {"dataset": dataset}
-        safe_send_sync("multipleimageresizeforweb", payload, kwargs.get("node_id"))
+        dataset = {"nodes": nodes}
+        ui = show(cls, {"dataset": dataset})
 
         image_batch, image_list = normalize_output_image(output_images)
 
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (
-                image_batch[0],
-                image_list,
-                output_file_names[0],
-                output_file_names,
-                output_file_names_with_dir,
-                dataset,
-            ),
-        }
+        return io.NodeOutput(
+            image_batch[0],
+            image_list,
+            output_file_names[0],
+            output_file_names,
+            output_file_names_with_dir,
+            dataset,
+            ui=ui,
+        )
 # endregion
 
 # region Mappings

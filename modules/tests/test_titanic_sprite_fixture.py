@@ -8,6 +8,8 @@ import pytest
 import torch
 
 from modules.nodes.image import clean_loop_cutout, palette_map, pixeloe_pixelize
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 from modules.tests.titanic_specimen import assert_named_values, case as manifest_case, generator, single, widgets
 from modules.utils.helpers.ui import generated_preview
 
@@ -15,10 +17,8 @@ SPRITE = generator("sprite")
 
 
 @pytest.fixture(autouse=True)
-def preview_root(monkeypatch, tmp_path):
+def preview_root(monkeypatch, tmp_path, heard):
     monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
-    for module in (clean_loop_cutout, palette_map, pixeloe_pixelize):
-        monkeypatch.setattr(module, "safe_send_sync", lambda *_args: None)
 
 
 def empty(identifier):
@@ -59,13 +59,13 @@ def test_specimen_settings_produce_the_case_expectations():
     assert [frame["subjectPixels"] for frame in cleaning["frames"]] == [figure_pixels] * SPRITE.FRAMES
     assert int((cleaned[..., 3] > 0.5).sum()) == figure_pixels * SPRITE.FRAMES
 
-    outputs["716"] = pixeloe_pixelize.LF_PixelOE().on_exec(image=[cleaned], **widgets(716))
+    outputs["716"] = run_node(pixeloe_pixelize.LF_PixelOE, image=[cleaned], **widgets(716))
     sprites, _, pixelized = outputs["716"]["result"][:3]
     heights = {item["output"]["height"] for item in pixelized["images"]}
     assert len(pixelized["images"]) == SPRITE.FRAMES and len(heights) == 1
 
     palette = composited(717, 718, 719)
-    outputs["720"] = palette_map.LF_PaletteMap().on_exec(image=[sprites], palette=[palette], **widgets(720))
+    outputs["720"] = run_node(palette_map.LF_PaletteMap, image=[sprites], palette=[palette], **widgets(720))
     mapped = outputs["720"]["result"][2]
     assert mapped["paletteColours"] == 2
     assert all(item["opaque"] > 0 and set(item["indices"]) <= {0, 1} for item in mapped["images"])

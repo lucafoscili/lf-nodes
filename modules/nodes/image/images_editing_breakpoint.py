@@ -1,8 +1,8 @@
-import torch
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import get_current_client_id, safe_send_sync
+from ...utils.constants import Input
+from ...utils.helpers.comfy import get_current_client_id
 from ...utils.helpers.editing import (
     EditingSession,
     apply_editor_config_to_dataset,
@@ -17,99 +17,78 @@ from ...utils.helpers.logic import (
     normalize_output_image,
 )
 from ...utils.helpers.temp_cache import TempFileCache
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_ImagesEditingBreakpoint
-class LF_ImagesEditingBreakpoint:
-    def __init__(self):
-        self._temp_cache = TempFileCache()
+class LF_ImagesEditingBreakpoint(io.ComfyNode):
+    _temp_caches: dict[str, TempFileCache] = {}  # one for each node of a graph: what its last run left goes at its next
 
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Batch of images."
-                }),
-            },
-            "optional": {
-                "model": (Input.MODEL, {
-                    "tooltip": "Optional diffusion model reused by inpaint edits."
-                }),
-                "clip": (Input.CLIP, {
-                    "tooltip": "Optional CLIP encoder reused by inpaint edits."
-                }),
-                "vae": (Input.VAE, {
-                    "tooltip": "Optional VAE reused by inpaint edits."
-                }),
-                "positive_conditioning": (Input.CONDITIONING, {
-                    "tooltip": "Optional positive conditioning to reuse during inpaint edits."
-                }),
-                "negative_conditioning": (Input.CONDITIONING, {
-                    "tooltip": "Optional negative conditioning to reuse during inpaint edits."
-                }),
-                "wd14_tagger": (Input.TAGGER, {
-                    "tooltip": "Optional WD14 tagger (HF or ONNX) reused by inpaint edits."
-                }),
-                "config": (Input.JSON, {
-                    "tooltip": "Optional image editor configuration JSON (navigation/defaults/selection)."
-                }),
-                "ui_widget": (Input.LF_IMAGE_EDITOR, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ImagesEditingBreakpoint", "Images editing breakpoint", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Batch of images."),
+                io.Model.Input("model", optional=True, tooltip="Optional diffusion model reused by inpaint edits."),
+                io.Clip.Input("clip", optional=True, tooltip="Optional CLIP encoder reused by inpaint edits."),
+                io.Vae.Input("vae", optional=True, tooltip="Optional VAE reused by inpaint edits."),
+                io.Conditioning.Input("positive_conditioning", optional=True,
+                                      tooltip="Optional positive conditioning to reuse during inpaint edits."),
+                io.Conditioning.Input("negative_conditioning", optional=True,
+                                      tooltip="Optional negative conditioning to reuse during inpaint edits."),
+                io.Custom(Input.TAGGER).Input("wd14_tagger", optional=True,
+                                              tooltip="Optional WD14 tagger (HF or ONNX) reused by inpaint edits."),
+                JSON.Input("config", optional=True,
+                           tooltip="Optional image editor configuration JSON (navigation/defaults/selection)."),
+                ui_widget(Input.LF_IMAGE_EDITOR),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Edited image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of edited image tensors.", is_output_list=True),
+                io.Image.Output(display_name="orig_image", tooltip="Original image tensor."),
+                io.Image.Output(display_name="orig_image_list", tooltip="List of original image tensors.",
+                                is_output_list=True),
+                JSON.Output(display_name="config",
+                            tooltip="Image editor configuration JSON (navigation/defaults/selection)."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True, False, True, False)
-    OUTPUT_TOOLTIPS = (
-        "Edited image tensor.",
-        "List of edited image tensors.",
-        "Original image tensor.",
-        "List of original image tensors.",
-        "Image editor configuration JSON (navigation/defaults/selection).",
-    )
-    RETURN_NAMES = ("image", "image_list", "orig_image", "orig_image_list", "config")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.IMAGE, Input.IMAGE, Input.JSON)
+    @classmethod
+    def execute(cls, image, model=None, clip=None, vae=None, positive_conditioning=None, negative_conditioning=None,
+                wd14_tagger=None, config=None, ui_widget=None, **_) -> io.NodeOutput:
+        node_id = cls.hidden.unique_id
+        temp_cache = cls._temp_caches.setdefault(node_id, TempFileCache())
+        temp_cache.cleanup()
 
-    def on_exec(self, **kwargs):
-        self._temp_cache.cleanup()
-
-        node_id = kwargs.get("node_id")
         session = EditingSession(
             node_id=node_id,
-            temp_cache=self._temp_cache,
+            temp_cache=temp_cache,
             owner_client_id=get_current_client_id(),
         )
 
-        model_value = normalize_list_to_value(kwargs.get("model"))
-        clip_value = normalize_list_to_value(kwargs.get("clip"))
-        vae_value = normalize_list_to_value(kwargs.get("vae"))
+        model_value = normalize_list_to_value(model)
+        clip_value = normalize_list_to_value(clip)
+        vae_value = normalize_list_to_value(vae)
 
-        positive_conditioning_value = normalize_conditioning(kwargs.get("positive_conditioning"))
-        negative_conditioning_value = normalize_conditioning(kwargs.get("negative_conditioning"))
+        positive_conditioning_value = normalize_conditioning(positive_conditioning)
+        negative_conditioning_value = normalize_conditioning(negative_conditioning)
 
-        wd14_tagger_value = normalize_list_to_value(kwargs.get("wd14_tagger"))
+        wd14_tagger_value = normalize_list_to_value(wd14_tagger)
 
-        config_raw = kwargs.get("config")
         try:
-            config_value = normalize_json_input(config_raw) if config_raw is not None else None
+            config_value = normalize_json_input(config) if config is not None else None
         except TypeError:
             config_value = None
 
-        ui_state_raw = kwargs.get("ui_widget")
         try:
-            ui_state_value = normalize_json_input(ui_state_raw) if ui_state_raw is not None else None
+            ui_state_value = normalize_json_input(ui_widget) if ui_widget is not None else None
         except TypeError:
             ui_state_value = None
 
         if config_value is None and isinstance(ui_state_value, dict):
             config_value = build_editor_config_from_dataset(ui_state_value)
 
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
+        image = normalize_input_image(image)
         if isinstance(config_value, dict) and "image_entries" in config_value:
             normalize_editor_image_entries(config_value["image_entries"], len(image))
 
@@ -132,13 +111,7 @@ class LF_ImagesEditingBreakpoint:
         )
 
         try:
-            safe_send_sync(
-                "imageseditingbreakpoint",
-                {
-                    "value": dataset.get("context_id"),
-                },
-                node_id,
-            )
+            tell(cls, {"value": dataset.get("context_id")})
             dataset = session.wait_for_completion(dataset)
         except Exception:
             session.cleanup(dataset)
@@ -152,7 +125,7 @@ class LF_ImagesEditingBreakpoint:
         finally:
             session.cleanup(dataset)
 
-        return (edited_batch_list[0], edited_image_list, batch_list[0], image_list, config_out)
+        return io.NodeOutput(edited_batch_list[0], edited_image_list, batch_list[0], image_list, config_out)
 # endregion
 
 # region Mappings

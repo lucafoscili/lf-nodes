@@ -1,115 +1,70 @@
-import torch
-
 from PIL import ImageFilter
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.conversion import pil_to_tensor, tensor_to_pil
 from ...utils.helpers.logic import normalize_input_image, normalize_input_list, normalize_list_to_value, normalize_output_image
 from ...utils.helpers.ui import create_cached_masonry_node
+from ...utils.node import lf_schema, show, ui_widget
 
 # region LF_BlurImages
-class LF_BlurImages:
+class LF_BlurImages(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "List of images to blur."
-                }),
-                "blur_percentage": (Input.FLOAT, {
-                    "default": 0.25,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "0% Blur: No blur applied, the image remains as-is. 100% Blur: Maximum blur applied based on the image's dimensions, which would result in a highly blurred (almost unrecognizable) image."
-                }),
-            },
-            "optional": {
-                "file_name": (Input.STRING, {
-                    "forceInput": True,
-                    "tooltip": "Corresponding list of file names for the images."
-                }),
-                "ui_widget": (Input.LF_MASONRY, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_BlurImages", "Blur images", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="List of images to blur."),
+                io.Float.Input("blur_percentage", default=0.25, min=0.0, max=1.0, step=0.05,
+                               tooltip="0% Blur: No blur applied, the image remains as-is. 100% Blur: Maximum blur applied based on the image's dimensions, which would result in a highly blurred (almost unrecognizable) image."),
+                io.String.Input("file_name", optional=True, force_input=True,
+                                tooltip="Corresponding list of file names for the images."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Image tensor with blur effect applied."),
+                io.Image.Output(display_name="image_list", tooltip="List of image tensors with blur effect applied.",
+                                is_output_list=True),
+                io.String.Output(display_name="file_name", tooltip="Corresponding list of file names for the images.",
+                                 is_output_list=True),
+                io.Int.Output(display_name="count", tooltip="Total number of images processed."),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, True, False)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with blur effect applied.",
-        "List of image tensors with blur effect applied.",
-        "Corresponding list of file names for the images.",
-        "Total number of images processed."
-    )
-    RETURN_NAMES = ("image", "image_list", "file_name", "count")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.STRING, Input.INTEGER)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        blur_percentage: float = normalize_list_to_value(kwargs.get("blur_percentage"))
-        file_name: list[str] = normalize_input_list(kwargs.get("file_name"))
-
-        blurred_images = []
-        blurred_file_names = []
-
-        nodes = []
-        dataset = { "nodes": nodes }
+    @classmethod
+    def execute(cls, image, blur_percentage, file_name=None, **_) -> io.NodeOutput:
+        image = normalize_input_image(image)
+        blur_percentage = normalize_list_to_value(blur_percentage)
+        file_name = normalize_input_list(file_name)
 
         if file_name and len(file_name) != len(image):
             raise ValueError(
                 "file_name must contain exactly one name for each input image."
             )
 
+        blurred_images = []
+        blurred_file_names = []
+        cells: list[dict] = []
         for index, img in enumerate(image):
-            if file_name:
-                split_name = file_name[index].rsplit('.', 1)
-                if len(split_name) == 2:
-                    base_name, _ = split_name
-                else:
-                    base_name = split_name[0]
-            else:
-                base_name = ""
+            base_name = file_name[index].rsplit('.', 1)[0] if file_name else ""
 
             pil_image = tensor_to_pil(img)
-
-            width, height = pil_image.size
-            min_dimension = min(width, height)
-            adjusted_blur_radius: float = blur_percentage * (min_dimension / 10)
-
-            blurred_image = pil_image.filter(ImageFilter.GaussianBlur(adjusted_blur_radius))
-
-            blurred_tensor = pil_to_tensor(blurred_image)
-            blurred_images.append(blurred_tensor)
+            radius = blur_percentage * (min(pil_image.size) / 10)
+            blurred = pil_to_tensor(pil_image.filter(ImageFilter.GaussianBlur(radius)))
+            blurred_images.append(blurred)
 
             filename_prefix = f"{base_name}_Blur"
-            nodes.append(
-                create_cached_masonry_node(
-                    blurred_tensor,
-                    index=index,
-                    label=filename_prefix or f"Blurred image {index + 1}",
-                )
+            cells.append(
+                create_cached_masonry_node(blurred, index=index, label=filename_prefix or f"Blurred image {index + 1}")
             )
-
             blurred_file_names.append(filename_prefix)
 
         image_batch, image_list = normalize_output_image(blurred_images)
 
-        payload = {"dataset": dataset}
-        safe_send_sync("blurimages", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (image_batch[0], image_list, blurred_file_names, len(image_list)),
-        }
+        return io.NodeOutput(image_batch[0], image_list, blurred_file_names, len(image_list),
+                             ui=show(cls, {"dataset": {"nodes": cells}}))
 # endregion
 
 # region Mappings

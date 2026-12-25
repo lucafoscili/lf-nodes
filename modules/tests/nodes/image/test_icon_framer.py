@@ -5,6 +5,8 @@ import torch
 
 from modules.nodes.image import icon_framer as icon_framer_module
 from modules.nodes.image.icon_framer import LF_IconFramer, frame_icon
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 
 
 def _subject(height: int = 96, width: int = 128) -> tuple[torch.Tensor, torch.Tensor]:
@@ -20,12 +22,12 @@ def _subject(height: int = 96, width: int = 128) -> tuple[torch.Tensor, torch.Te
 def test_schema_is_published_as_list_mode_with_four_outputs() -> None:
     schema = LF_IconFramer.INPUT_TYPES()
     assert list(schema["required"])[:2] == ["image", "mask"]
-    assert schema["required"]["backdrop"][0] == icon_framer_module.BACKDROPS
+    assert schema["required"]["backdrop"][1]["options"] == list(icon_framer_module.BACKDROPS)
     assert "ui_widget" in schema["optional"]
     assert LF_IconFramer.INPUT_IS_LIST is True
-    assert LF_IconFramer.RETURN_NAMES == ("master", "master_list", "icon", "icon_list")
-    assert LF_IconFramer.RETURN_TYPES == ("IMAGE", "IMAGE", "IMAGE", "IMAGE")
-    assert LF_IconFramer.OUTPUT_IS_LIST == (False, True, False, True)
+    assert tuple(LF_IconFramer.RETURN_NAMES) == ("master", "master_list", "icon", "icon_list")
+    assert tuple(LF_IconFramer.RETURN_TYPES) == ("IMAGE", "IMAGE", "IMAGE", "IMAGE")
+    assert tuple(LF_IconFramer.OUTPUT_IS_LIST) == (False, True, False, True)
 
 
 def test_subject_is_centred_and_fills_the_inner_square() -> None:
@@ -91,19 +93,16 @@ def test_empty_mask_and_bad_colour_fail_loud() -> None:
         frame_icon(image, mask[:, :10])
 
 
-def test_on_exec_pairs_images_with_one_shared_mask_and_sends_the_compare(monkeypatch) -> None:
-    sent = []
-    monkeypatch.setattr(icon_framer_module, "safe_send_sync", lambda event, payload, node_id: sent.append((event, payload, node_id)))
+def test_on_exec_pairs_images_with_one_shared_mask_and_sends_the_compare(monkeypatch, heard) -> None:
     monkeypatch.setattr(icon_framer_module, "create_cached_compare_node", lambda before, after, index: {"id": f"image_{index + 1}"})
     image, mask = _subject()
-    result = LF_IconFramer().on_exec(
-        image=[image, image.clone()], mask=[mask], master_size=[64], icon_size=[16], node_id=["7"],
+    result = run_node(
+        LF_IconFramer, image=[image, image.clone()], mask=[mask], master_size=[64], icon_size=[16], node_id="7",
     )
     master, master_list, icon, icon_list = result["result"]
     assert master.shape == (2, 64, 64, 3)
     assert icon.shape == (2, 16, 16, 3)
     assert len(master_list) == 2 and len(icon_list) == 2
-    assert sent[0][0] == "iconframer"
-    assert sent[0][2] == "7"
-    assert result["ui"]["lf_output"] == [sent[0][1]]
-    assert [node["id"] for node in sent[0][1]["dataset"]["nodes"]] == ["image_1", "image_2"]
+    [payload] = result["ui"]["lf_output"]
+    assert heard == [("lf-iconframer", {**payload, "node": "7"})]
+    assert [node["id"] for node in payload["dataset"]["nodes"]] == ["image_1", "image_2"]

@@ -7,6 +7,8 @@ import pytest
 import torch
 
 from modules.nodes.image import side_by_side as side_by_side_module
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 
 
 def _solid(
@@ -171,8 +173,8 @@ def test_incompatible_batches_and_invalid_inputs_fail_closed() -> None:
 def test_node_publishes_durable_masonry_history_without_requiring_widget(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
+    heard,
 ) -> None:
-    node = side_by_side_module.LF_SideBySide()
     saved_paths = []
 
     def cache_generated_preview(image):
@@ -184,22 +186,17 @@ def test_node_publishes_durable_masonry_history_without_requiring_widget(
             url=f"/view?filename={path.name}&type=input&subfolder=preview",
         )
 
-    sent = []
     monkeypatch.setattr(
         side_by_side_module,
         "cache_generated_preview",
         cache_generated_preview,
     )
-    monkeypatch.setattr(
-        side_by_side_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-
-    response = node.on_exec(
+    response = run_node(
+        side_by_side_module.LF_SideBySide,
         image_a=_solid(3, 2, (1.0, 0.0, 0.0)),
         image_b=_solid(3, 2, (0.0, 1.0, 0.0, 0.5), batch=2),
         gap_px=1,
+        node_id="side-node",
     )
 
     composite = response["result"][0]
@@ -213,7 +210,7 @@ def test_node_publishes_durable_masonry_history_without_requiring_widget(
         "type=input" in node["cells"]["lfImage"]["lfValue"]
         for node in dataset["nodes"]
     )
-    assert sent == [("sidebyside", {"dataset": dataset}, None)]
+    assert heard == [("lf-sidebyside", {"dataset": dataset, "node": "side-node"})]
     assert len(saved_paths) == 2
     for path in saved_paths:
         with Image.open(path) as preview:
@@ -234,14 +231,16 @@ def test_public_schema_and_mapping_remain_generic() -> None:
         "label_b",
     }
     assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {
+        "unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",),
+    }
     assert side_by_side_module.LF_SideBySide.INPUT_IS_LIST is True
-    assert side_by_side_module.LF_SideBySide.RETURN_TYPES == ("IMAGE", "IMAGE")
-    assert side_by_side_module.LF_SideBySide.RETURN_NAMES == (
+    assert tuple(side_by_side_module.LF_SideBySide.RETURN_TYPES) == ("IMAGE", "IMAGE")
+    assert tuple(side_by_side_module.LF_SideBySide.RETURN_NAMES) == (
         "image",
         "image_list",
     )
-    assert side_by_side_module.LF_SideBySide.OUTPUT_IS_LIST == (False, True)
+    assert tuple(side_by_side_module.LF_SideBySide.OUTPUT_IS_LIST) == (False, True)
     assert side_by_side_module.NODE_CLASS_MAPPINGS == {
         "LF_SideBySide": side_by_side_module.LF_SideBySide,
     }

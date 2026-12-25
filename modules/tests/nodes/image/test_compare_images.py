@@ -4,6 +4,8 @@ import pytest
 import torch
 
 from modules.nodes.image import compare_images as compare_module
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 from modules.utils.helpers.ui import create_compare_node
 
 
@@ -24,10 +26,9 @@ def test_titled_compare_cells_keep_visible_selector_labels():
 def test_compare_images_publishes_history_dataset_and_preserves_rgba(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
+    heard,
 ) -> None:
-    node = compare_module.LF_CompareImages()
     cached_pairs = []
-    sent = []
 
     def create_cached_compare(before, after, *, index):
         cached_pairs.append((before.clone(), after.clone(), index))
@@ -42,15 +43,10 @@ def test_compare_images_publishes_history_dataset_and_preserves_rgba(
         "create_cached_compare_node",
         create_cached_compare,
     )
-    monkeypatch.setattr(
-        compare_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-
     before = torch.rand(1, 7, 5, 4)
     after = torch.rand(1, 12, 9, 4)
-    response = node.on_exec(
+    response = run_node(
+        compare_module.LF_CompareImages,
         image_before=before,
         image_after=after,
         node_id="compare-node",
@@ -63,7 +59,7 @@ def test_compare_images_publishes_history_dataset_and_preserves_rgba(
     assert dataset["nodes"][0]["cells"]["lfImage_after"]["lfValue"].startswith(
         "/view?"
     )
-    assert sent == [("compareimages", {"dataset": dataset}, "compare-node")]
+    assert heard == [("lf-compareimages", {"dataset": dataset, "node": "compare-node"})]
     assert len(cached_pairs) == 1
     cached_before, cached_after, cached_index = cached_pairs[0]
     assert cached_index == 0
@@ -74,10 +70,9 @@ def test_compare_images_publishes_history_dataset_and_preserves_rgba(
 def test_compare_images_rejects_mismatched_batches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    node = compare_module.LF_CompareImages()
-
     with pytest.raises(ValueError, match="same length"):
-        node.on_exec(
+        run_node(
+            compare_module.LF_CompareImages,
             image_before=torch.rand(2, 8, 8, 3),
             image_after=torch.rand(1, 8, 8, 3),
         )

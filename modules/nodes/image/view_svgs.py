@@ -1,43 +1,33 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
 from ...utils.helpers.logic.split_svgs import split_svgs
+from ...utils.node import lf_schema, show, ui_widget
 
 # region LF_ViewSVGs
-class LF_ViewSVGs:
+class LF_ViewSVGs(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "svg": (Input.STRING, {
-                    "tooltip": "A string containing one or more <svg>...</svg> blocks concatenated together."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ViewSVGs", "View SVGs", CATEGORY,
+            inputs=[
+                io.String.Input("svg", tooltip="A string containing one or more <svg>...</svg> blocks concatenated together."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.String.Output(display_name="svg", tooltip="Pass-through SVG string."),
+                io.String.Output(display_name="svg_list", tooltip="List of pass-through SVG strings.",
+                                 is_output_list=True),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Pass-through SVG string.",
-        "List of pass-through SVG strings.",
-    )
-    RETURN_NAMES = ("svg", "svg_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        raw = normalize_list_to_value(kwargs.get("svg"))
+    @classmethod
+    def execute(cls, svg, **_) -> io.NodeOutput:
+        raw = normalize_list_to_value(svg)
         if isinstance(raw, bytes):
             try:
                 svg_string = raw.decode("utf-8")
@@ -46,37 +36,14 @@ class LF_ViewSVGs:
         else:
             svg_string = str(raw or "")
 
-        svg_blocks = split_svgs(kwargs.get("svg"))
+        svg_blocks = split_svgs(svg)
 
-        nodes: list[dict] = []
-        for index, _ in enumerate(svg_blocks):
-            slot_name = f"slot-{index}"
-            nodes.append({
-                "cells": {
-                    "lfSlot": {
-                        "shape": "slot",
-                        "value": slot_name
-                    }
-                },
-                "id": str(index),
-                "value": str(index)
-            })
+        slot_names = [f"slot-{index}" for index in range(len(svg_blocks))]
+        cells = [{"cells": {"lfSlot": {"shape": "slot", "value": name}}, "id": str(index), "value": str(index)}
+                 for index, name in enumerate(slot_names)]
+        payload = {"dataset": {"nodes": cells}, "slot_map": dict(zip(slot_names, svg_blocks))}
 
-        dataset: dict = { "nodes": nodes }
-
-        slot_names = [f"slot-{i}" for i in range(len(svg_blocks))]
-        slot_map = { name: block for name, block in zip(slot_names, svg_blocks) }
-
-        payload = {
-            "dataset": dataset,
-            "slot_map": slot_map,
-        }
-        safe_send_sync("viewsvgs", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (svg_string, svg_blocks),
-        }
+        return io.NodeOutput(svg_string, svg_blocks, ui=show(cls, payload))
 # endregion
 
 # region Mappings

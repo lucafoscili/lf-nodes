@@ -4,6 +4,7 @@ import pytest
 import torch
 
 from modules.nodes.image import lut_application
+from modules.tests.run_node import run_node
 from modules.utils.constants import (
     BLUE_CHANNEL_ID,
     GREEN_CHANNEL_ID,
@@ -44,7 +45,6 @@ def _identity_lut_dataset(image_count: int = 1) -> dict:
 
 
 def _patch_lut_preview(monkeypatch) -> None:
-    monkeypatch.setattr(lut_application, "safe_send_sync", lambda *_args: None)
     monkeypatch.setattr(
         lut_application,
         "create_cached_compare_node",
@@ -66,7 +66,8 @@ def test_lut_application_changes_only_rgb_on_rgba_input(monkeypatch) -> None:
     _patch_lut_preview(monkeypatch)
 
     assert lut_application.LF_LUTApplication.INPUT_IS_LIST is True
-    response = lut_application.LF_LUTApplication().on_exec(
+    response = run_node(
+        lut_application.LF_LUTApplication,
         image=[image],
         strength=[1.0],
         lut_dataset=[dataset],
@@ -83,7 +84,8 @@ def test_lut_application_broadcasts_one_lut_across_an_image_batch(monkeypatch) -
     images = torch.rand((3, 4, 5, 3), dtype=torch.float32)
     _patch_lut_preview(monkeypatch)
 
-    response = lut_application.LF_LUTApplication().on_exec(
+    response = run_node(
+        lut_application.LF_LUTApplication,
         image=[images],
         strength=[1.0],
         lut_dataset=[_identity_lut_dataset()],
@@ -111,7 +113,8 @@ def test_lut_application_pairs_exact_per_image_luts(monkeypatch) -> None:
     ]
     _patch_lut_preview(monkeypatch)
 
-    response = lut_application.LF_LUTApplication().on_exec(
+    response = run_node(
+        lut_application.LF_LUTApplication,
         image=[images],
         strength=[1.0],
         lut_dataset=[dataset],
@@ -131,7 +134,8 @@ def test_lut_application_rejects_partial_lut_cardinality(monkeypatch) -> None:
         ValueError,
         match="one value to broadcast or exactly 3 values; got 2",
     ):
-        lut_application.LF_LUTApplication().on_exec(
+        run_node(
+            lut_application.LF_LUTApplication,
             image=[images],
             strength=[1.0],
             lut_dataset=[_identity_lut_dataset(2)],

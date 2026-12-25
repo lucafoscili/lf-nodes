@@ -13,6 +13,7 @@ from modules.nodes.image.view_images import LF_ViewImages
 from modules.nodes.motion import motion_to_video
 from modules.nodes.motion.motion_to_video import LF_MotionToVideo
 from modules.tests.nodes.motion.still_mannequin import SOLE, StillBody, still_motion
+from modules.tests.run_node import run_node
 from modules.utils.constants import Input
 from modules.utils.helpers.motion import render
 from modules.utils.helpers.motion.format import JOINT_NAMES, POSE_WIDTHS, read_motion, write_motion
@@ -671,6 +672,6 @@ def test_the_node_shows_the_floor_in_its_widget_and_its_frames_in_view_images(mo
     shown = []
     monkeypatch.setattr("modules.nodes.image.view_images.create_cached_masonry_node",
                         lambda image, index, label: shown.append(image) or {"id": str(index), "value": label})
-    LF_ViewImages().on_exec(image=response["result"][2])
+    run_node(LF_ViewImages, image=response["result"][2])
     assert len(shown) == 3
     torch.testing.assert_close(torch.cat([image.reshape(1, 192, 256, 3) for image in shown]), response["result"][1])

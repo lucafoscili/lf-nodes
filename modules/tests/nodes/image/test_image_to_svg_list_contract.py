@@ -4,6 +4,8 @@ import numpy as np
 import torch
 
 from modules.nodes.image import image_to_svg
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 
 
 def test_image_to_svg_published_schema_is_unchanged() -> None:
@@ -12,7 +14,7 @@ def test_image_to_svg_published_schema_is_unchanged() -> None:
     # and order independently of the constants used by the implementation.
     schema = {
         section: {
-            name: declaration if isinstance(declaration, str) else (
+            name: declaration if section == "hidden" else (
                 declaration[0],
                 {key: value for key, value in declaration[1].items() if key != "tooltip"},
             )
@@ -23,40 +25,44 @@ def test_image_to_svg_published_schema_is_unchanged() -> None:
     expected = {
         "required": {
             "image": ("IMAGE", {}),
-            "preset": (
-                ["max_quality", "high_quality", "balanced", "max_speed", "custom"],
-                {"default": "max_quality"},
-            ),
+            "preset": ("COMBO", {
+                "default": "max_quality", "multiselect": False,
+                "options": ["max_quality", "high_quality", "balanced", "max_speed", "custom"],
+            }),
         },
         "optional": {
             "mask": ("MASK", {}),
             "advanced_config": ("JSON", {"default": {}}),
-            "render_mode": (["preset", "fill", "stroke", "both"], {"default": "preset"}),
-            "fill_color": ("STRING", {"default": ""}),
-            "stroke_color": ("STRING", {"default": ""}),
-            "background_color": ("STRING", {"default": ""}),
+            "render_mode": ("COMBO", {
+                "default": "preset", "multiselect": False, "options": ["preset", "fill", "stroke", "both"],
+            }),
+            "fill_color": ("STRING", {"default": "", "multiline": False}),
+            "stroke_color": ("STRING", {"default": "", "multiline": False}),
+            "background_color": ("STRING", {"default": "", "multiline": False}),
             "stroke_width": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.1}),
-            "size_mode": (["preset", "responsive", "fixed"], {"default": "preset"}),
-            "viewbox": ("STRING", {"default": ""}),
+            "size_mode": ("COMBO", {
+                "default": "preset", "multiselect": False, "options": ["preset", "responsive", "fixed"],
+            }),
+            "viewbox": ("STRING", {"default": "", "multiline": False}),
             "ui_widget": ("LF_COMPARE", {"default": {}}),
         },
-        "hidden": {"node_id": "UNIQUE_ID"},
+        "hidden": {"unique_id": ("UNIQUE_ID",)},
     }
     assert schema == expected
     assert list(schema) == list(expected)
     for section in expected:
         assert list(schema[section]) == list(expected[section])
     assert image_to_svg.NODE_CLASS_MAPPINGS == {"LF_ImageToSVG": node}
-    assert node.RETURN_TYPES == ("STRING", "STRING", "IMAGE", "IMAGE", "STRING", "STRING")
-    assert node.RETURN_NAMES == ("svg", "svg_list", "image", "image_list", "palette", "palette_list")
-    assert node.OUTPUT_IS_LIST == (False, True, False, True, False, True)
+    assert tuple(node.RETURN_TYPES) == ("STRING", "STRING", "IMAGE", "IMAGE", "STRING", "STRING")
+    assert tuple(node.RETURN_NAMES) == ("svg", "svg_list", "image", "image_list", "palette", "palette_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, True, False, True, False, True)
     assert node.INPUT_IS_LIST is True
     assert getattr(node, "OUTPUT_NODE", False) is False
-    assert node.FUNCTION == "on_exec"
 
 
 def test_image_to_svg_owns_image_mask_pairing_in_true_list_mode(
     monkeypatch,
+    heard,
 ) -> None:
     images = torch.stack(
         (
@@ -77,9 +83,8 @@ def test_image_to_svg_owns_image_mask_pairing_in_true_list_mode(
         "create_cached_compare_node",
         lambda *_args, **_kwargs: {"id": "compare"},
     )
-    monkeypatch.setattr(image_to_svg, "safe_send_sync", lambda *_args: None)
-
-    response = image_to_svg.LF_ImageToSVG().on_exec(
+    response = run_node(
+        image_to_svg.LF_ImageToSVG,
         image=[images],
         mask=[masks],
         preset=["max_speed"],

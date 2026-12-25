@@ -16,6 +16,9 @@ import pytest
 import torch
 from PIL import Image
 
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
+
 
 _TOKEN_A = "a" * 32
 _TOKEN_B = "b" * 32
@@ -1538,12 +1541,12 @@ def test_wait_for_completion_fails_when_session_dataset_disappears() -> None:
 
 def test_breakpoint_derives_owner_from_execution_and_ignores_widget_spoof(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     breakpoint_module = importlib.import_module(
         "modules.nodes.image.images_editing_breakpoint"
     )
     captured: dict[str, object] = {}
-    sent: list[tuple] = []
 
     class _Session:
         def __init__(self, **kwargs) -> None:
@@ -1581,14 +1584,9 @@ def test_breakpoint_derives_owner_from_execution_and_ignores_widget_spoof(
         "get_current_client_id",
         lambda: "server-owner",
     )
-    monkeypatch.setattr(
-        breakpoint_module,
-        "safe_send_sync",
-        lambda *args: sent.append(args),
-    )
-
     image = torch.zeros((1, 2, 2, 4), dtype=torch.float32)
-    result = breakpoint_module.LF_ImagesEditingBreakpoint().on_exec(
+    result = run_node(
+        breakpoint_module.LF_ImagesEditingBreakpoint,
         image=image,
         node_id="463",
         ui_widget={"owner_client_id": "ui-spoof", "recovery_client_id": "legacy"},
@@ -1598,11 +1596,10 @@ def test_breakpoint_derives_owner_from_execution_and_ignores_widget_spoof(
     assert "owner_client_id" not in captured["dataset"]
     # The breakpoint holds its graph while its editor runs: its model filters may run beside its prompt.
     assert captured["register"]["holds_graph"] is True
-    assert sent == [
+    assert heard == [
         (
-            "imageseditingbreakpoint",
-            {"value": "exact-context"},
-            "463",
+            "lf-imageseditingbreakpoint",
+            {"value": "exact-context", "node": "463"},
         )
     ]
     assert result[0].shape == (1, 2, 2, 4)

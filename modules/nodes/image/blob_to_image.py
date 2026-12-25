@@ -1,35 +1,17 @@
-import io
 import re
 
+from io import BytesIO
 from PIL import Image
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.conversion import pil_to_tensor
 from ...utils.helpers.logic import normalize_list_to_value, normalize_output_image
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_BlobToImage
-class LF_BlobToImage:
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "file_blob": (Input.FILE_BLOB, {
-                    "tooltip": "Raw byte blob, e.g. from LF_LoadFileOnce"
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
+class LF_BlobToImage(io.ComfyNode):
     EMBEDDED_FORMATS = [
         {"name": "PNG",  "header": b"\x89PNG\r\n\x1a\n", "footer": b"\xAE\x42\x60\x82"},
         {"name": "JPEG","header": b"\xff\xd8\xff",      "footer": b"\xff\xd9"},
@@ -41,22 +23,31 @@ class LF_BlobToImage:
         {"name": "HEIF", "header": b"ftypheic",         "length_offset": -4, "length_size": 4, "length_endian": "big"},
         {"name": "HEVC", "header": b"ftyphevc",         "length_offset": -4, "length_size": 4, "length_endian": "big"},
     ]
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with blob-to-image conversion applied.",
-        "List of image tensors with blob-to-image conversion applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
 
-    def on_exec(self, **kwargs: dict):
-        blob = normalize_list_to_value(kwargs.get("file_blob"))
+    @classmethod
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_BlobToImage", "Blob to Image", CATEGORY,
+            inputs=[
+                io.Custom(Input.FILE_BLOB).Input("file_blob", tooltip="Raw byte blob, e.g. from LF_LoadFileOnce"),
+                ui_widget(Input.LF_CODE),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Image tensor with blob-to-image conversion applied."),
+                io.Image.Output(display_name="image_list",
+                                tooltip="List of image tensors with blob-to-image conversion applied.",
+                                is_output_list=True),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, file_blob, **_) -> io.NodeOutput:
+        blob = normalize_list_to_value(file_blob)
         size_bytes = len(blob) if blob else 0
         log_lines = [f"- **Blob Size**: {size_bytes} bytes"]
 
         try:
-            pil_img = Image.open(io.BytesIO(blob))
+            pil_img = Image.open(BytesIO(blob))
             log_lines += [
                 f"- **Detected Format**: {pil_img.format}",
                 f"- **Original Mode**: {pil_img.mode}",
@@ -73,7 +64,7 @@ class LF_BlobToImage:
 
         hidden_tensors = []
 
-        for fmt in self.EMBEDDED_FORMATS:
+        for fmt in cls.EMBEDDED_FORMATS:
             headers = fmt.get("headers") or [fmt.get("header")]
             for hdr in headers:
                 if not hdr:
@@ -102,7 +93,7 @@ class LF_BlobToImage:
                         slice_start = start + fmt.get("length_offset", 0) if fmt.get("length_offset", 0) < 0 else start
                         chunk = blob[slice_start:end]
                         try:
-                            img_hidden = Image.open(io.BytesIO(chunk)).convert("RGB")
+                            img_hidden = Image.open(BytesIO(chunk)).convert("RGB")
                             hidden_tensors.append(pil_to_tensor(img_hidden))
                             log_lines.append(f"- **Found {fmt['name']} @ offset {start}**")
                         except Exception:
@@ -131,11 +122,9 @@ class LF_BlobToImage:
 
         image_batch, image_list = normalize_output_image(all_tensors)
 
-        safe_send_sync("blobtoimage", {
-            "value": log_md
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": log_md})
 
-        return (image_batch[0], image_list)
+        return io.NodeOutput(image_batch[0], image_list)
 # endregion
 
 # region Mappings

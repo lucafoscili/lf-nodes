@@ -1,100 +1,56 @@
 import re
 
 from PIL import Image
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.conversion import hex_to_tuple, pil_to_tensor
 from ...utils.helpers.logic import normalize_input_list, normalize_output_image
 from ...utils.helpers.ui import create_cached_masonry_node
+from ...utils.node import lf_schema, show, ui_widget
 
 # region LF_EmptyImage
-class LF_EmptyImage:
+class LF_EmptyImage(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "width": (Input.INTEGER, {
-                    "default": 1024,
-                    "min": 64,
-                    "max": 8192,
-                    "step": 64,
-                    "tooltip": "Width of the empty image."
-                }),
-                "height": (Input.INTEGER, {
-                    "default": 512,
-                    "min": 1,
-                    "max": 4096,
-                    "step": 1,
-                    "tooltip": "Height of the empty image."
-                }),
-                "color": (Input.STRING, {
-                    "default": "000000",
-                    "tooltip": "Color of the empty image. Format: RRGGBB (hexadecimal)."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_EmptyImage", "Empty image", CATEGORY,
+            inputs=[
+                io.Int.Input("width", default=1024, min=64, max=8192, step=64, tooltip="Width of the empty image."),
+                io.Int.Input("height", default=512, min=1, max=4096, step=1, tooltip="Height of the empty image."),
+                io.String.Input("color", default="000000",
+                                tooltip="Color of the empty image. Format: RRGGBB (hexadecimal)."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Generated empty image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of generated empty image tensors.",
+                                is_output_list=True),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Generated empty image tensor.",
-        "List of generated empty image tensors."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        width: list[int] = normalize_input_list(kwargs.get("width"))
-        height: list[int] = normalize_input_list(kwargs.get("height"))
-        color: list[int] = normalize_input_list(kwargs.get("color"))
-
-        nodes: list[dict] = []
-        dataset: dict = { "nodes": nodes }
+    @classmethod
+    def execute(cls, width, height, color, **_) -> io.NodeOutput:
+        width, height, color = map(normalize_input_list, (width, height, color))
 
         if len(width) != len(height) or len(width) != len(color):
             raise ValueError("Width, height, and color lists must have the same length.")
 
+        cells: list[dict] = []
         empty_images = []
-
-        for w, h, c in zip(width, height, color):
+        for index, (w, h, c) in enumerate(zip(width, height, color)):
             if not isinstance(c, str) or not re.fullmatch(r"[0-9A-Fa-f]{6}", c):
                 raise ValueError("Color must be a hexadecimal string in the format RRGGBB.")
 
-            rgb = hex_to_tuple(c)
-            pil_image = Image.new("RGB", (w, h), rgb)
-            empty_image_tensor = pil_to_tensor(pil_image)
-
-            nodes.append(
-                create_cached_masonry_node(
-                    empty_image_tensor,
-                    index=len(empty_images),
-                    label=f"{w}×{h} #{c.upper()}",
-                )
-            )
-
-            empty_images.append(empty_image_tensor)
+            empty_image = pil_to_tensor(Image.new("RGB", (w, h), hex_to_tuple(c)))
+            cells.append(create_cached_masonry_node(empty_image, index=index, label=f"{w}×{h} #{c.upper()}"))
+            empty_images.append(empty_image)
 
         image_batch, image_list = normalize_output_image(empty_images)
 
-        payload = {"dataset": dataset}
-        safe_send_sync("emptyimage", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (image_batch[0], image_list),
-        }
+        return io.NodeOutput(image_batch[0], image_list, ui=show(cls, {"dataset": {"nodes": cells}}))
 # endregion
 
 # region Mappings

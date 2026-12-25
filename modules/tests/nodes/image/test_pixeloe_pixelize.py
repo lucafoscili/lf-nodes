@@ -32,6 +32,8 @@ if "comfy.samplers" not in sys.modules:
     sys.modules["comfy.samplers"] = comfy_samplers
 
 from modules.nodes.image import pixeloe_pixelize as node_module
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch import pixeloe_pixelize as pixelize_module
 
 
@@ -58,9 +60,8 @@ def stub_pixeloe(monkeypatch: pytest.MonkeyPatch) -> _StubPixelOE:
 
 
 @pytest.fixture
-def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
+def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path, heard):
     saved = []
-    sent = []
 
     def cache_generated_preview(image, **_kwargs):
         path = tmp_path / f"preview_{len(saved)}.png"
@@ -70,12 +71,7 @@ def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
         return SimpleNamespace(url=f"/view?filename={path.name}&type=input&subfolder=preview")
 
     monkeypatch.setattr(node_module, "cache_generated_preview", cache_generated_preview)
-    monkeypatch.setattr(
-        node_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-    return {"saved": saved, "sent": sent}
+    return {"saved": saved, "sent": heard}
 
 
 def _canvas(height: int, width: int, channels: int = 4, fill: float = 0.0) -> torch.Tensor:
@@ -287,11 +283,11 @@ def test_the_real_pixeloe_makes_a_sprite_at_the_target_height() -> None:
 
 
 def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(stub_pixeloe, preview_runtime) -> None:
-    node = node_module.LF_PixelOE()
     first = _figure(_canvas(64, 48), left=10, top=8, right=29, bottom=47)
     second = _figure(_canvas(64, 48), left=12, top=8, right=31, bottom=47)
 
-    result = node.on_exec(
+    result = run_node(
+        node_module.LF_PixelOE,
         image=[torch.cat([first, second])],
         target_height=[10],
         pixel_size=[4],
@@ -303,7 +299,7 @@ def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(stub_pixeloe
         alpha_cut=[0.5],
         fit=["shared"],
         matte=["#000000"],
-        node_id=["7"],
+        node_id="7",
     )
 
     batch, image_list, receipt, figure, figure_list = result["result"]
@@ -313,8 +309,8 @@ def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(stub_pixeloe
     assert receipt["schema"] == "lf.pixeloe_pixelize.receipt.v1"
     payload = result["ui"]["lf_output"][0]
     assert len(payload["dataset"]["nodes"]) == 2
-    event, sent_payload, node_id = preview_runtime["sent"][0]
-    assert (event, node_id) == ("pixeloe", "7")
+    [(event, sent_payload)] = preview_runtime["sent"]
+    assert (event, sent_payload["node"]) == ("lf-pixeloe", "7")
     assert sent_payload["receipt"] == receipt
     # small sprites are previewed enlarged by a whole factor, nearest
     assert preview_runtime["saved"][0][1][1] == 10 * 25
@@ -323,8 +319,8 @@ def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(stub_pixeloe
 def test_node_metadata_is_aligned() -> None:
     node = node_module.LF_PixelOE
     assert node_module.NODE_CLASS_MAPPINGS == {"LF_PixelOE": node}
-    assert node.RETURN_NAMES == ("image", "image_list", "receipt", "figure", "figure_list")
-    assert node.OUTPUT_IS_LIST == (False, True, False, False, True)
+    assert tuple(node.RETURN_NAMES) == ("image", "image_list", "receipt", "figure", "figure_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, True, False, False, True)
     assert len(node.RETURN_TYPES) == len(node.OUTPUT_TOOLTIPS) == 5
     inputs = node.INPUT_TYPES()
     assert inputs["required"]["pixel_size"][1]["default"] == 4

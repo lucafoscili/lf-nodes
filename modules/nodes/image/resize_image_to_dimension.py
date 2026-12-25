@@ -1,116 +1,36 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX, RESAMPLERS, RESIZE_MODE_COMBO
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image, normalize_parallel_list
+from . import resize_output, resize_schema
+from ...utils.constants import INT_MAX, RESAMPLERS, RESIZE_MODE_COMBO
+from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_parallel_list
 from ...utils.helpers.torch import resize_and_crop_image
-from ...utils.helpers.ui import create_resize_node
 
 # region LF_ResizeImageToDimension
-class LF_ResizeImageToDimension:
+class LF_ResizeImageToDimension(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "height": (Input.INTEGER, {
-                    "default": 1216,
-                    "max": INT_MAX,
-                    "tooltip": "The target height for the output image."
-                }),
-                "width": (Input.INTEGER, {
-                    "default": 832,
-                    "max": INT_MAX,
-                    "tooltip": "The target width for the output image."
-                }),
-                "resize_method": (RESAMPLERS, {
-                    "default": "bicubic",
-                    "tooltip": "Method to resize the image."
-                }),
-                "resize_mode": (RESIZE_MODE_COMBO, {
-                    "default": "crop",
-                    "tooltip": "Choose whether to crop or pad when resizing."
-                }),
-                "pad_color": (Input.STRING, {
-                    "default": "000000",
-                    "tooltip": "Color to use for padding if 'pad' mode is selected (hexadecimal)."
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_TREE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return resize_schema(
+            "LF_ResizeImageToDimension", "Resize image to dimension",
+            io.Int.Input("height", default=1216, max=INT_MAX, tooltip="The target height for the output image."),
+            io.Int.Input("width", default=832, max=INT_MAX, tooltip="The target width for the output image."),
+            io.Combo.Input("resize_method", options=RESAMPLERS, default="bicubic", tooltip="Method to resize the image."),
+            io.Combo.Input("resize_mode", options=RESIZE_MODE_COMBO, default="crop",
+                           tooltip="Choose whether to crop or pad when resizing."),
+            io.String.Input("pad_color", default="000000",
+                            tooltip="Color to use for padding if 'pad' mode is selected (hexadecimal)."),
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False)
-    OUTPUT_TOOLTIPS = (
-        "Resized image tensor.",
-        "List of resized image tensors.",
-        "Count of resized images."
-    )
-    RETURN_NAMES = ("image", "image_list", "count")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.INTEGER)
+    @classmethod
+    def execute(cls, image, height, width, resize_method, resize_mode, pad_color, **_) -> io.NodeOutput:
+        image = normalize_input_image(image)
+        height = normalize_parallel_list(height, len(image), "height")
+        width = normalize_parallel_list(width, len(image), "width")
+        resize_method, resize_mode, pad_color = map(normalize_list_to_value, (resize_method, resize_mode, pad_color))
 
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        height = normalize_parallel_list(kwargs.get("height"), len(image), "height")
-        width = normalize_parallel_list(kwargs.get("width"), len(image), "width")
-        resize_method: str = normalize_list_to_value(kwargs.get("resize_method"))
-        resize_mode: str = normalize_list_to_value(kwargs.get("resize_mode"))
-        pad_color: str = normalize_list_to_value(kwargs.get("pad_color"))
+        resized = [resize_and_crop_image(img, resize_method, h, w, resize_mode, pad_color)
+                   for img, h, w in zip(image, height, width)]
 
-        nodes: list[dict] = []
-        root: dict = { "children": nodes, "icon":"hexagon-info", "id": "", "value": "" }
-        dataset: dict = { "nodes": [root] }
-
-        original_heights: list[int] = []
-        original_widths: list[int] = []
-        heights: list[int] = []
-        widths: list[int] = []
-
-        resized_images: list[torch.Tensor] = []
-
-        for index, img in enumerate(image):
-            h: int = height[index]
-            w: int = width[index]
-
-            original_height, original_width = img.shape[1], img.shape[2]
-            original_heights.append(original_height)
-            original_widths.append(original_width)
-
-            resized_img = resize_and_crop_image(img, resize_method, h, w, resize_mode, pad_color)
-            resized_images.append(resized_img)
-
-            new_height, new_width = resized_img.shape[1], resized_img.shape[2]
-            heights.append(new_height)
-            widths.append(new_width)
-
-            nodes.append(create_resize_node(original_height, original_width, new_height, new_width, index))
-
-        num_resized = len(resized_images)
-        summary_message = f"Resized {num_resized} {'image' if num_resized == 1 else 'images'}"
-        root["id"] = summary_message
-        root["value"] = summary_message
-
-        image_batch, image_list = normalize_output_image(resized_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("resizeimagetodimension", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (image_batch[0], image_list, num_resized),
-        }
+        return resize_output(cls, image, resized)
 # endregion
 
 # region Mappings

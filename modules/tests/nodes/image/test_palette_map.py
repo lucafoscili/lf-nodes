@@ -33,13 +33,14 @@ if "comfy.samplers" not in sys.modules:
     sys.modules["comfy.samplers"] = comfy_samplers
 
 from modules.nodes.image import palette_map as node_module
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch import palette_map as palette_module
 
 
 @pytest.fixture
-def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
+def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path, heard):
     saved = []
-    sent = []
 
     def cache_generated_preview(image, **_kwargs):
         path = tmp_path / f"preview_{len(saved)}.png"
@@ -49,12 +50,7 @@ def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
         return SimpleNamespace(url=f"/view?filename={path.name}&type=input&subfolder=preview")
 
     monkeypatch.setattr(node_module, "cache_generated_preview", cache_generated_preview)
-    monkeypatch.setattr(
-        node_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-    return {"saved": saved, "sent": sent}
+    return {"saved": saved, "sent": heard}
 
 
 def _image(rows, alpha=None) -> torch.Tensor:
@@ -178,10 +174,10 @@ def test_large_pictures_match_a_brute_force_mapping() -> None:
 
 
 def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(preview_runtime) -> None:
-    node = node_module.LF_PaletteMap()
     frames = torch.rand((2, 6, 4, 4))
 
-    result = node.on_exec(image=[frames], palette=[PALETTE], lightness_weight=[1.4], node_id=["3"])
+    result = run_node(node_module.LF_PaletteMap, image=[frames], palette=[PALETTE], lightness_weight=[1.4],
+                      node_id="3")
 
     batch, image_list, receipt = result["result"]
     assert batch.shape == (2, 6, 4, 4)
@@ -189,14 +185,14 @@ def test_node_returns_batch_list_and_receipt_with_a_masonry_preview(preview_runt
     assert receipt["schema"] == "lf.palette_map.receipt.v1"
     assert receipt["lightnessWeight"] == 1.4
     assert len(result["ui"]["lf_output"][0]["dataset"]["nodes"]) == 2
-    event, _, node_id = preview_runtime["sent"][0]
-    assert (event, node_id) == ("palettemap", "3")
+    [payload] = result["ui"]["lf_output"]
+    assert preview_runtime["sent"] == [("lf-palettemap", {**payload, "node": "3"})]
 
 
 def test_node_metadata_is_aligned() -> None:
     node = node_module.LF_PaletteMap
     assert node_module.NODE_CLASS_MAPPINGS == {"LF_PaletteMap": node}
-    assert node.RETURN_NAMES == ("image", "image_list", "receipt")
-    assert node.OUTPUT_IS_LIST == (False, True, False)
+    assert tuple(node.RETURN_NAMES) == ("image", "image_list", "receipt")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, True, False)
     assert len(node.RETURN_TYPES) == len(node.OUTPUT_TOOLTIPS) == 3
     assert node.INPUT_TYPES()["required"]["lightness_weight"][1]["default"] == 1.0

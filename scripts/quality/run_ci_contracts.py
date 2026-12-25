@@ -79,6 +79,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/image/test_tiled_super_res_contract.py",
     "modules/tests/nodes/image/test_view_svgs_contract.py",
     "modules/tests/nodes/image/test_compare_images.py",
+    "modules/tests/nodes/image/test_create_mask.py",
     "modules/tests/nodes/image/test_empty_image.py",
     "modules/tests/nodes/image/test_image_grid.py",
     "modules/tests/nodes/image/test_animated_grid.py",

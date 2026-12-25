@@ -150,7 +150,7 @@ own. `compare HEAD` says nothing and `check` says that the node keeps its word.
 | the event alone, or another payload for the history | `tell(cls, payload)`, and `ui={"lf_output": [...]}` where there was one |
 | more in `ui` than `lf_output` | `ui={"images": saved, **show(cls, payload)}` |
 | a payload for a named client, or sent once the run is over | `safe_send_sync` as before |
-| `self.cache = ...` | a dict of the class or the module, changed in place: Core locks the class while it runs |
+| `self.cache = ...` | a dict of the class or the module, changed in place: Core locks the class while it runs. `self` went when the node left its graph and the dict stays, so key it by `cls.hidden.unique_id` where nodes must not share it, and hold pictures the way `LF_LoadImages` does |
 
 What reaches `execute`:
 

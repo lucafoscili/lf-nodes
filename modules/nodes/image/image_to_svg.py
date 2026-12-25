@@ -1,17 +1,16 @@
 import json
 import torch
 
+from comfy_api.latest import io
 from dataclasses import replace
 
 from . import CATEGORY
 from ...utils.constants import (
-    FUNCTION,
     Input,
     OPTIONAL_VECTOR_MODE_COMBO,
     SIZE_MODE_COMBO,
     TRACE_PRESET_COMBO
 )
-from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.conversion import (
     SVGTraceConfig,
     numpy_to_tensor,
@@ -25,6 +24,7 @@ from ...utils.helpers.logic import (
     normalize_output_image,
 )
 from ...utils.helpers.ui import create_cached_compare_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 PRESET_CONFIGS: dict[str, SVGTraceConfig] = {
     "max_quality": SVGTraceConfig(
@@ -148,86 +148,54 @@ PRESET_CONFIGS: dict[str, SVGTraceConfig] = {
 
 
 # region LF_ImageToSVG
-class LF_ImageToSVG:
+class LF_ImageToSVG(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor to vectorize"
-                }),
-                "preset": (TRACE_PRESET_COMBO, {
-                    "default": "max_quality",
-                    "tooltip": "Choose a quality/speed profile. Max quality favours fidelity, max speed favours performance."
-                }),
-            },
-            "optional": {
-                "mask": (Input.MASK, {
-                    "tooltip": "Optional transparency mask (white/1 keeps pixels, black/0 becomes transparent). Broadcasts to all images if a single mask is provided."
-                }),
-                "advanced_config": (Input.JSON, {
-                    "default": {},
-                    "tooltip": "Optional overrides for preset values (keys map to SVGTraceConfig fields)."
-                }),
-                "render_mode": (OPTIONAL_VECTOR_MODE_COMBO, {
-                    "default": "preset",
-                    "tooltip": "Override preset stroke/fill behaviour."
-                }),
-                "fill_color": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "Override fill colour (hex or CSS). Leave blank to use preset colours."
-                }),
-                "stroke_color": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "Override stroke colour (hex or CSS). Leave blank to use preset colours."
-                }),
-                "background_color": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "Background colour for the SVG canvas. Leave blank for transparent."
-                }),
-                "stroke_width": (Input.FLOAT, {
-                    "default": 0.0,
-                    "min": 0.0,
-                    "max": 10.0,
-                    "step": 0.1,
-                    "tooltip": "Stroke width when stroke rendering is enabled. Leave at 0 to keep preset."
-                }),
-                "size_mode": (SIZE_MODE_COMBO, {
-                    "default": "preset",
-                    "tooltip": "Responsive outputs use width/height 100%%, fixed uses pixel dimensions."
-                }),
-                "viewbox": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "Optional viewBox override in the format: 'minX minY width height' (e.g. '0 0 24 24'). Leave blank to keep the original image dimensions."
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ImageToSVG", "Image to SVG", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Input image tensor to vectorize"),
+                io.Combo.Input("preset", options=TRACE_PRESET_COMBO, default="max_quality",
+                               tooltip="Choose a quality/speed profile. Max quality favours fidelity, max speed favours performance."),
+                io.Mask.Input("mask", optional=True,
+                              tooltip="Optional transparency mask (white/1 keeps pixels, black/0 becomes transparent). Broadcasts to all images if a single mask is provided."),
+                JSON.Input("advanced_config", optional=True, extra_dict={"default": {}},
+                           tooltip="Optional overrides for preset values (keys map to SVGTraceConfig fields)."),
+                io.Combo.Input("render_mode", options=OPTIONAL_VECTOR_MODE_COMBO, default="preset", optional=True,
+                               tooltip="Override preset stroke/fill behaviour."),
+                io.String.Input("fill_color", default="", optional=True,
+                                tooltip="Override fill colour (hex or CSS). Leave blank to use preset colours."),
+                io.String.Input("stroke_color", default="", optional=True,
+                                tooltip="Override stroke colour (hex or CSS). Leave blank to use preset colours."),
+                io.String.Input("background_color", default="", optional=True,
+                                tooltip="Background colour for the SVG canvas. Leave blank for transparent."),
+                io.Float.Input("stroke_width", default=0.0, min=0.0, max=10.0, step=0.1, optional=True,
+                               tooltip="Stroke width when stroke rendering is enabled. Leave at 0 to keep preset."),
+                io.Combo.Input("size_mode", options=SIZE_MODE_COMBO, default="preset", optional=True,
+                               tooltip="Responsive outputs use width/height 100%%, fixed uses pixel dimensions."),
+                io.String.Input("viewbox", default="", optional=True,
+                                tooltip="Optional viewBox override in the format: 'minX minY width height' (e.g. '0 0 24 24'). Leave blank to keep the original image dimensions."),
+                ui_widget(Input.LF_COMPARE),
+            ],
+            outputs=[
+                io.String.Output(display_name="svg", tooltip="Generated SVG string."),
+                io.String.Output(display_name="svg_list", tooltip="List of generated SVG strings.", is_output_list=True),
+                io.Image.Output(display_name="image", tooltip="Original image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of original image tensors.", is_output_list=True),
+                io.String.Output(display_name="palette", tooltip="Palette used for the SVG."),
+                io.String.Output(display_name="palette_list", tooltip="List of palettes used for the SVG.",
+                                 is_output_list=True),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False, True, False, True)
-    OUTPUT_TOOLTIPS = (
-        "Generated SVG string.",
-        "List of generated SVG strings.",
-        "Original image tensor.",
-        "List of original image tensors.",
-        "Palette used for the SVG.",
-        "List of palettes used for the SVG."
-    )
-    RETURN_NAMES = ("svg", "svg_list", "image", "image_list", "palette", "palette_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING, Input.IMAGE, Input.IMAGE, Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        preset: str = (normalize_list_to_value(kwargs.get("preset")) or "max_quality").lower()
-        advanced_cfg = normalize_list_to_value(kwargs.get("advanced_config")) or {}
+    @classmethod
+    def execute(cls, image, preset, mask=None, advanced_config=None, render_mode=None, fill_color=None,
+                stroke_color=None, background_color=None, stroke_width=None, size_mode=None, viewbox=None,
+                **_) -> io.NodeOutput:
+        image = normalize_input_image(image)
+        preset = (normalize_list_to_value(preset) or "max_quality").lower()
+        advanced_cfg = normalize_list_to_value(advanced_config) or {}
 
         if isinstance(advanced_cfg, str):
             try:
@@ -246,50 +214,48 @@ class LF_ImageToSVG:
                 continue
             setattr(config, key, value)
 
-        render_mode = normalize_list_to_value(kwargs.get("render_mode"))
+        render_mode = normalize_list_to_value(render_mode)
         if isinstance(render_mode, str) and render_mode and render_mode.lower() != "preset":
             config.vector_mode = render_mode.lower()
 
-        fill_color = normalize_list_to_value(kwargs.get("fill_color"))
+        fill_color = normalize_list_to_value(fill_color)
         if isinstance(fill_color, str):
             fill_color = fill_color.strip()
             config.fill_color_override = fill_color or config.fill_color_override
 
-        stroke_color = normalize_list_to_value(kwargs.get("stroke_color"))
+        stroke_color = normalize_list_to_value(stroke_color)
         if isinstance(stroke_color, str):
             stroke_color = stroke_color.strip()
             config.stroke_color_override = stroke_color or config.stroke_color_override
 
-        background_color = normalize_list_to_value(kwargs.get("background_color"))
+        background_color = normalize_list_to_value(background_color)
         if isinstance(background_color, str):
             background_color = background_color.strip()
             config.background_color = background_color or config.background_color
 
-        stroke_width_override = normalize_list_to_value(kwargs.get("stroke_width"))
+        stroke_width_override = normalize_list_to_value(stroke_width)
         if isinstance(stroke_width_override, (int, float)) and stroke_width_override > 0:
             config.stroke_width = float(stroke_width_override)
 
-        size_mode = normalize_list_to_value(kwargs.get("size_mode"))
+        size_mode = normalize_list_to_value(size_mode)
         if isinstance(size_mode, str) and size_mode and size_mode.lower() != "preset":
             config.size_mode = size_mode.lower()
 
-        viewbox_override = normalize_list_to_value(kwargs.get("viewbox"))
+        viewbox_override = normalize_list_to_value(viewbox)
         if isinstance(viewbox_override, str):
             viewbox_override = viewbox_override.strip()
             if viewbox_override:
                 config.viewbox_override = viewbox_override
 
         nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
 
         previews: list[torch.Tensor] = []
         svgs: list[str] = []
         palettes: list[list[str]] = []
 
         if image:
-            raw_masks = kwargs.get("mask")
-            if raw_masks is not None:
-                masks_per_image = normalize_masks_for_images(raw_masks, len(image))
+            if mask is not None:
+                masks_per_image = normalize_masks_for_images(mask, len(image))
                 if len(masks_per_image) == 1 and len(image) > 1:
                     masks_per_image = masks_per_image * len(image)
             else:
@@ -314,15 +280,11 @@ class LF_ImageToSVG:
                 )
             )
 
-        payload = {"dataset": dataset}
-        safe_send_sync("imagetosvg", payload, kwargs.get("node_id"))
+        ui = show(cls, {"dataset": {"nodes": nodes}})
 
         image_batch, image_list = normalize_output_image(previews)
 
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (svgs[0], svgs, image_batch[0], image_list, palettes[0], palettes),
-        }
+        return io.NodeOutput(svgs[0], svgs, image_batch[0], image_list, palettes[0], palettes, ui=ui)
 # endregion
 
 # region Mappings

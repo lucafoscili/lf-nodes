@@ -4,13 +4,14 @@ import torch
 import pytest
 
 from modules.nodes.image import image_list as image_list_module
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 from modules.utils.helpers.ui import create_masonry_node
 
 
 @pytest.fixture(autouse=True)
-def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
+def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path, heard):
     cached_images = []
-    sent = []
 
     def create_cached_masonry(image, *, index, label):
         cached_images.append(image.clone())
@@ -25,19 +26,15 @@ def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
         "create_cached_masonry_node",
         create_cached_masonry,
     )
-    monkeypatch.setattr(
-        image_list_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-    return {"cached_images": cached_images, "sent": sent}
+    return {"cached_images": cached_images, "sent": heard}
 
 
 def test_collects_mixed_dimensions_and_channels_without_resizing() -> None:
     first = torch.rand((1, 40, 80, 3), dtype=torch.float32)
     second = torch.rand((1, 72, 31, 4), dtype=torch.float32)
 
-    response = image_list_module.LF_ImageList().on_exec(
+    response = run_node(
+        image_list_module.LF_ImageList,
         image_1=[first],
         image_2=[second],
     )
@@ -60,7 +57,8 @@ def test_flattens_each_batch_in_input_then_preserves_input_order() -> None:
     )
     final = torch.full((1, 9, 7, 3), 0.3)
 
-    response = image_list_module.LF_ImageList().on_exec(
+    response = run_node(
+        image_list_module.LF_ImageList,
         image_1=[batch],
         image_3=[final],
     )
@@ -85,10 +83,11 @@ def test_publishes_live_and_durable_preview_without_requiring_widget(
     first = torch.full((1, 5, 7, 3), 0.25)
     second = torch.full((1, 3, 4, 4), 0.75)
 
-    response = image_list_module.LF_ImageList().on_exec(
+    response = run_node(
+        image_list_module.LF_ImageList,
         image_1=[first],
         image_2=[second],
-        node_id=["node-17"],
+        node_id="node-17",
     )
 
     images = response["result"][0]
@@ -103,7 +102,7 @@ def test_publishes_live_and_durable_preview_without_requiring_widget(
         for node in dataset["nodes"]
     )
     assert preview_runtime["sent"] == [
-        ("imagelist", {"dataset": dataset}, "node-17")
+        ("lf-imagelist", {"dataset": dataset, "node": "node-17"})
     ]
 
     cached_images = preview_runtime["cached_images"]
@@ -124,11 +123,13 @@ def test_schema_is_headless_and_mapping_is_generic() -> None:
         f"image_{index}" for index in range(2, 17)
     ] + ["ui_widget"]
     assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {
+        "unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",),
+    }
     assert image_list_module.LF_ImageList.INPUT_IS_LIST is True
-    assert image_list_module.LF_ImageList.OUTPUT_IS_LIST == (True,)
+    assert tuple(image_list_module.LF_ImageList.OUTPUT_IS_LIST) == (True,)
     assert image_list_module.LF_ImageList.OUTPUT_NODE is True
-    assert image_list_module.LF_ImageList.RETURN_TYPES == ("IMAGE",)
+    assert tuple(image_list_module.LF_ImageList.RETURN_TYPES) == ("IMAGE",)
     assert image_list_module.NODE_CLASS_MAPPINGS == {
         "LF_ImageList": image_list_module.LF_ImageList
     }

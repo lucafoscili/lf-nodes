@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import torch
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import (
     normalize_input_image,
     normalize_list_to_value,
@@ -19,6 +19,7 @@ from ...utils.helpers.torch.image_composite import (
     validate_composite_integer,
 )
 from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ...utils.node import lf_schema, show, ui_widget
 
 
 def _scaled_width(width: int, height: int, target_height: int) -> int:
@@ -132,90 +133,36 @@ def compose_side_by_side(
 
 
 # region LF_SideBySide
-class LF_SideBySide:
+class LF_SideBySide(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image_a": (
-                    Input.IMAGE,
-                    {"tooltip": "Image shown in the left pane."},
-                ),
-                "image_b": (
-                    Input.IMAGE,
-                    {"tooltip": "Image shown in the right pane."},
-                ),
-                "gap_px": (
-                    Input.INTEGER,
-                    {
-                        "default": 8,
-                        "min": 0,
-                        "max": 4096,
-                        "step": 1,
-                        "tooltip": "Opaque black divider width in pixels. Set 0 for no divider.",
-                    },
-                ),
-                "max_height": (
-                    Input.INTEGER,
-                    {
-                        "default": 0,
-                        "min": 0,
-                        "max": 16384,
-                        "step": 1,
-                        "tooltip": "Maximum composite height. Set 0 to use the taller input's height.",
-                    },
-                ),
-                "show_labels": (
-                    Input.BOOLEAN,
-                    {
-                        "default": False,
-                        "tooltip": "Burn the two labels into the upper-left corner of their panes.",
-                    },
-                ),
-                "label_a": (
-                    Input.STRING,
-                    {
-                        "default": "A",
-                        "tooltip": "Left-pane label, used only when show_labels is enabled.",
-                    },
-                ),
-                "label_b": (
-                    Input.STRING,
-                    {
-                        "default": "B",
-                        "tooltip": "Right-pane label, used only when show_labels is enabled.",
-                    },
-                ),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SideBySide", "Side by side", CATEGORY,
+            inputs=[
+                io.Image.Input("image_a", tooltip="Image shown in the left pane."),
+                io.Image.Input("image_b", tooltip="Image shown in the right pane."),
+                io.Int.Input("gap_px", default=8, min=0, max=4096, step=1,
+                             tooltip="Opaque black divider width in pixels. Set 0 for no divider."),
+                io.Int.Input("max_height", default=0, min=0, max=16384, step=1,
+                             tooltip="Maximum composite height. Set 0 to use the taller input's height."),
+                io.Boolean.Input("show_labels", default=False,
+                                 tooltip="Burn the two labels into the upper-left corner of their panes."),
+                io.String.Input("label_a", default="A", tooltip="Left-pane label, used only when show_labels is enabled."),
+                io.String.Input("label_b", default="B", tooltip="Right-pane label, used only when show_labels is enabled."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Horizontally stitched image batch."),
+                io.Image.Output(display_name="image_list", tooltip="Individual stitched images in batch order.",
+                                is_output_list=True),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_NODE = True
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Horizontally stitched image batch.",
-        "Individual stitched images in batch order.",
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(
-        self,
-        image_a: torch.Tensor,
-        image_b: torch.Tensor,
-        gap_px: int = 8,
-        max_height: int = 0,
-        show_labels: bool = False,
-        label_a: str = "A",
-        label_b: str = "B",
-        **kwargs: dict,
-    ) -> dict:
+    @classmethod
+    def execute(cls, image_a, image_b, gap_px=8, max_height=0, show_labels=False, label_a="A", label_b="B",
+                **_) -> io.NodeOutput:
         images_a = normalize_input_image(image_a)
         images_b = normalize_input_image(image_b)
         if not images_a or not images_b:
@@ -256,19 +203,13 @@ class LF_SideBySide:
         primary_batch = batch_groups[0]
 
         nodes: list[dict] = []
-        dataset = {"nodes": nodes}
         for index, image in enumerate(image_list):
             preview = cache_generated_preview(image)
             nodes.append(
                 create_masonry_node(f"Composite {index + 1}", preview.url, index)
             )
 
-        payload = {"dataset": dataset}
-        safe_send_sync("sidebyside", payload, kwargs.get("node_id"))
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (primary_batch, image_list),
-        }
+        return io.NodeOutput(primary_batch, image_list, ui=show(cls, {"dataset": {"nodes": nodes}}))
 
 
 # endregion

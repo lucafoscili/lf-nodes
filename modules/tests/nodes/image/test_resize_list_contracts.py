@@ -3,11 +3,14 @@ from __future__ import annotations
 import pytest
 import torch
 
+from modules.nodes import image as image_family
 from modules.nodes.image import (
     resize_image_by_edge,
     resize_image_to_dimension,
     resize_image_to_square,
 )
+from modules.tests.page import heard  # noqa: F401
+from modules.tests.run_node import run_node
 
 
 IMAGES = torch.zeros((3, 4, 5, 3), dtype=torch.float32)
@@ -25,24 +28,24 @@ def test_resize_to_dimension_preserves_published_schema() -> None:
         "pad_color",
     )
     assert tuple(schema["optional"]) == ("ui_widget",)
-    assert tuple(schema["hidden"]) == ("node_id",)
+    assert tuple(schema["hidden"]) == ("unique_id",)
     assert schema["required"]["height"][1]["default"] == 1216
     assert schema["required"]["width"][1]["default"] == 832
     assert schema["required"]["resize_method"][1]["default"] == "bicubic"
     assert schema["required"]["resize_mode"][1]["default"] == "crop"
     assert schema["required"]["pad_color"][1]["default"] == "000000"
     assert resize_image_to_dimension.LF_ResizeImageToDimension.INPUT_IS_LIST is True
-    assert resize_image_to_dimension.LF_ResizeImageToDimension.RETURN_TYPES == (
+    assert tuple(resize_image_to_dimension.LF_ResizeImageToDimension.RETURN_TYPES) == (
         "IMAGE",
         "IMAGE",
         "INT",
     )
-    assert resize_image_to_dimension.LF_ResizeImageToDimension.RETURN_NAMES == (
+    assert tuple(resize_image_to_dimension.LF_ResizeImageToDimension.RETURN_NAMES) == (
         "image",
         "image_list",
         "count",
     )
-    assert resize_image_to_dimension.LF_ResizeImageToDimension.OUTPUT_IS_LIST == (
+    assert tuple(resize_image_to_dimension.LF_ResizeImageToDimension.OUTPUT_IS_LIST) == (
         False,
         True,
         False,
@@ -58,7 +61,8 @@ def test_resize_to_dimension_pad_color_uses_comfy_float_range_and_preserves_alph
     if channels == 4:
         image[..., 3] = 0.25
 
-    response = resize_image_to_dimension.LF_ResizeImageToDimension().on_exec(
+    response = run_node(
+        resize_image_to_dimension.LF_ResizeImageToDimension,
         image=[image],
         height=[4],
         width=[4],
@@ -83,7 +87,7 @@ def test_resize_to_dimension_pad_color_uses_comfy_float_range_and_preserves_alph
     ("node", "kwargs", "control_name"),
     [
         (
-            resize_image_by_edge.LF_ResizeImageByEdge(),
+            resize_image_by_edge.LF_ResizeImageByEdge,
             {
                 "longest_edge": [True],
                 "new_size": [64, 96],
@@ -92,7 +96,7 @@ def test_resize_to_dimension_pad_color_uses_comfy_float_range_and_preserves_alph
             "new_size",
         ),
         (
-            resize_image_to_dimension.LF_ResizeImageToDimension(),
+            resize_image_to_dimension.LF_ResizeImageToDimension,
             {
                 "height": [64, 96],
                 "width": [64],
@@ -103,7 +107,7 @@ def test_resize_to_dimension_pad_color_uses_comfy_float_range_and_preserves_alph
             "height",
         ),
         (
-            resize_image_to_square.LF_ResizeImageToSquare(),
+            resize_image_to_square.LF_ResizeImageToSquare,
             {
                 "square_size": [64, 96],
                 "resize_method": ["nearest-exact"],
@@ -119,7 +123,7 @@ def test_resize_nodes_reject_partial_parallel_controls(
     control_name: str,
 ) -> None:
     with pytest.raises(ValueError, match=control_name):
-        node.on_exec(image=[IMAGES], **kwargs)
+        run_node(node, image=[IMAGES], **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -127,7 +131,7 @@ def test_resize_nodes_reject_partial_parallel_controls(
     [
         (
             resize_image_by_edge,
-            resize_image_by_edge.LF_ResizeImageByEdge(),
+            resize_image_by_edge.LF_ResizeImageByEdge,
             "resize_image",
             {
                 "longest_edge": [True],
@@ -137,7 +141,7 @@ def test_resize_nodes_reject_partial_parallel_controls(
         ),
         (
             resize_image_to_dimension,
-            resize_image_to_dimension.LF_ResizeImageToDimension(),
+            resize_image_to_dimension.LF_ResizeImageToDimension,
             "resize_and_crop_image",
             {
                 "height": [64],
@@ -149,7 +153,7 @@ def test_resize_nodes_reject_partial_parallel_controls(
         ),
         (
             resize_image_to_square,
-            resize_image_to_square.LF_ResizeImageToSquare(),
+            resize_image_to_square.LF_ResizeImageToSquare,
             "resize_to_square",
             {
                 "square_size": [64],
@@ -165,18 +169,15 @@ def test_resize_nodes_publish_same_final_payload_to_history(
     node,
     function_name: str,
     kwargs: dict,
+    heard,
 ) -> None:
     image = torch.zeros((1, 4, 5, 3), dtype=torch.float32)
-    sent = []
     monkeypatch.setattr(module, function_name, lambda image, *_args: image)
-    monkeypatch.setattr(module, "create_resize_node", lambda *_args: {"id": "resize"})
-    monkeypatch.setattr(
-        module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
+    monkeypatch.setattr(image_family, "create_resize_node", lambda *_args: {"id": "resize"})
 
-    response = node.on_exec(image=[image], node_id=["resize-node"], **kwargs)
+    response = run_node(node, image=[image], node_id="resize-node", **kwargs)
 
     assert response["result"][2] == 1
-    assert response["ui"]["lf_output"][0] is sent[0][1]
+    [payload] = response["ui"]["lf_output"]
+    event = f"lf-{node.__name__.removeprefix('LF_').lower()}"
+    assert heard == [(event, {**payload, "node": "resize-node"})]
