@@ -17,6 +17,6 @@
   "canonical": {
     "128": {"values": [[1]], "ui": null, "events": [["lf-displayinteger", {"value": "1"}]]},
     "188": {"values": [[2]], "ui": null, "events": [["lf-displayinteger", {"value": "2"}]]},
-    "269": {"values": [[103, 53, 94, 94, 94, 53, 53]], "ui": null, "events": [["lf-displayinteger", {"value": "103"}], ["lf-displayinteger", {"value": "53"}], ["lf-displayinteger", {"value": "94"}], ["lf-displayinteger", {"value": "94"}], ["lf-displayinteger", {"value": "94"}], ["lf-displayinteger", {"value": "53"}], ["lf-displayinteger", {"value": "53"}]]}
+    "269": {"values": [[104, 53, 94, 94, 94, 53, 53]], "ui": null, "events": [["lf-displayinteger", {"value": "104"}], ["lf-displayinteger", {"value": "53"}], ["lf-displayinteger", {"value": "94"}], ["lf-displayinteger", {"value": "94"}], ["lf-displayinteger", {"value": "94"}], ["lf-displayinteger", {"value": "53"}], ["lf-displayinteger", {"value": "53"}]]}
   }
 }
