@@ -3,7 +3,7 @@
     "name": "YouTube Reference (opt-in)",
     "category": "✨ LF Nodes/IO Operations",
     "inputs": [
-      {"name": "youtube_url", "type": "STRING", "place": "required", "default": "", "multiline": false},
+      {"name": "youtube_url", "type": "STRING", "place": "required", "default": ""},
       {"name": "media_kind", "type": "COMBO", "choices": ["audio_m4a", "audio_flac", "video_mp4"], "place": "required", "default": "audio_m4a"},
       {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": "## YouTube Reference\nEnable external intake, then run to populate the verified cache receipt."}
     ],

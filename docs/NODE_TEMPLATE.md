@@ -122,29 +122,46 @@ append missing outputs rather than reordering or prepending them.
 
 ## Moving an old node
 
-The words stay: names, order, defaults, limits, choices, tooltips. `compare HEAD` says
-nothing, `check` says it keeps its word, and a test changes only in its call:
-`run_node(LF_MyNode, image=..., strength=...)` (`modules/tests/run_node.py`) in place of
-`LF_MyNode().on_exec(...)`.
+The words stay: names, order, defaults, limits, choices, tooltips, and any option of our
+own. `compare HEAD` says nothing and `check` says that the node keeps its word.
 
 | Before | Now |
 | --- | --- |
 | `INPUT_TYPES`, `required` then `optional` | `inputs=[...]` in the same order, `optional=True` |
 | `(Input.INTEGER, {"default": 1, "min": 0})` | `io.Int.Input("count", default=1, min=0)` |
 | `([...], {...})` or `(Input.COMBO, {"options": [...]})` | `io.Combo.Input("mode", options=[...], default=...)` |
-| `"forceInput": True` | `force_input=True` |
+| `"forceInput": True`, `"lazy": True`, `"image_upload": True` | `force_input=True`, `lazy=True`, `upload=io.UploadType.image` |
 | `(Input.JSON, {"default": {}})`, any type of ours | `JSON.Input("data", extra_dict={"default": {}})` (`modules/utils/node.py`), `io.Custom(Input.TAGGER).Input("tagger")` |
+| an option the new call has no word for (`"lf_id_kind"`, or `"forceInput"` on a type of ours) | `extra_dict={"lf_id_kind": "scene", "forceInput": True}` |
 | `ANY` | `io.AnyType` |
 | `RETURN_TYPES`, `RETURN_NAMES`, `OUTPUT_TOOLTIPS`, `OUTPUT_IS_LIST` | `io.Image.Output(display_name=..., tooltip=..., is_output_list=...)`, one for each |
+| a list of choices standing as a type in `RETURN_TYPES` | `choice_output("combo", cls.initial_list, tooltip=...)`, given that very list |
 | `INPUT_IS_LIST`, `OUTPUT_NODE` | `is_input_list=True`, `is_output_node=True` |
-| `"node_id": "UNIQUE_ID"` | `lf_schema`, and `cls.hidden.unique_id` |
+| `"node_id": "UNIQUE_ID"` | `lf_schema`, and `cls.hidden.unique_id`, which is never in a list. A node that asks for no id keeps plain `io.Schema` |
 | `"prompt": "PROMPT"`, `"EXTRA_PNGINFO"` | `hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo]`, and `cls.hidden.prompt` |
-| `IS_CHANGED`, `VALIDATE_INPUTS`, `check_lazy_status` | `fingerprint_inputs`, `validate_inputs`, `check_lazy_status`, class methods all |
+| `IS_CHANGED`, `VALIDATE_INPUTS`, `check_lazy_status` | `fingerprint_inputs`, `validate_inputs`, `check_lazy_status`, class methods all. They take the inputs they took before, but no hidden value |
+| `ui_widget` among the required inputs | `ui_widget(Input.LF_MESSENGER, "", optional=False)` |
 | `safe_send_sync("mynode", payload, node_id)` and `{"ui": {"lf_output": [payload]}, "result": (...)}` | `io.NodeOutput(..., ui=show(cls, payload))` |
+| the event alone, or another payload for the history | `tell(cls, payload)`, and `ui={"lf_output": [...]}` where there was one |
+| more in `ui` than `lf_output` | `ui={"images": saved, **show(cls, payload)}` |
 | `self.cache = ...` | a dict of the class or the module, changed in place: Core locks the class while it runs |
 
 An input arrives as itself, never in a list, unless the node takes lists. An optional one
-that nothing feeds does not arrive at all, so `execute` gives it its default.
+that nothing feeds does not arrive at all, and a lazy one only once it is asked for, so
+`execute` gives each the default its `kwargs.get` had.
+
+A test changes in how it calls and where it listens, never in what it finds out:
+
+- `run_node(LF_MyNode, image=..., strength=...)` (`modules/tests/run_node.py`) in place of
+  `LF_MyNode().on_exec(...)`. It gives the outputs, or `{"ui", "result"}` where the node
+  has something in its `ui`.
+- A stand-in for the module's `safe_send_sync` stands in for the one of
+  `modules.utils.node`.
+- The schema read in its older form holds lists where there were tuples, and the choices
+  among the options: `tuple(LF_MyNode.RETURN_TYPES)`,
+  `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`.
+- A test that built a stand-in package around its node imports the node itself:
+  `run_pytests.py` gives it ComfyUI's real API.
 
 ## Variations and verification
 

@@ -111,8 +111,9 @@ def _input(host: comfy_host.Host, name: str, spec: Sequence, place: str, whole: 
     tooltip = options.pop("tooltip", None)
     if "options" in options:
         said["choices"] = host.known_choices(options.pop("options"))
-    if options.get("multiselect") is False:
-        del options["multiselect"]
+    for unsaid in ("multiline", "multiselect"):  # the new API says no where the older one said nothing
+        if options.get(unsaid) is False:
+            del options[unsaid]
     return {**said, **options, **({"tooltip": tooltip} if whole and tooltip else {})}
 
 
