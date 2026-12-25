@@ -81,7 +81,8 @@
 - Run CPU-only pytest through
   `python -I scripts/quality/run_pytests.py -q ...`; add coverage for order,
   shape, pair/broadcast policy, failure paths, event payloads, durable history,
-  and receipts.
+  and receipts. A new test file goes into the list of
+  `scripts/quality/run_ci_contracts.py`, whose own check stops the gate without it.
 - Both take ComfyUI's node API from its source: the tree the pack is installed in,
   or the one `COMFYUI_PATH` names.
 - Include `modules/tests/test_frontend_widget_registry.py` and
