@@ -16,6 +16,24 @@ Changes after [LF Nodes 5.5.0](5.5.0.md).
   camera's pitch and how far the feet stray from the floor. Off when unconnected,
   with the preview as it was. See [Motion](../MOTION.md#node-contracts).
 
+## Mended, and it changes what a saved workflow gives
+
+- Vibrance leaves greys grey: it turned white and grey blue. "Protect skin"
+  guards skin (it guarded the sky), an intensity below zero takes colour away
+  where it wrapped round, and the picture is no longer rounded to 8 bits.
+- Math operation stops with the reason when its formula has no answer (a
+  variable nothing is connected to, a division by zero, a word it does not
+  know). It gave 0. The functions of Python's `math` (`math.sqrt(a)`) work
+  again: they gave 0 too.
+- Set value in JSON works on a copy. It wrote into the document it was handed,
+  so another node reading the same document saw the change.
+- Settings of older files: a workflow saved before ComfyUI wrote widget names
+  keeps its settings by their place alone, and one added in the middle since
+  gave each after it to its neighbour. The page now puts each back as it opens
+  the file. What such a file, saved again since, holds wrong becomes the default.
+- Lora selector and Embedding selector keep the choice after their seed when
+  such a file is opened.
+
 ## Changed
 
 - Workflow Runner: its check on active runs, every 30 seconds, reads the pending
