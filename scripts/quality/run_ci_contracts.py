@@ -160,6 +160,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/test_titanic_transcribe_fixture.py",
     "modules/tests/test_titanic_append.py",
     "modules/tests/nodes/seeds/test_sequential_seeds_generator_contract.py",
+    "modules/tests/nodes/seeds/test_urandom_seed_generator_contract.py",
     "modules/tests/nodes/selector/test_combo_transport_contract.py",
     "modules/tests/nodes/visual_novel/test_headless_import.py",
     "modules/tests/helpers/test_numpy_to_svg_palette.py",

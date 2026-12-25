@@ -13,16 +13,18 @@ from ...utils.node import lf_schema, show, ui_widget
 CATEGORY = f"{CATEGORY_PREFIX}/Filters"
 
 # region filter_schema
-def filter_schema(node_id: str, display_name: str, done: str, *settings: io.Input) -> io.Schema:
+def filter_schema(node_id: str, display_name: str, done: str, *settings: io.Input,
+                  image_tooltip: str = "Input image tensor or a list of image tensors.", **flags: Any) -> io.Schema:
     """A filter's schema: pictures and its settings in, the pictures out, a compare widget between the two.
 
-    ``done`` says what happened to them: "Image tensor with brightness adjusted."
+    ``done`` says what happened to them: "Image tensor with brightness adjusted." ``flags`` are the schema's own, as
+    ``lf_schema`` takes them.
     """
 
     return lf_schema(
         node_id, display_name, CATEGORY,
         inputs=[
-            io.Image.Input("image", tooltip="Input image tensor or a list of image tensors."),
+            io.Image.Input("image", tooltip=image_tooltip),
             *settings,
             ui_widget(Input.LF_COMPARE),
         ],
@@ -31,6 +33,7 @@ def filter_schema(node_id: str, display_name: str, done: str, *settings: io.Inpu
             io.Image.Output(display_name="image_list", tooltip=f"List of image tensors with {done}.",
                             is_output_list=True),
         ],
+        **flags,
     )
 # endregion
 

@@ -1,102 +1,36 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import BLUR_FEATHER_COMBO, FUNCTION, Input, TILT_SHIFT_ORIENTATION_COMBO
+from . import filter_schema, run_filter
+from ...utils.constants import BLUR_FEATHER_COMBO, TILT_SHIFT_ORIENTATION_COMBO
 from ...utils.filters import tilt_shift_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_TiltShift
-class LF_TiltShift:
+class LF_TiltShift(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Image to miniature-ify."
-                }),
-                "focus_position": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.01,
-                    "tooltip": "Vertical centre of sharp band (0 = top, 1 = bottom)."
-                }),
-                "focus_size": (Input.FLOAT, {
-                    "default": 0.25,
-                    "min": 0.05,
-                    "max": 0.9,
-                    "step": 0.01,
-                    "tooltip": "Height of sharp zone as fraction of image."
-                }),
-                "blur_radius": (Input.INTEGER, {
-                    "default": 25,
-                    "min": 3,
-                    "max": 151,
-                    "step": 2,
-                    "tooltip": "Gaussian radius for out-of-focus areas."
-                }),
-                "feather": (BLUR_FEATHER_COMBO, {
-                    "default": "smooth",
-                    "tooltip": "Fall-off curve of blur vs distance."
-                }),
-            },
-            "optional": {
-                "orientation": (TILT_SHIFT_ORIENTATION_COMBO, {
-                    "default": "horizontal",
-                    "tooltip": "Direction of the focus band."
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {"node_id": "UNIQUE_ID"}
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with tilt-shift effect applied.",
-        "List of image tensors with tilt-shift effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        focus_position: float = normalize_list_to_value(kwargs.get("focus_position"))
-        focus_size: float = normalize_list_to_value(kwargs.get("focus_size"))
-        blur_radius: int = normalize_list_to_value(kwargs.get("blur_radius"))
-        feather: str = normalize_list_to_value(kwargs.get("feather", "smooth"))
-        orientation: str = normalize_list_to_value(kwargs.get("orientation", "horizontal"))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=tilt_shift_effect,
-            filter_args={
-                'focus_position': focus_position,
-                'focus_size': focus_size,
-                'blur_radius': blur_radius,
-                'feather': feather,
-                'orient': orientation
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_TiltShift", "Tilt Shift", "tilt-shift effect applied",
+            io.Float.Input("focus_position", default=0.5, min=0.0, max=1.0, step=0.01,
+                           tooltip="Vertical centre of sharp band (0 = top, 1 = bottom)."),
+            io.Float.Input("focus_size", default=0.25, min=0.05, max=0.9, step=0.01,
+                           tooltip="Height of sharp zone as fraction of image."),
+            io.Int.Input("blur_radius", default=25, min=3, max=151, step=2,
+                         tooltip="Gaussian radius for out-of-focus areas."),
+            io.Combo.Input("feather", options=BLUR_FEATHER_COMBO, default="smooth",
+                           tooltip="Fall-off curve of blur vs distance."),
+            io.Combo.Input("orientation", optional=True, options=TILT_SHIFT_ORIENTATION_COMBO, default="horizontal",
+                           tooltip="Direction of the focus band."),
+            image_tooltip="Image to miniature-ify.",
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("tiltshift", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, focus_position, focus_size, blur_radius, feather, orientation="horizontal",
+                **_) -> io.NodeOutput:
+        focus_position, focus_size, blur_radius, feather, orientation = map(
+            normalize_list_to_value, (focus_position, focus_size, blur_radius, feather, orientation))
+        return run_filter(cls, image, tilt_shift_effect, focus_position=focus_position, focus_size=focus_size,
+                          blur_radius=blur_radius, feather=feather, orient=orientation)
 # endregion
 
 # region Mappings

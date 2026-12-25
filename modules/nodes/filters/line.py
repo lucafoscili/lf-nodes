@@ -1,143 +1,48 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import line_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Line
-class LF_Line:
+class LF_Line(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor to draw a line upon."
-                }),
-                "start_x": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0,
-                    "max": 1,
-                    "tooltip": "Horizontal position to begin the line drawing, expressed as a value between 0 and 1."
-                }),
-                "start_y": (Input.FLOAT, {
-                    "default": 0,
-                    "min": 0,
-                    "max": 1,
-                    "tooltip": "Vertical position to begin the line drawing, expressed as a value between 0 and 1."
-                }),
-                "end_x": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0,
-                    "max": 1,
-                    "tooltip": "Horizontal position to end the line drawing, expressed as a value between 0 and 1."
-                }),
-                "end_y": (Input.FLOAT, {
-                    "default": 1,
-                    "min": 0,
-                    "max": 1,
-                    "tooltip": "Vertical position to end the line drawing, expressed as a value between 0 and 1."
-                }),
-                "size": (Input.INTEGER, {
-                    "default": 10,
-                    "min": 1,
-                    "max": 500,
-                    "step": 1,
-                    "tooltip": "Diameter of the line in pixels."
-                }),
-                "color": (Input.STRING, {
-                    "default": "FF0000",
-                    "tooltip": "Hex color of the line."
-                }),
-                "opacity": (Input.FLOAT, {
-                    "default": 1.0,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.01,
-                    "tooltip": "Opacity of the line."
-                }),
-                "smooth": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Draws a smooth line."
-                }),
-            },
-            "optional": {
-                "mid_x": (Input.FLOAT, {
-                    "default": 0.25,
-                    "min": 0,
-                    "max": 1,
-                    "tooltip": "Horizontal midpoint of the line, expressed as a value between 0 and 1."
-                }),
-                "mid_y": (Input.FLOAT, {
-                    "default": 0.25,
-                    "min": 0,
-                    "max": 1,
-                    "tooltip": "Vertical midpoint of the line, expressed as a value between 0 and 1."
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with line effect applied.",
-        "List of image tensors with line effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        start_x: float = normalize_list_to_value(kwargs.get("start_x", 0))
-        start_y: float = normalize_list_to_value(kwargs.get("start_y", 0))
-        end_x: float = normalize_list_to_value(kwargs.get("end_x", 1))
-        end_y: float = normalize_list_to_value(kwargs.get("end_y", 1))
-        mid_x: float = normalize_list_to_value(kwargs.get("mid_x", (start_x + end_x) / 2))
-        mid_y: float = normalize_list_to_value(kwargs.get("mid_y", (start_y + end_y) / 2))
-        size: int = normalize_list_to_value(kwargs.get("size"))
-        color: str = normalize_list_to_value(kwargs.get("color"))
-        smooth: bool = normalize_list_to_value(kwargs.get("smooth"))
-        opacity: float = normalize_list_to_value(kwargs.get("opacity"))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        points: list[tuple] = [(start_x, start_y)]
-        if smooth:
-            points.append((mid_x, mid_y))
-        points.append((end_x, end_y))
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=line_effect,
-            filter_args={
-                'points': points,
-                'size': size,
-                'color': color,
-                'opacity': opacity,
-                "smooth": smooth
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_Line", "Line", "line effect applied",
+            io.Float.Input("start_x", default=0.5, min=0, max=1,
+                           tooltip="Horizontal position to begin the line drawing, expressed as a value between 0 and 1."),
+            io.Float.Input("start_y", default=0, min=0, max=1,
+                           tooltip="Vertical position to begin the line drawing, expressed as a value between 0 and 1."),
+            io.Float.Input("end_x", default=0.5, min=0, max=1,
+                           tooltip="Horizontal position to end the line drawing, expressed as a value between 0 and 1."),
+            io.Float.Input("end_y", default=1, min=0, max=1,
+                           tooltip="Vertical position to end the line drawing, expressed as a value between 0 and 1."),
+            io.Int.Input("size", default=10, min=1, max=500, step=1, tooltip="Diameter of the line in pixels."),
+            io.String.Input("color", default="FF0000", tooltip="Hex color of the line."),
+            io.Float.Input("opacity", default=1.0, min=0.0, max=1.0, step=0.01, tooltip="Opacity of the line."),
+            io.Boolean.Input("smooth", default=False, tooltip="Draws a smooth line."),
+            io.Float.Input("mid_x", optional=True, default=0.25, min=0, max=1,
+                           tooltip="Horizontal midpoint of the line, expressed as a value between 0 and 1."),
+            io.Float.Input("mid_y", optional=True, default=0.25, min=0, max=1,
+                           tooltip="Vertical midpoint of the line, expressed as a value between 0 and 1."),
+            image_tooltip="Input image tensor to draw a line upon.",
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
+    @classmethod
+    def execute(cls, image, start_x, start_y, end_x, end_y, size, color, opacity, smooth, **optional) -> io.NodeOutput:
+        start_x, start_y, end_x, end_y, size, color, opacity, smooth = map(
+            normalize_list_to_value, (start_x, start_y, end_x, end_y, size, color, opacity, smooth))
 
-        payload = {"dataset": dataset}
-        safe_send_sync("line", payload, kwargs.get("node_id"))
+        points = [(start_x, start_y)]
+        if smooth:
+            # A middle point the graph leaves out lies halfway between the two ends, not at its widget's default.
+            points.append((normalize_list_to_value(optional.get("mid_x", (start_x + end_x) / 2)),
+                           normalize_list_to_value(optional.get("mid_y", (start_y + end_y) / 2))))
+        points.append((end_x, end_y))
 
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+        return run_filter(cls, image, line_effect, points=points, size=size, color=color, opacity=opacity,
+                          smooth=smooth)
 # endregion
 
 # region Mappings

@@ -6,12 +6,19 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from modules.nodes.filters.bloom import LF_Bloom
 from modules.nodes.filters.brightness import LF_Brightness
 from modules.nodes.filters.clarity import LF_Clarity
 from modules.nodes.filters.contrast import LF_Contrast
 from modules.nodes.filters.desaturation import LF_Desaturation
+from modules.nodes.filters.film_grain import LF_FilmGrain
+from modules.nodes.filters.gaussian_blur import LF_GaussianBlur
+from modules.nodes.filters.line import LF_Line
 from modules.nodes.filters.saturation import LF_Saturation
 from modules.nodes.filters.sepia import LF_Sepia
+from modules.nodes.filters.split_tone import LF_SplitTone
+from modules.nodes.filters.tilt_shift import LF_TiltShift
+from modules.nodes.filters.unsharp_mask import LF_UnsharpMask
 from modules.nodes.filters.vibrance import LF_Vibrance
 from modules.nodes.filters.vignette import LF_Vignette
 from modules.tests.run_node import run_node
@@ -20,6 +27,18 @@ from modules.utils import node as node_module
 saving = importlib.import_module("modules.utils.helpers.torch.process_and_save_image")
 
 SLIDERS = {"clarity_strength": 0.5, "sharpen_amount": 1.0, "blur_kernel_size": 7}
+ENDS = {"start_x": [0.2], "start_y": [0.0], "end_x": [0.8], "end_y": [1.0]}
+STROKE = {"size": 3, "color": "00FF00", "opacity": 0.5}
+BLOOM = {"threshold": 0.5, "radius": 5, "intensity": 1.5}
+GRAIN = {"intensity": 0.2, "size": 2.0}
+SPLIT = {"shadows_tint": "112233", "highlights_tint": "445566", "balance": 0.3, "softness": 0.1, "intensity": 1.1}
+TILT = {"focus_position": 0.4, "focus_size": 0.3, "blur_radius": 9}
+SHARPEN = {"amount": 1.5, "radius": 3, "sigma": 2.0, "threshold": 0.1}
+
+
+def listed(settings: dict) -> dict:
+    return {name: [value] for name, value in settings.items()}
+
 
 # (node, its effect, what a graph hands it, what the effect is asked for)
 ASKED = [
@@ -48,6 +67,27 @@ ASKED = [
     pytest.param(LF_Vignette, "vignette_effect",
                  {"intensity": [0.4], "radius": [0.6], "shape": ["circular"], "color": ["ff0000"]},
                  {"intensity": 0.4, "radius": 0.6, "shape": "circular", "color": "ff0000"}, id="vignette"),
+    pytest.param(LF_Bloom, "bloom_effect", listed(BLOOM), {**BLOOM, "tint": "FFFFFF"}, id="bloom-defaults"),
+    pytest.param(LF_Bloom, "bloom_effect", listed({**BLOOM, "tint": "FFCCAA"}), {**BLOOM, "tint": "FFCCAA"},
+                 id="bloom-tint"),
+    pytest.param(LF_FilmGrain, "film_grain_effect", listed({**GRAIN, "tint": "abc", "soft_blend": True}),
+                 {**GRAIN, "tint": "abc", "soft_blend": True}, id="film-grain"),
+    pytest.param(LF_GaussianBlur, "gaussian_blur_effect", {"blur_kernel_size": [5], "blur_sigma": [0.0]},
+                 {"blur_kernel_size": 5, "blur_sigma": 0.0}, id="gaussian-blur"),
+    pytest.param(LF_Line, "line_effect",
+                 {**ENDS, **listed(STROKE), "smooth": [False], "mid_x": [0.1], "mid_y": [0.9]},
+                 {"points": [(0.2, 0.0), (0.8, 1.0)], **STROKE, "smooth": False}, id="line-straight"),
+    pytest.param(LF_Line, "line_effect",
+                 {**ENDS, **listed(STROKE), "smooth": [True], "mid_x": [0.1], "mid_y": [0.9]},
+                 {"points": [(0.2, 0.0), (0.1, 0.9), (0.8, 1.0)], **STROKE, "smooth": True}, id="line-smooth"),
+    pytest.param(LF_Line, "line_effect", {**ENDS, **listed(STROKE), "smooth": [True]},
+                 {"points": [(0.2, 0.0), (0.5, 0.5), (0.8, 1.0)], **STROKE, "smooth": True}, id="line-halfway"),
+    pytest.param(LF_SplitTone, "split_tone_effect", listed(SPLIT), SPLIT, id="split-tone"),
+    pytest.param(LF_TiltShift, "tilt_shift_effect", listed({**TILT, "feather": "expo"}),
+                 {**TILT, "feather": "expo", "orient": "horizontal"}, id="tilt-shift-defaults"),
+    pytest.param(LF_TiltShift, "tilt_shift_effect", listed({**TILT, "feather": "linear", "orientation": "circular"}),
+                 {**TILT, "feather": "linear", "orient": "circular"}, id="tilt-shift-circular"),
+    pytest.param(LF_UnsharpMask, "unsharp_mask_effect", listed(SHARPEN), SHARPEN, id="unsharp-mask"),
 ]
 
 

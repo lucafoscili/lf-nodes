@@ -155,23 +155,31 @@ What reaches `execute`:
 
 - An optional input that nothing feeds does not arrive at all, and a lazy one only once it
   is asked for: give each the default its `kwargs.get` had. Where that was nothing and the
-  node then failed, it fails still.
+  node then failed, it fails still. A default worked out from other inputs is read from
+  `**optional` once they are known (`LF_Line`'s middle point).
 - `ui_widget`, and a link to an input the node had in an older version, arrive too, in
   `check_lazy_status` as well: both signatures end in `**_`. Only a node that works on what
   its widget holds names it.
 - An output of another node can bring its value in a list. Where the old code read a setting
   through `normalize_list_to_value`, the new one does.
 
+What a whole family shares is in its `__init__.py`: a filter with words of its own for its
+picture hands `filter_schema` an `image_tooltip`, one that takes lists `is_input_list=True`.
+What two or three nodes share is in a module beside them with a leading underscore
+(`filters/_inpaint.py`), as functions each of them calls for what it needs.
+
 A test changes in how it calls and where it listens, never in what it finds out:
 
 - `run_node(LF_MyNode, image=..., strength=...)` (`modules/tests/run_node.py`) in place of
   `LF_MyNode().on_exec(...)`, the hidden values as themselves. It gives `{"ui", "result"}`,
   or the outputs alone as a tuple where the node has nothing in its `ui`.
-- A stand-in for the module's `safe_send_sync` stands in for the one of
-  `modules.utils.node`.
+- What the page is sent is heard at the server, whichever API the node is written for: the
+  `heard` fixture of `modules/tests/page.py`, and `previews` beside it for the pictures of a
+  compare widget. A test written so passes on the old code first and then on the new.
 - The schema read in its older form holds lists where there were tuples, and the choices
   among the options: `tuple(LF_MyNode.RETURN_TYPES)`,
-  `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`. A test that calls
+  `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`, and `hidden` as
+  `{"unique_id": ("UNIQUE_ID",)}`. A test that calls
   `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names.
 - A test that built a stand-in package around its node imports the node itself:
   `run_pytests.py` gives it ComfyUI's real API.

@@ -1,83 +1,25 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import gaussian_blur_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_GaussianBlur
-class LF_GaussianBlur:
+class LF_GaussianBlur(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "blur_kernel_size": (Input.INTEGER, {
-                    "default": 7,
-                    "min": 1,
-                    "max": 51,
-                    "step": 2,
-                    "tooltip": "Controls the size of the Gaussian blur kernel. Higher values mean more smoothing."
-                }),
-                "blur_sigma": (Input.FLOAT, {
-                    "default": 1.0,
-                    "min": 0.0,
-                    "max": 10.0,
-                    "step": 0.1,
-                    "tooltip": "Standard deviation for the Gaussian kernel. Controls blur intensity."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with Gaussian blur effect applied.",
-        "List of image tensors with Gaussian blur effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        blur_kernel_size: int = normalize_list_to_value(kwargs.get("blur_kernel_size"))
-        blur_sigma: float = normalize_list_to_value(kwargs.get("blur_sigma"))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=gaussian_blur_effect,
-            filter_args={
-                'blur_kernel_size': blur_kernel_size,
-                'blur_sigma': blur_sigma,
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_GaussianBlur", "Gaussian Blur", "Gaussian blur effect applied",
+            io.Int.Input("blur_kernel_size", default=7, min=1, max=51, step=2,
+                         tooltip="Controls the size of the Gaussian blur kernel. Higher values mean more smoothing."),
+            io.Float.Input("blur_sigma", default=1.0, min=0.0, max=10.0, step=0.1,
+                           tooltip="Standard deviation for the Gaussian kernel. Controls blur intensity."),
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("gaussianblur", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, blur_kernel_size, blur_sigma, **_) -> io.NodeOutput:
+        blur_kernel_size, blur_sigma = map(normalize_list_to_value, (blur_kernel_size, blur_sigma))
+        return run_filter(cls, image, gaussian_blur_effect, blur_kernel_size=blur_kernel_size, blur_sigma=blur_sigma)
 # endregion
 
 # region Mappings

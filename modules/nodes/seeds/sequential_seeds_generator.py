@@ -1,69 +1,38 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
 from ...utils.helpers.ui import create_history_node
+from ...utils.node import lf_schema, show, ui_widget
 
 # region LF_SequentialSeedsGenerator
-class LF_SequentialSeedsGenerator:
+class LF_SequentialSeedsGenerator(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "seed": (Input.INTEGER, {
-                    "default": 0, 
-                    "max": INT_MAX, 
-                    "tooltip": "Seed value from which the other seeds will be progressively increased."
-                }),
-                "enable_history": (Input.BOOLEAN, {
-                    "default": True, 
-                    "tooltip": "Enables history, saving the random seeds at execution time."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_HISTORY, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-    
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = ("Sequential seed derived from the starting seed.",) * 20
-    RETURN_NAMES = ("seed",) * 20
-    RETURN_TYPES = (Input.INTEGER,) * 20
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SequentialSeedsGenerator", "Generate sequential seeds", CATEGORY,
+            inputs=[
+                io.Int.Input("seed", default=0, max=INT_MAX,
+                             tooltip="Seed value from which the other seeds will be progressively increased."),
+                io.Boolean.Input("enable_history", default=True,
+                                 tooltip="Enables history, saving the random seeds at execution time."),
+                ui_widget(Input.LF_HISTORY),
+            ],
+            outputs=[io.Int.Output(display_name="seed", tooltip="Sequential seed derived from the starting seed.")
+                     for _ in range(20)],
+        )
 
-    def on_exec(self, **kwargs: dict):
-        seed: int = normalize_list_to_value(kwargs.get("seed"))
-        enable_history: int = normalize_list_to_value(kwargs.get("enable_history"))
-        ui_widget: dict = normalize_json_input(kwargs.get("ui_widget", {}))
-
-        seeds = [seed + i for i in range(20)] 
-
-        nodes: list[dict] = ui_widget.get("nodes", [])
-        dataset: dict = {
-            "nodes": nodes
-        }
+    @classmethod
+    def execute(cls, seed, enable_history, ui_widget="", **_) -> io.NodeOutput:
+        seed, enable_history = map(normalize_list_to_value, (seed, enable_history))
+        seeds = [seed + offset for offset in range(20)]
+        nodes: list[dict] = normalize_json_input(ui_widget).get("nodes", [])
 
         if enable_history:
             create_history_node(str(seed), nodes)
 
-        final_payload = {
-            "dataset": dataset,
-        }
-        safe_send_sync(
-            "sequentialseedsgenerator",
-            final_payload,
-            kwargs.get("node_id"),
-        )
-
-        return {
-            "ui": {"lf_output": [final_payload]},
-            "result": tuple(seeds),
-        }
+        return io.NodeOutput(*seeds, ui=show(cls, {"dataset": {"nodes": nodes}}))
 # endregion
 
 # region Mappings

@@ -1,103 +1,34 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import split_tone_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
-# region LF_Split tone
-class LF_SplitTone:
+# region LF_SplitTone
+class LF_SplitTone(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Base image to colour-grade."
-                }),
-                "shadows_tint": (Input.STRING, {
-                    "default": "0066FF",
-                    "tooltip": "Hex colour applied to shadows (e.g. 0066FF)."
-                }),
-                "highlights_tint": (Input.STRING, {
-                    "default": "FFAA55",
-                    "tooltip": "Hex colour applied to highlights (e.g. FFAA55)."
-                }),
-                "balance": (Input.FLOAT, {
-                    "default": 0.50,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.01,
-                    "tooltip": "Luminance pivot. 0 = lift even deep blacks; 1 = tint only the brightest pixels."
-
-                }),
-                "softness": (Input.FLOAT, {
-                    "default": 0.25,
-                    "min": 0.01,
-                    "max": 0.5,
-                    "step": 0.01,
-                    "tooltip": "Width of the transition band around the balance value."
-                }),
-                "intensity": (Input.FLOAT, {
-                    "default": 0.60,
-                    "min": 0.0,
-                    "max": 2.0,
-                    "step": 0.05,
-                    "tooltip": "Strength of the tint applied."
-                }),
-            },
-            "optional": {
-                "ui_widget": ("LF_COMPARE", {"default": {}}),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with split tone effect applied.",
-        "List of image tensors with split tone effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        shadows_tint: str = normalize_list_to_value(kwargs.get("shadows_tint", "0066FF"))
-        highlights_tint: str = normalize_list_to_value(kwargs.get("highlights_tint", "FFAA55"))
-        balance: float = normalize_list_to_value(kwargs.get("balance", 0.5))
-        softness: float = normalize_list_to_value(kwargs.get("softness", 0.25))
-        intensity: float = normalize_list_to_value(kwargs.get("intensity", 0.6))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=split_tone_effect,
-            filter_args={
-                'shadows_tint': shadows_tint,
-                'highlights_tint': highlights_tint,
-                'balance': balance,
-                'softness': softness,
-                'intensity': intensity
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_SplitTone", "Split Tone", "split tone effect applied",
+            io.String.Input("shadows_tint", default="0066FF",
+                            tooltip="Hex colour applied to shadows (e.g. 0066FF)."),
+            io.String.Input("highlights_tint", default="FFAA55",
+                            tooltip="Hex colour applied to highlights (e.g. FFAA55)."),
+            io.Float.Input("balance", default=0.50, min=0.0, max=1.0, step=0.01,
+                           tooltip="Luminance pivot. 0 = lift even deep blacks; 1 = tint only the brightest pixels."),
+            io.Float.Input("softness", default=0.25, min=0.01, max=0.5, step=0.01,
+                           tooltip="Width of the transition band around the balance value."),
+            io.Float.Input("intensity", default=0.60, min=0.0, max=2.0, step=0.05,
+                           tooltip="Strength of the tint applied."),
+            image_tooltip="Base image to colour-grade.",
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("splittone", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, shadows_tint, highlights_tint, balance, softness, intensity, **_) -> io.NodeOutput:
+        shadows_tint, highlights_tint, balance, softness, intensity = map(
+            normalize_list_to_value, (shadows_tint, highlights_tint, balance, softness, intensity))
+        return run_filter(cls, image, split_tone_effect, shadows_tint=shadows_tint, highlights_tint=highlights_tint,
+                          balance=balance, softness=softness, intensity=intensity)
 # endregion
 
 # region Mappings
