@@ -22,14 +22,15 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-folder_paths = sys.modules.setdefault("folder_paths", types.ModuleType("folder_paths"))
-folder_paths.models_dir = "."
-folder_paths.get_input_directory = lambda: "."
-folder_paths.get_output_directory = lambda: "."
-folder_paths.get_temp_directory = lambda: "."
-folder_paths.get_user_directory = lambda: "."
-folder_paths.get_filename_list = lambda _folder_type: []
-folder_paths.get_save_image_path = lambda *args, **kwargs: (".", "output", 0, "", None)
+if "folder_paths" not in sys.modules:  # run_pytests.py has one, whose folders are outside the repository
+    folder_paths = sys.modules.setdefault("folder_paths", types.ModuleType("folder_paths"))
+    folder_paths.models_dir = "."
+    folder_paths.get_input_directory = lambda: "."
+    folder_paths.get_output_directory = lambda: "."
+    folder_paths.get_temp_directory = lambda: "."
+    folder_paths.get_user_directory = lambda: "."
+    folder_paths.get_filename_list = lambda _folder_type: []
+    folder_paths.get_save_image_path = lambda *args, **kwargs: (".", "output", 0, "", None)
 
 # This node only needs the lightweight sync-event helper.  Keep direct pytest
 # collection independent from Comfy's model/native stack, just like the

@@ -24,7 +24,9 @@
     "asks": []
   },
   "runs": {
-    "with every widget turned": {"inputs": {"dir": "some words", "subdir": true, "strip_ext": false, "enable_history": false, "filter": "some words", "ui_widget": {}}, "gives": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]}}
+    "with every widget turned": {"inputs": {"dir": "some words", "subdir": true, "strip_ext": false, "enable_history": false, "filter": "some words", "ui_widget": {}}, "gives": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]}},
+    "with settings in a list": {"inputs": {"dir": ["in a list", "some words"], "subdir": ["in a list", true], "strip_ext": ["in a list", false], "enable_history": ["in a list", false], "filter": ["in a list", "some words"], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"dir": "some words", "subdir": true, "strip_ext": false, "enable_history": false, "filter": "some words", "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "240": {"values": [[null], [null], [null], [null], [null], [null]], "ui": null, "events": [["lf-loadfileonce", {"dataset": {"nodes": []}}]]},

@@ -18,7 +18,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"json_input": ["JSON", "one"], "index": 0, "ui_widget": ""}, "gives": {"values": [["first"]], "ui": {"lf_output": [{"value": "## Selected key (index 0)\nfirst"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 0)\nfirst"}]]}},
     "with no more than it must have": {"inputs": {"json_input": ["JSON", "one"], "index": 0}, "gives": "as the page saves it"},
-    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "index": 0, "ui_widget": ""}, "gives": {"values": [["first", "first"]], "ui": {"lf_output": [{"value": "## Selected key (index 0)\nfirst"}, {"value": "## Selected key (index 0)\nfirst"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 0)\nfirst"}], {"~as": "/events/0"}]}}
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "index": 0, "ui_widget": ""}, "gives": {"values": [["first", "first"]], "ui": {"lf_output": [{"value": "## Selected key (index 0)\nfirst"}, {"value": "## Selected key (index 0)\nfirst"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 0)\nfirst"}], {"~as": "/events/0"}]}},
+    "with settings in a list": {"inputs": {"json_input": ["JSON", "one"], "index": ["in a list", 0], "ui_widget": ""}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"json_input": ["JSON", "one"], "index": 0, "ui_widget": "", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "596": {"values": [["Alpha"]], "ui": {"lf_output": [{"value": "## Selected key (index 1)\nAlpha"}]}, "events": [["lf-getkeyfromjsonbyindex", {"value": "## Selected key (index 1)\nAlpha"}]]}

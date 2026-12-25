@@ -21,7 +21,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"integer": 0, "enable_history": true, "randomize": false, "seed": 42, "ui_widget": {}}, "gives": {"values": [[0], [0]], "ui": null, "events": [["lf-integer", {"dataset": {"nodes": [{"icon": "history", "id": "0", "description": "Execution date: ~date~.", "value": "0"}]}}]]}},
     "with no more than it must have": {"inputs": {"integer": 0, "enable_history": true, "randomize": false, "seed": 42}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"integer": 3, "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}}, "gives": {"values": [[0], [0]], "ui": null, "events": [["lf-integer", {"dataset": {"nodes": []}}]]}}
+    "with every widget turned": {"inputs": {"integer": 3, "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}}, "gives": {"values": [[0], [0]], "ui": null, "events": [["lf-integer", {"dataset": {"nodes": []}}]]}},
+    "with settings in a list": {"inputs": {"integer": ["in a list", 3], "enable_history": ["in a list", false], "randomize": ["in a list", true], "seed": ["in a list", 45], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"integer": 3, "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "193": {"values": [[2], [2]], "ui": null, "events": [["lf-integer", {"dataset": {"nodes": [{"icon": "history", "id": "2", "description": "Execution date: ~date~.", "value": "2"}]}}]]}

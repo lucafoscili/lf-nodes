@@ -16,7 +16,8 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"string": "{}", "ui_widget": ""}, "gives": {"values": [[{}]], "ui": {"lf_output": [{"value": "{}"}]}, "events": [["lf-stringtojson", {"value": "{}"}]]}},
-    "with no more than it must have": {"inputs": {"string": "{}"}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {"string": "{}"}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"string": "{}", "ui_widget": "", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "122": {"values": [[[{"Wow": "An array"}]]], "ui": {"lf_output": [{"value": "[{\n  \"Wow\": \"An array\"\n}]"}]}, "events": [["lf-stringtojson", {"value": "[{\n  \"Wow\": \"An array\"\n}]"}]]},

@@ -26,7 +26,9 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"embedding": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "seed": 42, "filter": "", "ui_widget": {}}, "gives": {"values": [[null], [""], [""], [""], [null]], "ui": null, "events": [["lf-embeddingselector", {"apiFlags": [false]}]]}},
-    "with no more than it must have": {"inputs": {"embedding": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "seed": 42, "filter": ""}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {"embedding": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "seed": 42, "filter": ""}, "gives": "as the page saves it"},
+    "with settings in a list": {"inputs": {"embedding": ["in a list", "None"], "get_civitai_info": ["in a list", true], "weight": ["in a list", 1.0], "randomize": ["in a list", false], "seed": ["in a list", 42], "filter": ["in a list", ""], "ui_widget": {}}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"embedding": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "seed": 42, "filter": "", "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "56": {"values": [["PONY\\outfit\\cl3r1c.safetensors"], ["embedding:PONY\\outfit\\cl3r1c.safetensors"], ["PONY\\outfit\\cl3r1c.safetensors"], [null], [null]], "ui": null, "events": [["lf-embeddingselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\outfit\\cl3r1c.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\outfit\\cl3r1c.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]},

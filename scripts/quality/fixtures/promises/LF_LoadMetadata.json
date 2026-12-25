@@ -19,7 +19,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"file_names": "", "upload_dir": "temp"}, "gives": {"values": [[{}], []], "ui": {"lf_output": [{"metadata": []}]}, "events": [["lf-loadmetadata", {"value": ""}]]}},
     "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"file_names": "", "upload_dir": "temp", "image": ["IMAGE", "one"]}, "gives": {"values": [[{"file": "input_image_0", "metadata": {"error": "No EXIF metadata found in input_image_0"}}], {"~as": "/values/0"}], "ui": {"lf_output": [{"metadata": {"~as": "/values/0"}}]}, "events": [["lf-loadmetadata", {"value": "input_image"}]]}}
+    "with every widget turned": {"inputs": {"file_names": "", "upload_dir": "temp", "image": ["IMAGE", "one"]}, "gives": {"values": [[{"file": "input_image_0", "metadata": {"error": "No EXIF metadata found in input_image_0"}}], {"~as": "/values/0"}], "ui": {"lf_output": [{"metadata": {"~as": "/values/0"}}]}, "events": [["lf-loadmetadata", {"value": "input_image"}]]}},
+    "with settings in a list": {"inputs": {"file_names": "", "upload_dir": ["in a list", "temp"], "image": ["IMAGE", "one"]}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"file_names": "", "upload_dir": "temp", "image": ["IMAGE", "one"], "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "97": {"values": [[{}], []], "ui": {"lf_output": [{"metadata": []}]}, "events": [["lf-loadmetadata", {"value": ""}]]}

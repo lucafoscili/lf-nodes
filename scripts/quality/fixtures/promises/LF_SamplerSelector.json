@@ -21,7 +21,9 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"sampler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [["None"], ["None"]], "ui": null, "events": [["lf-samplerselector", {"dataset": {"nodes": [{"icon": "history", "id": "None", "description": "Execution date: ~date~.", "value": "None"}]}}]]}},
-    "with no more than it must have": {"inputs": {"sampler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {"sampler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"},
+    "with settings in a list": {"inputs": {"sampler": ["in a list", "None"], "enable_history": ["in a list", true], "randomize": ["in a list", false], "filter": ["in a list", ""], "seed": ["in a list", 42], "ui_widget": {}}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"sampler": "None", "enable_history": true, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "51": {"values": [["euler_ancestral"], ["euler_ancestral"]], "ui": null, "events": [["lf-samplerselector", {"dataset": {"nodes": [{"icon": "history", "id": "euler_ancestral", "description": "Execution date: ~date~.", "value": "euler_ancestral"}]}}]]}

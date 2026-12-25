@@ -19,7 +19,8 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"ui_widget": ""}, "gives": {"values": [[{"nodes": []}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"nodes": []}}]]}},
-    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"ui_widget": "", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "121": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]},

@@ -19,7 +19,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"seed": 0, "json_input": ["JSON", "one"], "ui_widget": "", "selection_mode": "uniform_legacy"}, "gives": {"values": [["second"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nsecond\n\n## Content:\n{'deep': 2}"}]]}},
     "with no more than it must have": {"inputs": {"seed": 0, "json_input": ["JSON", "one"]}, "gives": "as the page saves it"},
-    "with two sizes": {"inputs": {"seed": 0, "json_input": ["JSON", "two sizes"], "ui_widget": "", "selection_mode": "uniform_legacy"}, "gives": {"values": [["second", "first"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nsecond\n\n## Content:\n{'deep': 2}"}], ["lf-getrandomkeyfromjson", {"value": "## Selected key\nfirst\n\n## Content:\nanother"}]]}}
+    "with two sizes": {"inputs": {"seed": 0, "json_input": ["JSON", "two sizes"], "ui_widget": "", "selection_mode": "uniform_legacy"}, "gives": {"values": [["second", "first"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nsecond\n\n## Content:\n{'deep': 2}"}], ["lf-getrandomkeyfromjson", {"value": "## Selected key\nfirst\n\n## Content:\nanother"}]]}},
+    "with settings in a list": {"inputs": {"seed": ["in a list", 0], "json_input": ["JSON", "one"], "ui_widget": "", "selection_mode": ["in a list", "uniform_legacy"]}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"seed": 0, "json_input": ["JSON", "one"], "ui_widget": "", "selection_mode": "uniform_legacy", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "110": {"values": [["nodes"]], "ui": null, "events": [["lf-getrandomkeyfromjson", {"value": "## Selected key\nnodes\n\n## Content:\n[{'id': 'alpha', 'value': 'Alpha'}, {'id': 'beta', 'value': 'Beta'}]"}]]},

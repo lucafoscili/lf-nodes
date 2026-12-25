@@ -19,7 +19,9 @@
     "asks": []
   },
   "runs": {
-    "with every widget turned": {"inputs": {"dir": "some words", "subdir": true, "enable_history": false, "extension": "py", "ui_widget": {}}, "gives": {"values": [[{}], []], "ui": null, "events": []}}
+    "with every widget turned": {"inputs": {"dir": "some words", "subdir": true, "enable_history": false, "extension": "py", "ui_widget": {}}, "gives": {"values": [[{}], []], "ui": null, "events": []}},
+    "with settings in a list": {"inputs": {"dir": ["in a list", "some words"], "subdir": ["in a list", true], "enable_history": ["in a list", false], "extension": ["in a list", "py"], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"dir": "some words", "subdir": true, "enable_history": false, "extension": "py", "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "363": {"values": [[[{"file": "~base~/input/custom_nodes/lf-nodes/modules/nodes/seeds/sequential_seeds_generator.py", "name": "One", "code": "def one():\n    return 1", "constants": [], "helperFunctions": []}, {"file": "~base~/input/custom_nodes/lf-nodes/modules/nodes/seeds/sequential_seeds_generator.py", "name": "Other", "code": "def other():\n    return 2", "constants": [], "helperFunctions": []}]], {"~as": "/values/0/0"}], "ui": null, "events": [["lf-regionextractor", {"dataset": {"nodes": []}}]]}

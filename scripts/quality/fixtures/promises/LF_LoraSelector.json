@@ -26,7 +26,9 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}}, "gives": {"values": [[null], [""], [""], [""], [null]], "ui": null, "events": [["lf-loraselector", {"apiFlags": [false]}]]}},
-    "with no more than it must have": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42}, "gives": "as the page saves it"},
+    "with settings in a list": {"inputs": {"lora": ["in a list", "None"], "get_civitai_info": ["in a list", true], "weight": ["in a list", 1.0], "randomize": ["in a list", false], "filter": ["in a list", ""], "seed": ["in a list", 42], "ui_widget": {}}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"lora": "None", "get_civitai_info": true, "weight": 1.0, "randomize": false, "filter": "", "seed": 42, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "58": {"values": [["PONY\\location\\fbf.safetensors"], ["<lora:PONY\\style\\d0f_v2.safetensors:1.0>, <lora:PONY\\style\\d0f_v2.safetensors:1.0>, <lora:PONY\\style\\d0f_v2.safetensors:1.0>"], ["PONY\\style\\d0f_v2.safetensors"], [null], [null]], "ui": null, "events": [["lf-loraselector", {"datasets": [{"nodes": [{"cells": {"text1": {"value": "PONY\\style\\d0f_v2.safetensors"}, "text2": {"value": "Unknown"}, "text3": {"value": "Selected checkpoint cover, hash and name.Note: to set the cover, create an image with the same name of the checkpoint in its folder."}, "lfCode": {"shape": "code", "value": "{\"hash\": \"Unknown\", \"path\": null}"}, "lfImage": {"lfStyle": "img {object-fit: cover;}", "shape": "image", "value": "broken_image"}}, "id": "PONY\\style\\d0f_v2.safetensors"}]}], "hashes": [""], "apiFlags": [false], "paths": [""]}]]},

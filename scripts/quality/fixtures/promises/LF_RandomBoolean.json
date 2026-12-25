@@ -18,7 +18,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"chance_true": 50.0, "ui_widget": {}}, "gives": {"values": [[false], [false]], "ui": null, "events": [["lf-randomboolean", {"bool": false, "roll": 84.4421851525048}]]}},
     "with no more than it must have": {"inputs": {"chance_true": 50.0}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"chance_true": 53.0, "ui_widget": {}}, "gives": "as the page saves it"}
+    "with every widget turned": {"inputs": {"chance_true": 53.0, "ui_widget": {}}, "gives": "as the page saves it"},
+    "with settings in a list": {"inputs": {"chance_true": ["in a list", 53.0], "ui_widget": {}}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"chance_true": 53.0, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "176": {"values": [[false], [false]], "ui": null, "events": [["lf-randomboolean", {"bool": false, "roll": 84.4421851525048}]]},

@@ -21,7 +21,9 @@
     "as the page saves it": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": false}]]}},
     "with no more than it must have": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": false}, "gives": "as the page saves it"},
     "with every widget turned": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": true, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": true}]]}},
-    "with two sizes": {"inputs": {"on_true": ["JSON", "two sizes"], "on_false": ["JSON", "two sizes"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": false}], ["lf-switchjson", {"bool": false}]]}}
+    "with two sizes": {"inputs": {"on_true": ["JSON", "two sizes"], "on_false": ["JSON", "two sizes"], "boolean": false, "ui_widget": {}}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}], {"~as": "/values/0"}], "ui": null, "events": [["lf-switchjson", {"bool": false}], ["lf-switchjson", {"bool": false}]]}},
+    "with settings in a list": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": ["in a list", true], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"on_true": ["JSON", "one"], "on_false": ["JSON", "one"], "boolean": true, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "166": {"values": [[{"red": "16711680"}], [{"red": "16711680"}]], "ui": null, "events": [["lf-switchjson", {"bool": false}]]}

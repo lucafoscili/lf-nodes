@@ -33,7 +33,8 @@
   "runs": {
     "as the page saves it": {"inputs": {"ui_widget": {}}, "gives": {"values": [[{"~tensor": "float32 1x64x64x3", "~cells": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="], "~power": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="]}], [], [], [], [0], {"~as": "/values/0"}, [null], [null], [[]], [{"nodes": [], "prefix": "load_and_edit", "lf_node_id": "1", "context_id": "~base~/temp/1_~id~_edit_dataset.json", "owner_client_id": "a page", "columns": [{"id": "path", "title": "~base~/temp/1_~id~_edit_dataset.json"}, {"id": "status", "title": "pending"}], "selection": {"context_id": "~base~/temp/1_~id~_edit_dataset.json"}}], [{"selection": {}}]], "ui": null, "events": [["lf-loadandeditimages", {"value": "~base~/temp/1_~id~_edit_dataset.json"}]]}},
     "with no more than it must have": {"inputs": {}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"config": ["JSON", "one"], "ui_widget": {}}, "gives": "as the page saves it"}
+    "with every widget turned": {"inputs": {"config": ["JSON", "one"], "ui_widget": {}}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"config": ["JSON", "one"], "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "429": {"values": [[{"~tensor": "float32 1x64x64x3", "~cells": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="], "~power": [0.0, 0.0, "eNpjYBgFAwkAAYAAAQ=="]}], [], [], [], [0], {"~as": "/values/0"}, [null], [null], [[]], [{"nodes": [], "prefix": "load_and_edit", "lf_node_id": "429", "context_id": "~base~/temp/429_~id~_edit_dataset.json", "owner_client_id": "a page", "columns": [{"id": "path", "title": "~base~/temp/429_~id~_edit_dataset.json"}, {"id": "status", "title": "pending"}], "selection": {"context_id": "~base~/temp/429_~id~_edit_dataset.json"}}], [{"selection": {}}]], "ui": null, "events": [["lf-loadandeditimages", {"value": "~base~/temp/429_~id~_edit_dataset.json"}]]}

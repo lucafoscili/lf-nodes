@@ -19,7 +19,8 @@
   },
   "runs": {
     "with every widget turned": {"inputs": {"json_input": ["JSON", "one"], "key": "some words", "value": ["*", "one"], "ui_widget": ""}, "gives": {"values": [[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3], "some words": "some words"}], [{"~as": "/values/0"}]], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\nsome words\n\n## Content:\n\n[0]: some words"}]], "writes into": ["JSON one"]}},
-    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "key": "", "value": ["*", "one"], "ui_widget": ""}, "gives": {"values": [[[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3], "": "some words"}, {"first": "another", "": "some words"}]], {"~as": "/values/0"}], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\n\n\n## Content:\n\n[0]: some words\n[1]: some words"}]], "writes into": ["JSON two sizes"]}}
+    "with two sizes": {"inputs": {"json_input": ["JSON", "two sizes"], "key": "", "value": ["*", "one"], "ui_widget": ""}, "gives": {"values": [[[{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3], "": "some words"}, {"first": "another", "": "some words"}]], {"~as": "/values/0"}], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\n\n\n## Content:\n\n[0]: some words\n[1]: some words"}]], "writes into": ["JSON two sizes"]}},
+    "with a link to an input that is gone": {"inputs": {"json_input": ["JSON", "one"], "key": "some words", "value": ["*", "one"], "ui_widget": "", "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "115": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}], [{"~as": "/values/0"}]], "ui": null, "events": [["lf-setvalueinjson", {"value": "## Updated key\nnewKey\n\n## Content:\n\n[0]: nodes"}]]}

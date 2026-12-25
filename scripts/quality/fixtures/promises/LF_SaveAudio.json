@@ -18,7 +18,8 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"audio": ["AUDIO", "one"], "filename_prefix": "audio/ComfyUI", "ui_widget": {}}, "gives": {"~text": "{\"values\": [[\"audio/ComfyUI_1.wav [output]\"], [{\"schema\": \"lf.audio_file.receipt", "~length": 1219, "~words": 203309810, "~numbers": 33, "~cells": [7.0, 10023.375, "eNpjYNCd+eQMF5h0Tvv/HwAySQee"], "~power": [205.4, 273474116.3125, "eNpjYHjsxfqRAUy+tP7/HwAwFgdp"]}},
-    "with no more than it must have": {"inputs": {"audio": ["AUDIO", "one"], "filename_prefix": "audio/ComfyUI"}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {"audio": ["AUDIO", "one"], "filename_prefix": "audio/ComfyUI"}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"audio": ["AUDIO", "one"], "filename_prefix": "audio/ComfyUI", "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "602": {"~text": "{\"values\": [[\"LF_Nodes/E2E/audio_1.wav [output]\"], [{\"schema\": \"lf.audio_file.re", "~length": 1264, "~words": 2201894021, "~numbers": 42, "~cells": [1.166667, 3618.65, "eNpjYHjT21HEyOBS1lGUy/D/PwAu5gaU"], "~power": [1.833333, 26696093.0125, "eNpjYMhumlrLwLAuZ2otI8P//wAqMwYr"]}

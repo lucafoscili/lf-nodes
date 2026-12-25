@@ -20,7 +20,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"svg": "", "filename_prefix": "", "add_timestamp": true, "add_counter": true, "ui_widget": {}}, "gives": {"values": [[""]], "ui": {"lf_output": [{"dataset": {"nodes": []}, "slot_map": {}, "svg": ""}]}, "events": [["lf-savesvg", {"dataset": {"nodes": []}, "slot_map": {}}]]}},
     "with no more than it must have": {"inputs": {"svg": "", "filename_prefix": "", "add_timestamp": true, "add_counter": true}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"svg": "some words", "filename_prefix": "some words", "add_timestamp": false, "add_counter": false, "ui_widget": {}}, "gives": {"values": [["some words"]], "ui": {"lf_output": [{"dataset": {"nodes": []}, "slot_map": {}, "svg": "some words"}]}, "events": [["lf-savesvg", {"dataset": {"nodes": []}, "slot_map": {}}]]}}
+    "with every widget turned": {"inputs": {"svg": "some words", "filename_prefix": "some words", "add_timestamp": false, "add_counter": false, "ui_widget": {}}, "gives": {"values": [["some words"]], "ui": {"lf_output": [{"dataset": {"nodes": []}, "slot_map": {}, "svg": "some words"}]}, "events": [["lf-savesvg", {"dataset": {"nodes": []}, "slot_map": {}}]]}},
+    "with settings in a list": {"inputs": {"svg": ["in a list", "some words"], "filename_prefix": ["in a list", "some words"], "add_timestamp": ["in a list", false], "add_counter": ["in a list", false], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"svg": "some words", "filename_prefix": "some words", "add_timestamp": false, "add_counter": false, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "573": {"~text": "{\"values\": [[{\"~text\": \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" version=\\\"1.1\\", "~length": 1328, "~words": 569610661, "~numbers": 72, "~cells": [8024137.505886, 72911082.209657, "eNr7/5+B4d9/Rob/UBoAS8AH+Q=="], "~power": [579465416282709.2, 4.784005495113673e+16, "eNr7/5+B4T8SBgBLxAf5"]}

@@ -11,6 +11,9 @@ looks harmless here can break it on somebody else's machine, unseen. ``fixtures/
 ``unheld``     why no run holds it, where none does: it needs a model, the network or a person.
 
     saved_workflows.py check [NODE ...]            read and run every node again; exits 1 when one moved
+    saved_workflows.py check --against OLD [NODE ...]
+                                                   the same runs on the code of a commit and on the files as they stand, here
+                                                   and to the last digit: another machine's PyTorch rounds its own way
     saved_workflows.py record [NODE ...]           write down what the nodes promise and give now
     saved_workflows.py compare OLD [NEW]           each word the page is told that differs between two commits of
                                                    this repository, or one and the files as they stand
@@ -58,6 +61,7 @@ WORKFLOW_FILES = {
     **{folder.name: folder for folder in FIXTURES.glob("titanic-*")},
 }
 
+LINKED = ("with settings in a list", "with a link to an input that is gone")  # the runs of Lock.linked
 UNHELD = {
     "LF_ImagesEditingBreakpoint": "it waits for a person",
 }
@@ -65,6 +69,7 @@ UNHELD = {
 CELLS = 8  # an axis longer than this is kept as the means of this many stretches of it
 LONG = 1200  # characters of a text or a document kept whole
 NEAR = 5e-4  # an eighth of a grey level: how far a number may move and still be the same result
+LISTED = "in a list"  # an input told as [LISTED, value] comes over a link that brings the value in a list
 
 
 # What a node says --------------------------------------------------------------------------------------------------
@@ -442,6 +447,9 @@ def graph_of(node_id: str, inputs: dict[str, Any], given: dict[str, dict[str, li
 
     graph: dict[str, dict] = {"1": {"class_type": node_id, "inputs": {}}}
     for name, value in inputs.items():
+        if isinstance(value, list) and len(value) == 2 and value[0] == LISTED:
+            graph[f"for {name}"] = {"class_type": "Listed", "inputs": {"held": json.dumps(value[1])}}
+            value = [f"for {name}", 0]
         if isinstance(value, list) and len(value) == 2 and value[0] in given:
             graph[f"for {name}"] = {"class_type": f"Given {value[0]}", "inputs": {"named": value[1]}}
             value = [f"for {name}", 0]
@@ -495,9 +503,9 @@ def upstream(workflow: dict[str, Any]) -> tuple[dict[str, dict], dict[str, set[s
 class Lock:
     """The nodes of this tree beside their records."""
 
-    def __init__(self, base: Path):
+    def __init__(self, base: Path, pack: Path = ROOT):
         self.given = known_inputs()
-        self.host = comfy_host.Host(base, self.given)
+        self.host = comfy_host.Host(base, self.given, pack=pack)
         self.workflow, self.ancestors = upstream(json.loads(WORKFLOW.read_text(encoding="utf-8")))
 
     def runs(self, node_id: str, runs: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -534,6 +542,23 @@ class Lock:
         return self.host.run(graph, watched, WORKFLOW_FILES)
 
 
+    def linked(self, node_id: str, promised: dict[str, Any], known: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """What the links of older graphs bring beside the known inputs: a setting in a list, where the node takes it for
+        that setting, and an input the node has no more."""
+
+        if not known:
+            return {}
+        turned = "with every widget turned"
+        base = known.get(turned) or next(iter(known.values()))
+        plain = [one["name"] for one in promised["inputs"] if one["type"] in ("INT", "FLOAT", "STRING", "BOOLEAN", "COMBO")
+                 and one["name"] in base and not isinstance(base[one["name"]], (list, dict))]
+        runs = {name: {**base, name: [LISTED, base[name]]} for name in plain}
+        gives = self.runs(node_id, {"": base, **runs})
+        taken = [name for name in plain if "error" not in gives[name] and not any(moved(gives[""], gives[name]))]
+        return {**({"with settings in a list": {**base, **{name: runs[name][name] for name in taken}}} if taken else {}),
+                "with a link to an input that is gone": {**base, "an older input": ["*", "one"]}}
+
+
 def recorded(node_id: str) -> dict[str, Any] | None:
     path = PROMISES / f"{node_id}.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
@@ -556,6 +581,8 @@ def record(lock: Lock, node_ids: Sequence[str]) -> None:
         if node_id in UNHELD:
             runs, seen = {}, {}
         else:
+            known = {**lock.linked(node_id, said, known), **known}
+            known = dict(sorted(known.items(), key=lambda run: run[0] in LINKED))
             first, second = lock.runs(node_id, known), lock.runs(node_id, known)
             runs, seen = {}, {}
             for name, inputs in known.items():
@@ -715,8 +742,27 @@ def compare(old: str, new: str | None) -> int:
     return count
 
 
-def _told(commit: str | None, folder: Path) -> dict[str, Any]:
-    """Every node's whole word at a commit, or in the files as they stand, read by a process of its own."""
+def against(old: str, node_ids: Sequence[str]) -> int:
+    """Print each recorded run that gives something else on the files as they stand than on the code of a commit, both on
+    this machine, and return how many nodes they belong to."""
+
+    with tempfile.TemporaryDirectory(prefix="lf-nodes-against-", ignore_cleanup_errors=True) as scratch:
+        was, now = (_told(commit, Path(scratch) / side, "_run", node_ids) for side, commit in (("old", old), ("new", None)))
+    found = 0
+    for node_id in sorted(set(was) & set(now)):
+        if differs := [name for name in was[node_id] if was[node_id][name] != now[node_id].get(name)]:
+            found += 1
+            print(node_id)
+            for name in differs:
+                where = list(moved(was[node_id][name], now[node_id].get(name)))[:4]
+                print("\n".join(f"    {name}: {one}" for one in where or ["by less than a record can tell"]))
+    print(f"{sum(map(len, now.values()))} runs of {len(set(was) & set(now))} nodes, at {old} and here: {found} nodes differ")
+    return found
+
+
+def _told(commit: str | None, folder: Path, how: str = "_read", node_ids: Sequence[str] = ()) -> dict[str, Any]:
+    """Every node's whole word at a commit, or in the files as they stand, read by a process of its own. ``_run`` gives
+    what the nodes named give for their recorded inputs instead."""
 
     folder.mkdir()
     pack = ROOT
@@ -731,8 +777,22 @@ def _told(commit: str | None, folder: Path) -> dict[str, Any]:
         with zipfile.ZipFile(packed) as held:
             held.extractall(pack)
     out = folder / "said.json"
-    subprocess.run([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "_read", str(pack), str(out)], check=True)
+    subprocess.run([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), how, str(pack), str(out), *node_ids],
+                   check=True)
     return json.loads(out.read_text(encoding="utf-8"))
+
+
+def _run(pack: Path, out: Path, node_ids: Sequence[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="lf-nodes-run-", ignore_cleanup_errors=True) as base:
+        lock = Lock(Path(base), pack)
+        logging.disable(logging.CRITICAL)
+        held = {node_id: recorded(node_id) or {} for node_id in node_ids or sorted(lock.host.classes) if node_id in lock.host.classes}
+        gives = {node_id: lock.runs(node_id, {name: run["inputs"] for name, run in was.get("runs", {}).items()})
+                 for node_id, was in held.items()}
+        places = {place: node_id for node_id, was in held.items() for place in was.get("canonical", ()) if place in lock.workflow}
+        for place, one in lock.canonical(list(places)).items():
+            gives[places[place]][f"in the checked-in workflow, node {place}"] = one
+        out.write_text(json.dumps({node_id: some for node_id, some in gives.items() if some}), encoding="utf-8")
 
 
 def _read(pack: Path, out: Path) -> None:
@@ -749,17 +809,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("check", "record"):
         commands.add_parser(name).add_argument("nodes", nargs="*", metavar="NODE")
+    commands.choices["check"].add_argument("--against", metavar="OLD")
     versus = commands.add_parser("compare")
     versus.add_argument("old")
     versus.add_argument("new", nargs="?")
-    read = commands.add_parser("_read")
-    read.add_argument("pack", type=Path)
-    read.add_argument("out", type=Path)
+    for name in ("_read", "_run"):
+        inner = commands.add_parser(name)
+        inner.add_argument("pack", type=Path)
+        inner.add_argument("out", type=Path)
+        inner.add_argument("nodes", nargs="*")
     asked = parser.parse_args(argv)
     logging.basicConfig(level=logging.ERROR)
     if asked.command == "_read":
         _read(asked.pack, asked.out)
         return 0
+    if asked.command == "_run":
+        _run(asked.pack, asked.out, asked.nodes)
+        return 0
+    if asked.command == "check" and asked.against:
+        return int(against(asked.against, asked.nodes) > 0)
     if asked.command == "compare":
         return int(compare(asked.old, asked.new) > 0)
     started = time.monotonic()

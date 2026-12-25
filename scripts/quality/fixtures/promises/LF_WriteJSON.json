@@ -14,7 +14,8 @@
     "asks": []
   },
   "runs": {
-    "as the page saves it": {"inputs": {"ui_widget": "{}"}, "gives": {"values": [[{}]], "ui": null, "events": [["lf-writejson", {"value": {}}]]}}
+    "as the page saves it": {"inputs": {"ui_widget": "{}"}, "gives": {"values": [[{}]], "ui": null, "events": [["lf-writejson", {"value": {}}]]}},
+    "with a link to an input that is gone": {"inputs": {"ui_widget": "{}", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "254": {"values": [[{"key1": "value1", "key2": "value2"}]], "ui": null, "events": [["lf-writejson", {"value": {"key1": "value1", "key2": "value2"}}]]},

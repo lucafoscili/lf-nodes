@@ -30,7 +30,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"separator": ", ", "text_1": "", "text_2": "", "shuffle_inputs": false, "seed": 42, "ui_widget": ""}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-walloftext", {"value": ""}]]}},
     "with no more than it must have": {"inputs": {"separator": ", ", "text_1": "", "text_2": ""}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"separator": ", ", "text_1": "some words", "text_2": "some words", "shuffle_inputs": true, "seed": 45, "ui_widget": ""}, "gives": {"values": [["some words, some words"], ["some words, some words"]], "ui": null, "events": [["lf-walloftext", {"value": "some words, some words"}]]}}
+    "with every widget turned": {"inputs": {"separator": ", ", "text_1": "some words", "text_2": "some words", "shuffle_inputs": true, "seed": 45, "ui_widget": ""}, "gives": {"values": [["some words, some words"], ["some words, some words"]], "ui": null, "events": [["lf-walloftext", {"value": "some words, some words"}]]}},
+    "with settings in a list": {"inputs": {"separator": ", ", "text_1": ["in a list", "some words"], "text_2": ["in a list", "some words"], "shuffle_inputs": ["in a list", true], "seed": 45, "ui_widget": ""}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"separator": ", ", "text_1": "some words", "text_2": "some words", "shuffle_inputs": true, "seed": 45, "ui_widget": "", "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "64": {"values": [["1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"], {"~as": "/values/0"}], "ui": null, "events": [["lf-walloftext", {"value": "1: , PONY\\outfit\\cl3r1c.safetensors, PONY\\style\\d0f_v2.safetensors"}]]},

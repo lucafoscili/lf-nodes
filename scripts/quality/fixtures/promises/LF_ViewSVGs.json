@@ -18,7 +18,8 @@
   "runs": {
     "as the page saves it": {"inputs": {"svg": "", "ui_widget": {}}, "gives": {"values": [[""], []], "ui": {"lf_output": [{"dataset": {"nodes": []}, "slot_map": {}}]}, "events": [["lf-viewsvgs", {"dataset": {"nodes": []}, "slot_map": {}}]]}},
     "with no more than it must have": {"inputs": {"svg": ""}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"svg": "some words", "ui_widget": {}}, "gives": {"values": [["some words"], []], "ui": {"lf_output": [{"dataset": {"nodes": []}, "slot_map": {}}]}, "events": [["lf-viewsvgs", {"dataset": {"nodes": []}, "slot_map": {}}]]}}
+    "with every widget turned": {"inputs": {"svg": "some words", "ui_widget": {}}, "gives": {"values": [["some words"], []], "ui": {"lf_output": [{"dataset": {"nodes": []}, "slot_map": {}}]}, "events": [["lf-viewsvgs", {"dataset": {"nodes": []}, "slot_map": {}}]]}},
+    "with a link to an input that is gone": {"inputs": {"svg": "some words", "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "571": {"~text": "{\"values\": [[{\"~text\": \"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" version=\\\"1.1\\", "~length": 1308, "~words": 1976224706, "~numbers": 72, "~cells": [8024097.474831, 72911082.209657, "eNr7/5+B4T8U//vPyAAAS8IH+Q=="], "~power": [579465416270824.5, 4.784005495113673e+16, "eNr7/5+B4T8SBgBLxAf5"]}

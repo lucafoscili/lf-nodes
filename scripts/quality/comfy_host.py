@@ -15,6 +15,7 @@ import asyncio
 import copy
 import importlib
 import importlib.util
+import json
 import logging
 import os
 import random
@@ -116,6 +117,17 @@ def _giver(kind: str, values: dict[str, list], handed: list[tuple[str, list, lis
     })
 
 
+class _Listed:
+    """A node that hands on one value in a list, as a node does whose output does not say that it is one."""
+
+    INPUT_TYPES = classmethod(lambda cls: {"required": {"held": ("STRING", {})}})
+    RETURN_TYPES = (_Any("*"),)
+    FUNCTION, CATEGORY = "give", "tests"
+
+    def give(self, held):
+        return ([json.loads(held)],)
+
+
 def alike(one: Any, other: Any) -> bool:
     """Whether two values are the same all the way down, arrays and all."""
 
@@ -169,7 +181,7 @@ class Host:
         self._import_comfyui(comfyui or comfyui_root())
         self.classes = self._import_pack()
         self.nodes.NODE_CLASS_MAPPINGS.update(self.classes)
-        self.nodes.NODE_CLASS_MAPPINGS["Kept"] = _Kept
+        self.nodes.NODE_CLASS_MAPPINGS.update({"Kept": _Kept, "Listed": _Listed})
         self.handed: list[tuple[str, list, list]] = []
         for kind, values in (given or {}).items():
             self.nodes.NODE_CLASS_MAPPINGS[f"Given {kind}"] = _giver(kind, values, self.handed)

@@ -23,7 +23,8 @@
     "as the page saves it": {"inputs": {"image": ["IMAGE", "one"], "ui_widget": {}}, "gives": {"values": [[true], [24], [32], [true], [24], [32]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}]}}]]}},
     "with no more than it must have": {"inputs": {"image": ["IMAGE", "one"]}, "gives": "as the page saves it"},
     "with a batch": {"inputs": {"image": ["IMAGE", "a batch"], "ui_widget": {}}, "gives": {"values": [[true], [24], [32], [true, true], [24, 24], [32, 32]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}, {"icon": "check", "id": 2, "value": "Image 2: True"}]}}]]}},
-    "with two sizes": {"inputs": {"image": ["IMAGE", "two sizes"], "ui_widget": {}}, "gives": {"values": [[true, false], [24, 20], [32, 16], [true, false], [24, 20], [32, 16]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}]}}], ["lf-islandscape", {"dataset": {"nodes": [{"icon": "x", "id": 1, "value": "Image 1: False"}]}}]]}}
+    "with two sizes": {"inputs": {"image": ["IMAGE", "two sizes"], "ui_widget": {}}, "gives": {"values": [[true, false], [24, 20], [32, 16], [true, false], [24, 20], [32, 16]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "check", "id": 1, "value": "Image 1: True"}]}}], ["lf-islandscape", {"dataset": {"nodes": [{"icon": "x", "id": 1, "value": "Image 1: False"}]}}]]}},
+    "with a link to an input that is gone": {"inputs": {"image": ["IMAGE", "one"], "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "296": {"values": [[false], [512], [256], [false], [512], [256]], "ui": null, "events": [["lf-islandscape", {"dataset": {"nodes": [{"icon": "x", "id": 1, "value": "Image 1: False"}]}}]]}

@@ -17,6 +17,8 @@
   },
   "runs": {
     "as the page saves it": {"inputs": {"file_names": null, "upload_dir": "temp"}, "gives": {"values": [[null], []], "ui": null, "events": [["lf-uploadimages", {"value": null}]]}},
-    "with no more than it must have": {"inputs": {"file_names": null}, "gives": "as the page saves it"}
+    "with no more than it must have": {"inputs": {"file_names": null}, "gives": "as the page saves it"},
+    "with settings in a list": {"inputs": {"file_names": null, "upload_dir": ["in a list", "temp"]}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"file_names": null, "upload_dir": "temp", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   }
 }

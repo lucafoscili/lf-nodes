@@ -91,7 +91,7 @@ from ...utils.constants import Input
 from ...utils.node import lf_schema, show, ui_widget
 
 # define_schema: lf_schema("LF_MyNode", "My node", CATEGORY, inputs=[..., ui_widget(Input.LF_PROGRESSBAR)], outputs=[...])
-# execute(cls, image, strength, ui_widget=None):
+# execute(cls, image, strength, **_):
 payload = {"value": f"Processed {len(image_list)} image(s)."}
 return io.NodeOutput(batch_groups[0], image_list, ui=show(cls, payload))
 ```
@@ -111,10 +111,14 @@ widgets, its outputs, the way Core runs it, and what it gives for known inputs t
 Core's own executor. Before and after a change to a node:
 
 ```text
-python -I scripts/quality/saved_workflows.py check LF_MyNode     # exits 1 when any of it moved
-python -I scripts/quality/saved_workflows.py compare HEAD        # each word the page is told that differs, tooltips too
-python -I scripts/quality/saved_workflows.py record LF_MyNode    # a new node, or a change that is meant
+python -I scripts/quality/saved_workflows.py check LF_MyNode                  # exits 1 when any of it moved
+python -I scripts/quality/saved_workflows.py check --against HEAD LF_MyNode   # its runs before and after, here, to the last digit
+python -I scripts/quality/saved_workflows.py compare HEAD                     # each word the page is told that differs, tooltips too
+python -I scripts/quality/saved_workflows.py record LF_MyNode                 # a new node, or a change that is meant
 ```
+
+The records come from one machine. On another, with another PyTorch, `check` can name a
+grey level or two that moved without you: `--against HEAD` says what your change did.
 
 They need a ComfyUI source tree (`COMFYUI_PATH`, else the one the pack is installed in),
 its Python and no graphics card. A record that changes is read in its diff like code:
@@ -147,9 +151,15 @@ own. `compare HEAD` says nothing and `check` says that the node keeps its word.
 | a payload for a named client, or sent once the run is over | `safe_send_sync` as before |
 | `self.cache = ...` | a dict of the class or the module, changed in place: Core locks the class while it runs |
 
-An input arrives as itself, never in a list, unless the node takes lists. An optional one
-that nothing feeds does not arrive at all, and a lazy one only once it is asked for, so
-`execute` gives each the default its `kwargs.get` had.
+What reaches `execute`:
+
+- An optional input that nothing feeds does not arrive at all, and a lazy one only once it
+  is asked for: give each the default its `kwargs.get` had. Where that was nothing and the
+  node then failed, it fails still.
+- `ui_widget`, and a link to an input the node had in an older version, arrive too: the
+  signature ends in `**_`, but for a node that works on what its widget holds.
+- An output of another node can bring its value in a list. Where the old code read a setting
+  through `normalize_list_to_value`, the new one does.
 
 A test changes in how it calls and where it listens, never in what it finds out:
 

@@ -23,7 +23,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"text": "", "starting_delimiter": "{", "ending_delimiter": "}", "ui_widget": ""}, "gives": {"values": [[null], [""], [null], [null], [false]], "ui": null, "events": [["lf-extractstring", {"value": "...No matches..."}]]}},
     "with no more than it must have": {"inputs": {"text": "", "starting_delimiter": "{", "ending_delimiter": "}"}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"text": "some words", "starting_delimiter": "{", "ending_delimiter": "}", "ui_widget": ""}, "gives": "as the page saves it"}
+    "with every widget turned": {"inputs": {"text": "some words", "starting_delimiter": "{", "ending_delimiter": "}", "ui_widget": ""}, "gives": "as the page saves it"},
+    "with settings in a list": {"inputs": {"text": ["in a list", "some words"], "starting_delimiter": ["in a list", "{"], "ending_delimiter": ["in a list", "}"], "ui_widget": ""}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"text": "some words", "starting_delimiter": "{", "ending_delimiter": "}", "ui_widget": "", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
     "389": {"values": [[16711680], ["16711680"], [16711680], [16711680.0], [null]], "ui": null, "events": [["lf-extractstring", {"value": "16711680"}]]},

@@ -20,7 +20,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"on_true": 0, "on_false": 0, "boolean": false, "ui_widget": {}}, "gives": {"values": [[0], [0]], "ui": null, "events": [["lf-switchinteger", {"bool": false}]]}},
     "with no more than it must have": {"inputs": {"on_true": 0, "on_false": 0, "boolean": false}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"on_true": 3, "on_false": 3, "boolean": true, "ui_widget": {}}, "gives": {"values": [[3], [3]], "ui": null, "events": [["lf-switchinteger", {"bool": true}]]}}
+    "with every widget turned": {"inputs": {"on_true": 3, "on_false": 3, "boolean": true, "ui_widget": {}}, "gives": {"values": [[3], [3]], "ui": null, "events": [["lf-switchinteger", {"bool": true}]]}},
+    "with settings in a list": {"inputs": {"on_true": ["in a list", 3], "on_false": ["in a list", 3], "boolean": ["in a list", true], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"on_true": 3, "on_false": 3, "boolean": true, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "164": {"values": [[512], [512]], "ui": null, "events": [["lf-switchinteger", {"bool": false}]]}

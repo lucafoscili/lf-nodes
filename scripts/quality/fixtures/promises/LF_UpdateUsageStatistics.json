@@ -19,6 +19,8 @@
   "runs": {
     "as the page saves it": {"inputs": {"datasets_dir": "Workflow_name", "dataset": ["JSON", "one"], "ui_widget": {}}, "gives": {"values": [["~base~/user/LF_Nodes/Workflow_name"], [{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}]], "ui": null, "events": [["lf-updateusagestatistics", {"value": "# Update summary\n\nThere were no updates this run!"}]]}},
     "with no more than it must have": {"inputs": {"datasets_dir": "Workflow_name", "dataset": ["JSON", "one"]}, "gives": "as the page saves it"},
-    "with two sizes": {"inputs": {"datasets_dir": "Workflow_name", "dataset": ["JSON", "two sizes"], "ui_widget": {}}, "gives": {"values": [["~base~/user/LF_Nodes/Workflow_name", "~base~/user/LF_Nodes/Workflow_name"], [{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}]], "ui": null, "events": [["lf-updateusagestatistics", {"value": "# Update summary\n\nThere were no updates this run!"}], {"~as": "/events/0"}]}}
+    "with two sizes": {"inputs": {"datasets_dir": "Workflow_name", "dataset": ["JSON", "two sizes"], "ui_widget": {}}, "gives": {"values": [["~base~/user/LF_Nodes/Workflow_name", "~base~/user/LF_Nodes/Workflow_name"], [{"first": "one", "second": {"deep": 2}, "third": [1, 2, 3]}, {"first": "another"}]], "ui": null, "events": [["lf-updateusagestatistics", {"value": "# Update summary\n\nThere were no updates this run!"}], {"~as": "/events/0"}]}},
+    "with settings in a list": {"inputs": {"datasets_dir": ["in a list", "Workflow_name"], "dataset": ["JSON", "one"], "ui_widget": {}}, "gives": "as the page saves it"},
+    "with a link to an input that is gone": {"inputs": {"datasets_dir": "Workflow_name", "dataset": ["JSON", "one"], "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   }
 }

@@ -21,7 +21,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"string": "", "enable_history": true, "randomize": false, "seed": 42, "ui_widget": {}}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": [{"icon": "history", "id": "", "description": "Execution date: ~date~.", "value": ""}]}}]]}},
     "with no more than it must have": {"inputs": {"string": "", "enable_history": true, "randomize": false, "seed": 42}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"string": "some words", "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}}, "gives": {"values": [[false], [false]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": []}}]]}}
+    "with every widget turned": {"inputs": {"string": "some words", "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}}, "gives": {"values": [[false], [false]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": []}}]]}},
+    "with settings in a list": {"inputs": {"string": ["in a list", "some words"], "enable_history": ["in a list", false], "randomize": ["in a list", true], "seed": ["in a list", 45], "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"string": "some words", "enable_history": false, "randomize": true, "seed": 45, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "130": {"values": [["[{\n  \"Wow\": \"An array\"\n}]"], ["[{\n  \"Wow\": \"An array\"\n}]"]], "ui": null, "events": [["lf-string", {"dataset": {"nodes": []}}]]},

@@ -20,7 +20,9 @@
   "runs": {
     "as the page saves it": {"inputs": {"on_true": "", "on_false": "", "boolean": false, "ui_widget": {}}, "gives": {"values": [[""], [""]], "ui": null, "events": [["lf-switchstring", {"bool": false}]]}},
     "with no more than it must have": {"inputs": {"on_true": "", "on_false": "", "boolean": false}, "gives": "as the page saves it"},
-    "with every widget turned": {"inputs": {"on_true": "some words", "on_false": "some words", "boolean": true, "ui_widget": {}}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-switchstring", {"bool": true}]]}}
+    "with every widget turned": {"inputs": {"on_true": "some words", "on_false": "some words", "boolean": true, "ui_widget": {}}, "gives": {"values": [["some words"], ["some words"]], "ui": null, "events": [["lf-switchstring", {"bool": true}]]}},
+    "with settings in a list": {"inputs": {"on_true": "some words", "on_false": ["in a list", "some words"], "boolean": true, "ui_widget": {}}, "gives": "with every widget turned"},
+    "with a link to an input that is gone": {"inputs": {"on_true": "some words", "on_false": "some words", "boolean": true, "ui_widget": {}, "an older input": ["*", "one"]}, "gives": "with every widget turned"}
   },
   "canonical": {
     "167": {"values": [["{\"red\": \"16711680\"}"], ["{\"red\": \"16711680\"}"]], "ui": null, "events": [["lf-switchstring", {"bool": false}]]}

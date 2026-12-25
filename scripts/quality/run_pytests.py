@@ -144,8 +144,9 @@ def _install_comfy_api() -> None:
         package = types.ModuleType(name)
         package.__path__ = [str(comfyui / name)]
         sys.modules[name] = package
+    absent = "comfy_aimdo" in sys.modules or importlib.util.find_spec("comfy_aimdo") is None
     for name in ("comfy_aimdo", "comfy_aimdo.host_buffer", "comfy_aimdo.torch"):  # what the video type loads with a GPU
-        if importlib.util.find_spec("comfy_aimdo") is None or name in sys.modules:
+        if absent:
             sys.modules[name] = types.ModuleType(name)
             sys.modules[name].__path__ = []
     for name in ("protocol", "comfy.options", "comfy.cli_args"):  # its command line's defaults, as this release has them
