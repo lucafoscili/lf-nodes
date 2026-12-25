@@ -17,6 +17,7 @@ import {
   onDrawBackground,
   onNodeCreated,
 } from '../helpers/manager';
+import { putSettingsBack } from '../helpers/savedOrders';
 import { installVnClipboardIdentityRemap } from '../helpers/visualNovelClipboard';
 import { installLFBeforeFreeHooks } from '../hooks/free';
 import { installLFInterruptHook } from '../hooks/interrupt';
@@ -122,6 +123,19 @@ export class LFManager {
         installVnClipboardIdentityRemap(getComfyAPP().canvas, (message, details) =>
           this.log(message, details, LogSeverity.Error),
         );
+      },
+    });
+
+    this.#APIS.comfy.register({
+      name: 'LFExt_SavedOrders',
+      beforeConfigureGraph: (graph) => {
+        const moved = putSettingsBack(
+          graph,
+          (type) => LiteGraph.registered_node_types[type]?.nodeData?.input,
+        );
+        if (moved.length) {
+          this.log('Settings of an older file put back to their own names.', { moved });
+        }
       },
     });
 

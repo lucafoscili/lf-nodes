@@ -1,0 +1,335 @@
+{
+  "LF_Blend": [
+    "opacity:N,ui_widget:W"
+  ],
+  "LF_BlurImages": [
+    "blur_percentage:N",
+    "blur_radius:N"
+  ],
+  "LF_Boolean": [
+    "boolean:B,enable_history:B,ui_widget:W",
+    "boolean:B,enable_history:B"
+  ],
+  "LF_CaptionImageWD14": [
+    "threshold:N,top_k:N,remove_underscore:B,blacklist:S,prefix:S,suffix:S,ui_widget:W"
+  ],
+  "LF_CharacterImpersonator": [
+    "temperature:N,max_tokens:N,prompt:S,seed:N,character_bio:S,url:S"
+  ],
+  "LF_CheckpointSelector": [
+    "get_civitai_info:B,randomize:B,filter:S,seed:N,checkpoint:C,ui_widget:W",
+    "get_civitai_info:B,randomize:B,filter:S,seed:N,checkpoint:C",
+    "checkpoint:C,get_civitai_info:B,randomize:B,filter:S,seed:N",
+    "checkpoint:C,get_civitai_info:B,randomize:B,seed:N,filter:S",
+    "checkpoint:C,get_civitai_info:B",
+    "checkpoint:C"
+  ],
+  "LF_CivitAIMetadataSetup": [
+    "model_type:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,ui_widget:W",
+    "checkpoint:C,unet:C,vae:C,sampler:C,scheduler:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C,ui_widget:W",
+    "checkpoint:C,vae:C,sampler:C,scheduler:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C,ui_widget:W",
+    "checkpoint:C,vae:C,sampler:C,scheduler:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C",
+    "checkpoint:C,vae:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C"
+  ],
+  "LF_Clarity": [
+    "clarity_strength:N,sharpen_amount:N,blur_kernel_size:N,ui_widget:W"
+  ],
+  "LF_ColorAnalysis": [
+    "ui_widget:W"
+  ],
+  "LF_ControlPanel": [
+    "debug:B"
+  ],
+  "LF_DetectRegions": [
+    "model_path:S,model_label:S,confidence_threshold:N,iou_threshold:N,max_regions:N,class_filter:S,class_labels:S,preferred_label:S,selection_strategy:C,select_index:N,ui_widget:W",
+    "model_path:S,model_label:S,confidence_threshold:N,iou_threshold:N,max_regions:N,class_filter:S,preferred_label:S,selection_strategy:C,select_index:N,ui_widget:W"
+  ],
+  "LF_DiffusionModelSelector": [
+    "diffusion_model:C,get_civitai_info:B,randomize:B,filter:S,seed:N,ui_widget:W"
+  ],
+  "LF_DisplayPrimitiveAsJSON": [
+    "ui_widget:W,integer:N,float:N,string:S,boolean:B",
+    "integer:N,float:N,string:S,boolean:B"
+  ],
+  "LF_EmbeddingSelector": [
+    "embedding:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding_stack:S,ui_widget:W",
+    "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding:C,embedding_stack:S,ui_widget:W",
+    "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding:C,embedding_stack:S",
+    "embedding:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding_stack:S",
+    "embedding:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S"
+  ],
+  "LF_Float": [
+    "float:N,enable_history:B,ui_widget:W",
+    "float:N,enable_history:B",
+    "float:N"
+  ],
+  "LF_GeminiAPI": [
+    "prompt:S,model:S,api_key:S,proxy_url:S,timeout:N,ui_widget:W"
+  ],
+  "LF_GetRandomKeyFromJSON": [
+    "seed:N,ui_widget:W",
+    "seed:N"
+  ],
+  "LF_GetValueFromJSON": [
+    "key:S,index:N",
+    "key:S"
+  ],
+  "LF_H3PromptMaker": [
+    "intent:S,mode:C,duration_seconds:N,url:S,model:S,temperature:N,reasoning:C,ui_widget:W,review:B"
+  ],
+  "LF_ImageClassifier": [
+    "temperature:N,max_tokens:N,prompt:S,seed:N,url:S,character_bio:S",
+    "temperature:N,max_tokens:N,prompt:S,seed:N,character_bio:S,url:S"
+  ],
+  "LF_ImageGrid": [
+    "cell_width:N,cell_height:N,gap_px:N,background:C,show_headers:B,title:S,ui_widget:W,captions:S,caption_position:C",
+    "cell_width:N,cell_height:N,gap_px:N,background:C,show_headers:B,title:S,ui_widget:W,captions:S",
+    "cell_width:N,cell_height:N,gap_px:N,background:C,show_headers:B,title:S,ui_widget:W"
+  ],
+  "LF_ImageRating": [
+    "limit:N,ratings:S,tags:S,depth:N,labels:S,ui_widget:W"
+  ],
+  "LF_ImageToSVG": [
+    "preset:C,render_mode:C,fill_color:S,stroke_color:S,background_color:S,stroke_width:N,size_mode:C,ui_widget:W",
+    "preset:C,ui_widget:W",
+    "threshold:N,num_colors:N,simplify_tol:N,vector_mode:C,stroke_width:N,ui_widget:W"
+  ],
+  "LF_ImagesEditingBreakpoint": [
+    "sampler:C,scheduler:C,cfg:N,positive_prompt:S,negative_prompt:S,ui_widget:W",
+    "sampler:C,scheduler:C,cfg:N,seed:N,positive_prompt:S,negative_prompt:S,ui_widget:W",
+    "timeout:N,ui_widget:W"
+  ],
+  "LF_Inpaint": [
+    "steps:N,denoise_percentage:N,cfg:N,positive_prompt:S,negative_prompt:S,use_conditioning:B,upsample_target:N,sampler:C,scheduler:C,ui_widget:W",
+    "steps:N,denoise:N,cfg:N,sampler:C,scheduler:C,seed:N,positive_prompt:S,negative_prompt:S,use_conditioning:B,roi_auto:B,roi_padding:N,roi_align:N,roi_align_auto:B,roi_min_size:N,dilate:N,feather:N,upsample_target:N,ui_widget:W"
+  ],
+  "LF_InpaintAdvanced": [
+    "steps:N,denoise:N,cfg:N,sampler:C,scheduler:C,seed:N,positive_prompt:S,negative_prompt:S,use_conditioning:B,roi_auto:B,roi_padding:N,roi_align:N,roi_align_auto:B,roi_min_size:N,dilate:N,feather:N,upsample_target:N,ui_widget:W"
+  ],
+  "LF_Integer": [
+    "integer:N,enable_history:B,ui_widget:W",
+    "integer:N,enable_history:B",
+    "integer:N"
+  ],
+  "LF_KeywordCounter": [
+    "prompt:S,separator:S"
+  ],
+  "LF_LUTApplication": [
+    "strength:N,ui_widget:W",
+    "ui_widget:W"
+  ],
+  "LF_LoadAndEditImages": [
+    "sampler:C,scheduler:C,cfg:N,positive_prompt:S,negative_prompt:S,ui_widget:W"
+  ],
+  "LF_LoadFileOnce": [
+    "dir:S,subdir:B,strip_ext:B,enable_history:B,ui_widget:W"
+  ],
+  "LF_LoadImageLayers": [
+    "canvas_size:N"
+  ],
+  "LF_LoadImages": [
+    "dir:S,subdir:B,strip_ext:B,load_cap:N,dummy_output:B,ui_widget:W",
+    "dir:S,subdir:B,strip_ext:B,load_cap:N,dummy_output:B",
+    "dir:S,subdir:B,strip_ext:B,load_cap:N"
+  ],
+  "LF_LoadLocalJSON": [
+    "url:S"
+  ],
+  "LF_LoadLoraTags": [
+    "get_civitai_info:B,tags:S"
+  ],
+  "LF_LoadMetadata": [
+    "file_names:W,upload_dir:C,ui_widget:W",
+    "file_names:W,ui_widget:W",
+    "file_names:W",
+    "dir:S"
+  ],
+  "LF_LoadPNG": [
+    "image:C,ui_widget:W,preview:B"
+  ],
+  "LF_LoadWD14Model": [
+    "model_id:S,architecture:S,num_classes:N,image_size:N,mean:S,std:S,ui_widget:W"
+  ],
+  "LF_LoraAndEmbeddingSelector": [
+    "lora:C,get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora_stack:S,embedding_stack:S,ui_widget:W",
+    "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S,embedding_stack:S,ui_widget:W",
+    "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S,embedding_stack:S",
+    "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,lora:C,lora_stack:S,embedding_stack:S"
+  ],
+  "LF_LoraSelector": [
+    "lora:C,get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora_stack:S,ui_widget:W",
+    "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S,ui_widget:W",
+    "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S",
+    "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,lora:C,lora_stack:S",
+    "lora:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,lora_stack:S",
+    "lora:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S"
+  ],
+  "LF_MarkdownDocGenerator": [
+    "prompt:S,temperature:N,max_tokens:N,seed:N,url:S,extra_context:S",
+    "prompt:S,temperature:N,max_tokens:N,seed:N,url:S"
+  ],
+  "LF_MathOperation": [
+    "operation:S"
+  ],
+  "LF_MotionToVideo": [
+    "motion_file:S,body:C,betas:S,width:N,height:N,source_video:S,ui_widget:W,image_frame_limit:N",
+    "motion_file:S,body:C,betas:S,width:N,height:N,source_video:S,ui_widget:W"
+  ],
+  "LF_Notify": [
+    "title:S,message:S,on_click_action:C,silent:B",
+    "message:S"
+  ],
+  "LF_OpenAIAPI": [
+    "prompt:S,model:S,system_message:S,temperature:N,max_tokens:N,timeout:N"
+  ],
+  "LF_PeriodicImageBatchSampler": [
+    "target_count:N,loop_endpoint_policy:C,source_fps:N,intended_fps:N,ui_widget:W"
+  ],
+  "LF_RandomBoolean": [
+    "chance_true:N"
+  ],
+  "LF_RegionFeatureSimilarity": [
+    "model_file:S,crop:C"
+  ],
+  "LF_RegionMask": [
+    "region_index:N,shape:S,padding:N,padding_px:N,feather:N,invert:B,ui_widget:W"
+  ],
+  "LF_ResizeImageByEdge": [
+    "longest_edge:B,new_size:N,resize_method:C"
+  ],
+  "LF_ResizeImageToDimension": [
+    "height:N,width:N,resize_method:C,resize_mode:C,pad_color:S"
+  ],
+  "LF_ResizeImageToSquare": [
+    "square_size:N,resize_method:C,crop_position:C"
+  ],
+  "LF_ResolutionSwitcher": [
+    "chance_landscape:N,portrait_width:N,portrait_height:N,landscape_width:N,landscape_height:N"
+  ],
+  "LF_SamplerSelector": [
+    "enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,sampler:C",
+    "enable_history:B,randomize:B,filter:S,seed:N,sampler:C",
+    "enable_history:B,randomize:B,filter:S,seed:N",
+    "randomize:B,filter:S,seed:N"
+  ],
+  "LF_SaveImageForCivitAI": [
+    "filename_prefix:S,add_timestamp:B,embed_workflow:B,extension:C,quality:N,civitai_metadata:S,ui_widget:W",
+    "filename_prefix:S,add_timestamp:B,embed_workflow:B,extension:C,quality:N,civitai_metadata:S",
+    "filename_prefix:S,add_timestamp:B,extension:C,quality:N,civitai_metadata:S",
+    "filename_prefix:S,add_timestamp:B,extension:C,quality:N,checkpoint:C,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,cfg:N,seed:N,width:N,height:N"
+  ],
+  "LF_SaveJSON": [
+    "filename_prefix:S,add_timestamp:B"
+  ],
+  "LF_SaveMarkdown": [
+    "markdown_text:S,filename_prefix:S,add_timestamp:B"
+  ],
+  "LF_SaveText": [
+    "text:S,filename_prefix:S,add_timestamp:B,ui_widget:W"
+  ],
+  "LF_SchedulerSelector": [
+    "enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,scheduler:C",
+    "enable_history:B,randomize:B,filter:S,seed:N,scheduler:C",
+    "enable_history:B,randomize:B,filter:S,seed:N"
+  ],
+  "LF_SequentialSeedsGenerator": [
+    "seed:N,enable_history:B",
+    "seed:N"
+  ],
+  "LF_SetValueInJSON": [
+    "key:S,value:C,ui_widget:W",
+    "key:S,value:S,ui_widget:W",
+    "key:S,value:S"
+  ],
+  "LF_ShuffleJSONKeys": [
+    "mutate_source:B,seed:N"
+  ],
+  "LF_Something2Number": [
+    "boolean:B,string:S,integer:N,float:N"
+  ],
+  "LF_Something2String": [
+    "separator:S,boolean:B,float:N,integer:N",
+    "boolean:B,float:N,integer:N"
+  ],
+  "LF_SortJSONKeys": [
+    "ascending:B,mutate_source:B"
+  ],
+  "LF_SortTags": [
+    "caption:S,desired_order:S,ui_widget:W"
+  ],
+  "LF_SpeechMatch": [
+    "expected_text:S,language:S,speaker_model:C,speaker_revision:S,asr_model:C,asr_revision:S"
+  ],
+  "LF_StabilityAPI": [
+    "prompt:S,model:S,negative_prompt:S,width:N,height:N,steps:N,cfg_scale:N,samples:N,style_preset:C,timeout:N"
+  ],
+  "LF_String": [
+    "string:S,enable_history:B,ui_widget:W",
+    "string:S,enable_history:B",
+    "string:S"
+  ],
+  "LF_StringTemplate": [
+    "template:S,seed:N,randomize:B,ui_widget:W,use_regex_placeholders:B"
+  ],
+  "LF_StringToJSON": [
+    "string:S"
+  ],
+  "LF_SwitchFloat": [
+    "on_true:N,on_false:N,boolean:B"
+  ],
+  "LF_SwitchImage": [
+    "boolean:B"
+  ],
+  "LF_SwitchInteger": [
+    "on_true:N,on_false:N,boolean:B"
+  ],
+  "LF_SwitchJSON": [
+    "boolean:B"
+  ],
+  "LF_SwitchString": [
+    "on_true:S,on_false:S,boolean:B"
+  ],
+  "LF_UpdateUsageStatistics": [
+    "datasets_dir:S",
+    "datasets_dir:S,checkpoints:S,embeddings:S,loras:S,samplers:S,schedulers:S,upscale_models:S,vaes:S",
+    "checkpoint:C,datasets_dir:S,lora:C,sampler:C"
+  ],
+  "LF_UploadImages": [
+    "file_names:W,upload_dir:C,ui_widget:W"
+  ],
+  "LF_UpscaleModelSelector": [
+    "enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,upscale_model:C",
+    "enable_history:B,randomize:B,filter:S,seed:N,upscale_model:C",
+    "upscale_model:C,enable_history:B,randomize:B,filter:S,seed:N"
+  ],
+  "LF_UrandomSeedGenerator": [
+    "regen_each_run:B,enable_history:B"
+  ],
+  "LF_VAESelector": [
+    "enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,vae:C",
+    "enable_history:B,randomize:B,filter:S,seed:N,vae:C",
+    "vae:C,enable_history:B,randomize:B,filter:S,seed:N"
+  ],
+  "LF_VideoToMotion": [
+    "video_path:S,engine:C,static_camera:B,smoothing:B,gpu_index:N,include_shape:B,ui_widget:W,stage_timeout_seconds:N,motion_correction:B",
+    "video_path:S,engine:C,static_camera:B,smoothing:B,gpu_index:N,include_shape:B,ui_widget:W,stage_timeout_seconds:N",
+    "video_path:S,engine:C,static_camera:B,smoothing:B,gpu_index:N,include_shape:B,ui_widget:W"
+  ],
+  "LF_VisionPatchEncode": [
+    "crop:C"
+  ],
+  "LF_VoiceCloneSpeech": [
+    "text:S,model:C,revision:S,language:S,seed:N,num_step:N,guidance_scale:N,speed:N,reference_text:S,voice_design:S,ui_widget:W",
+    "text:S,model:C,revision:S,language:S,seed:N,num_step:N,guidance_scale:N,speed:N,reference_text:S,voice_design:S"
+  ],
+  "LF_VoiceConvert": [
+    "model:C,revision:S"
+  ],
+  "LF_WallOfText": [
+    "separator:S,text_1:S,text_2:S,text_3:S,text_4:S,text_5:S,text_6:S,text_7:S,text_8:S,text_9:S,text_10:S,shuffle_inputs:B,seed:N,ui_widget:W",
+    "separator:S,text_1:S,text_2:S,text_3:S,text_4:S,text_5:S,text_6:S,text_7:S,text_8:S,text_9:S,text_10:S,shuffle_inputs:B,seed:N"
+  ],
+  "LF_YouTubeReference": [
+    "youtube_url:S,media_kind:C"
+  ]
+}

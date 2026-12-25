@@ -4,6 +4,7 @@ import { CustomWidgetConstructor, CustomWidgetName } from '../widgets/widgets';
 type AtLeastOne<T, U = { [K in keyof T]: Pick<T, K> }> = Partial<T> & U[keyof U];
 export type CustomWidgetGetter = Record<CustomWidgetName, CustomWidgetConstructor>;
 export interface Extension {
+  beforeConfigureGraph?: (graph: unknown) => void;
   beforeRegisterNodeDef?: (node: NodeType, data: NodeData, name: string) => void;
   getCustomWidgets?: (app?: unknown) => AtLeastOne<Partial<CustomWidgetGetter>>;
   name: string;

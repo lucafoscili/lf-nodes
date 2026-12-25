@@ -2212,6 +2212,289 @@ const getLogStyle = () => {
     textOverflow: "ellipsis"
   };
 };
+const LF_Blend = ["opacity:N,ui_widget:W"];
+const LF_BlurImages = ["blur_percentage:N", "blur_radius:N"];
+const LF_Boolean = ["boolean:B,enable_history:B,ui_widget:W", "boolean:B,enable_history:B"];
+const LF_CaptionImageWD14 = ["threshold:N,top_k:N,remove_underscore:B,blacklist:S,prefix:S,suffix:S,ui_widget:W"];
+const LF_CharacterImpersonator = ["temperature:N,max_tokens:N,prompt:S,seed:N,character_bio:S,url:S"];
+const LF_CheckpointSelector = ["get_civitai_info:B,randomize:B,filter:S,seed:N,checkpoint:C,ui_widget:W", "get_civitai_info:B,randomize:B,filter:S,seed:N,checkpoint:C", "checkpoint:C,get_civitai_info:B,randomize:B,filter:S,seed:N", "checkpoint:C,get_civitai_info:B,randomize:B,seed:N,filter:S", "checkpoint:C,get_civitai_info:B", "checkpoint:C"];
+const LF_CivitAIMetadataSetup = ["model_type:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,ui_widget:W", "checkpoint:C,unet:C,vae:C,sampler:C,scheduler:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C,ui_widget:W", "checkpoint:C,vae:C,sampler:C,scheduler:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C,ui_widget:W", "checkpoint:C,vae:C,sampler:C,scheduler:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C", "checkpoint:C,vae:C,embeddings:S,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,denoising:N,clip_skip:N,cfg:N,seed:N,width:N,height:N,hires_upscale:N,hires_upscaler:C"];
+const LF_Clarity = ["clarity_strength:N,sharpen_amount:N,blur_kernel_size:N,ui_widget:W"];
+const LF_ColorAnalysis = ["ui_widget:W"];
+const LF_ControlPanel = ["debug:B"];
+const LF_DetectRegions = ["model_path:S,model_label:S,confidence_threshold:N,iou_threshold:N,max_regions:N,class_filter:S,class_labels:S,preferred_label:S,selection_strategy:C,select_index:N,ui_widget:W", "model_path:S,model_label:S,confidence_threshold:N,iou_threshold:N,max_regions:N,class_filter:S,preferred_label:S,selection_strategy:C,select_index:N,ui_widget:W"];
+const LF_DiffusionModelSelector = ["diffusion_model:C,get_civitai_info:B,randomize:B,filter:S,seed:N,ui_widget:W"];
+const LF_DisplayPrimitiveAsJSON = ["ui_widget:W,integer:N,float:N,string:S,boolean:B", "integer:N,float:N,string:S,boolean:B"];
+const LF_EmbeddingSelector = ["embedding:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding_stack:S,ui_widget:W", "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding:C,embedding_stack:S,ui_widget:W", "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding:C,embedding_stack:S", "embedding:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,embedding_stack:S", "embedding:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S"];
+const LF_Float = ["float:N,enable_history:B,ui_widget:W", "float:N,enable_history:B", "float:N"];
+const LF_GeminiAPI = ["prompt:S,model:S,api_key:S,proxy_url:S,timeout:N,ui_widget:W"];
+const LF_GetRandomKeyFromJSON = ["seed:N,ui_widget:W", "seed:N"];
+const LF_GetValueFromJSON = ["key:S,index:N", "key:S"];
+const LF_H3PromptMaker = ["intent:S,mode:C,duration_seconds:N,url:S,model:S,temperature:N,reasoning:C,ui_widget:W,review:B"];
+const LF_ImageClassifier = ["temperature:N,max_tokens:N,prompt:S,seed:N,url:S,character_bio:S", "temperature:N,max_tokens:N,prompt:S,seed:N,character_bio:S,url:S"];
+const LF_ImageGrid = ["cell_width:N,cell_height:N,gap_px:N,background:C,show_headers:B,title:S,ui_widget:W,captions:S,caption_position:C", "cell_width:N,cell_height:N,gap_px:N,background:C,show_headers:B,title:S,ui_widget:W,captions:S", "cell_width:N,cell_height:N,gap_px:N,background:C,show_headers:B,title:S,ui_widget:W"];
+const LF_ImageRating = ["limit:N,ratings:S,tags:S,depth:N,labels:S,ui_widget:W"];
+const LF_ImageToSVG = ["preset:C,render_mode:C,fill_color:S,stroke_color:S,background_color:S,stroke_width:N,size_mode:C,ui_widget:W", "preset:C,ui_widget:W", "threshold:N,num_colors:N,simplify_tol:N,vector_mode:C,stroke_width:N,ui_widget:W"];
+const LF_ImagesEditingBreakpoint = ["sampler:C,scheduler:C,cfg:N,positive_prompt:S,negative_prompt:S,ui_widget:W", "sampler:C,scheduler:C,cfg:N,seed:N,positive_prompt:S,negative_prompt:S,ui_widget:W", "timeout:N,ui_widget:W"];
+const LF_Inpaint = ["steps:N,denoise_percentage:N,cfg:N,positive_prompt:S,negative_prompt:S,use_conditioning:B,upsample_target:N,sampler:C,scheduler:C,ui_widget:W", "steps:N,denoise:N,cfg:N,sampler:C,scheduler:C,seed:N,positive_prompt:S,negative_prompt:S,use_conditioning:B,roi_auto:B,roi_padding:N,roi_align:N,roi_align_auto:B,roi_min_size:N,dilate:N,feather:N,upsample_target:N,ui_widget:W"];
+const LF_InpaintAdvanced = ["steps:N,denoise:N,cfg:N,sampler:C,scheduler:C,seed:N,positive_prompt:S,negative_prompt:S,use_conditioning:B,roi_auto:B,roi_padding:N,roi_align:N,roi_align_auto:B,roi_min_size:N,dilate:N,feather:N,upsample_target:N,ui_widget:W"];
+const LF_Integer = ["integer:N,enable_history:B,ui_widget:W", "integer:N,enable_history:B", "integer:N"];
+const LF_KeywordCounter = ["prompt:S,separator:S"];
+const LF_LUTApplication = ["strength:N,ui_widget:W", "ui_widget:W"];
+const LF_LoadAndEditImages = ["sampler:C,scheduler:C,cfg:N,positive_prompt:S,negative_prompt:S,ui_widget:W"];
+const LF_LoadFileOnce = ["dir:S,subdir:B,strip_ext:B,enable_history:B,ui_widget:W"];
+const LF_LoadImageLayers = ["canvas_size:N"];
+const LF_LoadImages = ["dir:S,subdir:B,strip_ext:B,load_cap:N,dummy_output:B,ui_widget:W", "dir:S,subdir:B,strip_ext:B,load_cap:N,dummy_output:B", "dir:S,subdir:B,strip_ext:B,load_cap:N"];
+const LF_LoadLocalJSON = ["url:S"];
+const LF_LoadLoraTags = ["get_civitai_info:B,tags:S"];
+const LF_LoadMetadata = ["file_names:W,upload_dir:C,ui_widget:W", "file_names:W,ui_widget:W", "file_names:W", "dir:S"];
+const LF_LoadPNG = ["image:C,ui_widget:W,preview:B"];
+const LF_LoadWD14Model = ["model_id:S,architecture:S,num_classes:N,image_size:N,mean:S,std:S,ui_widget:W"];
+const LF_LoraAndEmbeddingSelector = ["lora:C,get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora_stack:S,embedding_stack:S,ui_widget:W", "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S,embedding_stack:S,ui_widget:W", "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S,embedding_stack:S", "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,lora:C,lora_stack:S,embedding_stack:S"];
+const LF_LoraSelector = ["lora:C,get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora_stack:S,ui_widget:W", "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S,ui_widget:W", "get_civitai_info:B,weight:N,randomize:B,filter:S,seed:N,lora:C,lora_stack:S", "get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,lora:C,lora_stack:S", "lora:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S,lora_stack:S", "lora:C,get_civitai_info:B,weight:N,randomize:B,seed:N,filter:S"];
+const LF_MarkdownDocGenerator = ["prompt:S,temperature:N,max_tokens:N,seed:N,url:S,extra_context:S", "prompt:S,temperature:N,max_tokens:N,seed:N,url:S"];
+const LF_MathOperation = ["operation:S"];
+const LF_MotionToVideo = ["motion_file:S,body:C,betas:S,width:N,height:N,source_video:S,ui_widget:W,image_frame_limit:N", "motion_file:S,body:C,betas:S,width:N,height:N,source_video:S,ui_widget:W"];
+const LF_Notify = ["title:S,message:S,on_click_action:C,silent:B", "message:S"];
+const LF_OpenAIAPI = ["prompt:S,model:S,system_message:S,temperature:N,max_tokens:N,timeout:N"];
+const LF_PeriodicImageBatchSampler = ["target_count:N,loop_endpoint_policy:C,source_fps:N,intended_fps:N,ui_widget:W"];
+const LF_RandomBoolean = ["chance_true:N"];
+const LF_RegionFeatureSimilarity = ["model_file:S,crop:C"];
+const LF_RegionMask = ["region_index:N,shape:S,padding:N,padding_px:N,feather:N,invert:B,ui_widget:W"];
+const LF_ResizeImageByEdge = ["longest_edge:B,new_size:N,resize_method:C"];
+const LF_ResizeImageToDimension = ["height:N,width:N,resize_method:C,resize_mode:C,pad_color:S"];
+const LF_ResizeImageToSquare = ["square_size:N,resize_method:C,crop_position:C"];
+const LF_ResolutionSwitcher = ["chance_landscape:N,portrait_width:N,portrait_height:N,landscape_width:N,landscape_height:N"];
+const LF_SamplerSelector = ["enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,sampler:C", "enable_history:B,randomize:B,filter:S,seed:N,sampler:C", "enable_history:B,randomize:B,filter:S,seed:N", "randomize:B,filter:S,seed:N"];
+const LF_SaveImageForCivitAI = ["filename_prefix:S,add_timestamp:B,embed_workflow:B,extension:C,quality:N,civitai_metadata:S,ui_widget:W", "filename_prefix:S,add_timestamp:B,embed_workflow:B,extension:C,quality:N,civitai_metadata:S", "filename_prefix:S,add_timestamp:B,extension:C,quality:N,civitai_metadata:S", "filename_prefix:S,add_timestamp:B,extension:C,quality:N,checkpoint:C,lora_tags:S,positive_prompt:S,negative_prompt:S,steps:N,cfg:N,seed:N,width:N,height:N"];
+const LF_SaveJSON = ["filename_prefix:S,add_timestamp:B"];
+const LF_SaveMarkdown = ["markdown_text:S,filename_prefix:S,add_timestamp:B"];
+const LF_SaveText = ["text:S,filename_prefix:S,add_timestamp:B,ui_widget:W"];
+const LF_SchedulerSelector = ["enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,scheduler:C", "enable_history:B,randomize:B,filter:S,seed:N,scheduler:C", "enable_history:B,randomize:B,filter:S,seed:N"];
+const LF_SequentialSeedsGenerator = ["seed:N,enable_history:B", "seed:N"];
+const LF_SetValueInJSON = ["key:S,value:C,ui_widget:W", "key:S,value:S,ui_widget:W", "key:S,value:S"];
+const LF_ShuffleJSONKeys = ["mutate_source:B,seed:N"];
+const LF_Something2Number = ["boolean:B,string:S,integer:N,float:N"];
+const LF_Something2String = ["separator:S,boolean:B,float:N,integer:N", "boolean:B,float:N,integer:N"];
+const LF_SortJSONKeys = ["ascending:B,mutate_source:B"];
+const LF_SortTags = ["caption:S,desired_order:S,ui_widget:W"];
+const LF_SpeechMatch = ["expected_text:S,language:S,speaker_model:C,speaker_revision:S,asr_model:C,asr_revision:S"];
+const LF_StabilityAPI = ["prompt:S,model:S,negative_prompt:S,width:N,height:N,steps:N,cfg_scale:N,samples:N,style_preset:C,timeout:N"];
+const LF_String = ["string:S,enable_history:B,ui_widget:W", "string:S,enable_history:B", "string:S"];
+const LF_StringTemplate = ["template:S,seed:N,randomize:B,ui_widget:W,use_regex_placeholders:B"];
+const LF_StringToJSON = ["string:S"];
+const LF_SwitchFloat = ["on_true:N,on_false:N,boolean:B"];
+const LF_SwitchImage = ["boolean:B"];
+const LF_SwitchInteger = ["on_true:N,on_false:N,boolean:B"];
+const LF_SwitchJSON = ["boolean:B"];
+const LF_SwitchString = ["on_true:S,on_false:S,boolean:B"];
+const LF_UpdateUsageStatistics = ["datasets_dir:S", "datasets_dir:S,checkpoints:S,embeddings:S,loras:S,samplers:S,schedulers:S,upscale_models:S,vaes:S", "checkpoint:C,datasets_dir:S,lora:C,sampler:C"];
+const LF_UploadImages = ["file_names:W,upload_dir:C,ui_widget:W"];
+const LF_UpscaleModelSelector = ["enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,upscale_model:C", "enable_history:B,randomize:B,filter:S,seed:N,upscale_model:C", "upscale_model:C,enable_history:B,randomize:B,filter:S,seed:N"];
+const LF_UrandomSeedGenerator = ["regen_each_run:B,enable_history:B"];
+const LF_VAESelector = ["enable_history:B,randomize:B,filter:S,seed:N,ui_widget:W,vae:C", "enable_history:B,randomize:B,filter:S,seed:N,vae:C", "vae:C,enable_history:B,randomize:B,filter:S,seed:N"];
+const LF_VideoToMotion = ["video_path:S,engine:C,static_camera:B,smoothing:B,gpu_index:N,include_shape:B,ui_widget:W,stage_timeout_seconds:N,motion_correction:B", "video_path:S,engine:C,static_camera:B,smoothing:B,gpu_index:N,include_shape:B,ui_widget:W,stage_timeout_seconds:N", "video_path:S,engine:C,static_camera:B,smoothing:B,gpu_index:N,include_shape:B,ui_widget:W"];
+const LF_VisionPatchEncode = ["crop:C"];
+const LF_VoiceCloneSpeech = ["text:S,model:C,revision:S,language:S,seed:N,num_step:N,guidance_scale:N,speed:N,reference_text:S,voice_design:S,ui_widget:W", "text:S,model:C,revision:S,language:S,seed:N,num_step:N,guidance_scale:N,speed:N,reference_text:S,voice_design:S"];
+const LF_VoiceConvert = ["model:C,revision:S"];
+const LF_WallOfText = ["separator:S,text_1:S,text_2:S,text_3:S,text_4:S,text_5:S,text_6:S,text_7:S,text_8:S,text_9:S,text_10:S,shuffle_inputs:B,seed:N,ui_widget:W", "separator:S,text_1:S,text_2:S,text_3:S,text_4:S,text_5:S,text_6:S,text_7:S,text_8:S,text_9:S,text_10:S,shuffle_inputs:B,seed:N"];
+const LF_YouTubeReference = ["youtube_url:S,media_kind:C"];
+const olderOrders = {
+  LF_Blend,
+  LF_BlurImages,
+  LF_Boolean,
+  LF_CaptionImageWD14,
+  LF_CharacterImpersonator,
+  LF_CheckpointSelector,
+  LF_CivitAIMetadataSetup,
+  LF_Clarity,
+  LF_ColorAnalysis,
+  LF_ControlPanel,
+  LF_DetectRegions,
+  LF_DiffusionModelSelector,
+  LF_DisplayPrimitiveAsJSON,
+  LF_EmbeddingSelector,
+  LF_Float,
+  LF_GeminiAPI,
+  LF_GetRandomKeyFromJSON,
+  LF_GetValueFromJSON,
+  LF_H3PromptMaker,
+  LF_ImageClassifier,
+  LF_ImageGrid,
+  LF_ImageRating,
+  LF_ImageToSVG,
+  LF_ImagesEditingBreakpoint,
+  LF_Inpaint,
+  LF_InpaintAdvanced,
+  LF_Integer,
+  LF_KeywordCounter,
+  LF_LUTApplication,
+  LF_LoadAndEditImages,
+  LF_LoadFileOnce,
+  LF_LoadImageLayers,
+  LF_LoadImages,
+  LF_LoadLocalJSON,
+  LF_LoadLoraTags,
+  LF_LoadMetadata,
+  LF_LoadPNG,
+  LF_LoadWD14Model,
+  LF_LoraAndEmbeddingSelector,
+  LF_LoraSelector,
+  LF_MarkdownDocGenerator,
+  LF_MathOperation,
+  LF_MotionToVideo,
+  LF_Notify,
+  LF_OpenAIAPI,
+  LF_PeriodicImageBatchSampler,
+  LF_RandomBoolean,
+  LF_RegionFeatureSimilarity,
+  LF_RegionMask,
+  LF_ResizeImageByEdge,
+  LF_ResizeImageToDimension,
+  LF_ResizeImageToSquare,
+  LF_ResolutionSwitcher,
+  LF_SamplerSelector,
+  LF_SaveImageForCivitAI,
+  LF_SaveJSON,
+  LF_SaveMarkdown,
+  LF_SaveText,
+  LF_SchedulerSelector,
+  LF_SequentialSeedsGenerator,
+  LF_SetValueInJSON,
+  LF_ShuffleJSONKeys,
+  LF_Something2Number,
+  LF_Something2String,
+  LF_SortJSONKeys,
+  LF_SortTags,
+  LF_SpeechMatch,
+  LF_StabilityAPI,
+  LF_String,
+  LF_StringTemplate,
+  LF_StringToJSON,
+  LF_SwitchFloat,
+  LF_SwitchImage,
+  LF_SwitchInteger,
+  LF_SwitchJSON,
+  LF_SwitchString,
+  LF_UpdateUsageStatistics,
+  LF_UploadImages,
+  LF_UpscaleModelSelector,
+  LF_UrandomSeedGenerator,
+  LF_VAESelector,
+  LF_VideoToMotion,
+  LF_VisionPatchEncode,
+  LF_VoiceCloneSpeech,
+  LF_VoiceConvert,
+  LF_WallOfText,
+  LF_YouTubeReference
+};
+const CONTROL = "control_after_generate";
+const CONTROLS = ["fixed", "increment", "decrement", "randomize"];
+const EMPTY = { B: false, C: "", G: "randomize", N: 0, S: "", W: {} };
+const KINDS = { BOOLEAN: "B", COMBO: "C", FLOAT: "N", INT: "N", STRING: "S" };
+const SEEDS = ["noise_seed", "seed"];
+const isRecord$2 = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const fits = ({ choices, kind }, value) => {
+  if (value === null || value === void 0)
+    return true;
+  switch (kind) {
+    case "B":
+      return typeof value === "boolean";
+    case "C":
+      return (choices == null ? void 0 : choices.length) ? choices.some((choice) => typeof choice === typeof value) : typeof value === "string" || typeof value === "number";
+    case "G":
+      return CONTROLS.includes(value);
+    case "N":
+      return typeof value === "number" || typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value));
+    case "S":
+      return typeof value === "string";
+    default:
+      return typeof value === "string" || typeof value === "object";
+  }
+};
+const misfits = (order, values) => values.filter((value, index) => order[index] && !fits(order[index], value)).length;
+const withControls = (order) => order.flatMap((place) => place.kind === "N" && SEEDS.includes(place.name) ? [place, { kind: "G", name: CONTROL }] : [place]);
+const lateControls = (order) => {
+  const at = order.findIndex(({ kind }) => kind === "G");
+  if (at < 0 || at + 1 >= order.length)
+    return [];
+  const late = [...order];
+  [late[at], late[at + 1]] = [late[at + 1], late[at]];
+  return [late];
+};
+const OLDER = new Map(Object.entries(olderOrders).map(([type, orders]) => [
+  type,
+  orders.map((order) => withControls(order.split(",").map((place) => {
+    const [name, kind] = place.split(":");
+    return { kind, name };
+  })))
+]));
+const widgetOrder = (input) => Object.entries({ ...input == null ? void 0 : input.required, ...input == null ? void 0 : input.optional }).flatMap(([name, given]) => {
+  const [type, options = {}] = given;
+  if (options.forceInput)
+    return [];
+  const kind = Array.isArray(type) ? "C" : KINDS[type] ?? (type.startsWith("LF_") ? "W" : void 0);
+  if (!kind)
+    return [];
+  const choices = Array.isArray(type) ? type : options.options;
+  const place = {
+    choices: kind === "C" ? choices : void 0,
+    kind,
+    name,
+    value: options.default ?? (kind === "C" ? choices == null ? void 0 : choices[0] : void 0) ?? EMPTY[kind]
+  };
+  return type === "INT" && (SEEDS.includes(name) || options.control_after_generate) ? [place, { kind: "G", name: CONTROL, value: EMPTY.G }] : [place];
+});
+const byPlace = (type, values, today) => {
+  const known = [today, ...OLDER.get(type) ?? []];
+  const whole = [...known, ...known.flatMap(lateControls)].filter((order2) => order2.length === values.length);
+  if (values.length < today.length)
+    whole.push(today);
+  const [order] = whole.sort((one, other) => misfits(one, values) - misfits(other, values));
+  if (!order)
+    return null;
+  const saved = new Map(values.map((value, index) => [order[index].name, value]));
+  const own = today.map((place) => {
+    const value = saved.get(place.name);
+    return value !== void 0 && fits(place, value) ? value : place.value;
+  });
+  return own.length >= values.length && values.every((value, index) => value === own[index]) ? null : own;
+};
+const putSettingsBack = (graph, inputOf) => {
+  if (!isRecord$2(graph))
+    return [];
+  const { definitions, extra, nodes } = graph;
+  const moved = [];
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    const { type, widgets_values: values, widgets_values_named: named } = node ?? {};
+    if (typeof type !== "string" || !type.startsWith("LF_") || !Array.isArray(values))
+      continue;
+    const today = widgetOrder(inputOf(type));
+    if (!today.length || !values.length)
+      continue;
+    if (isRecord$2(named)) {
+      const names = Object.keys(named);
+      const wrong = today.filter((place) => place.name in named && !fits(place, named[place.name]));
+      if (!wrong.length)
+        continue;
+      const was = [...values];
+      for (const { name, value } of wrong) {
+        named[name] = value;
+        if (names.length === values.length)
+          values[names.indexOf(name)] = value;
+      }
+      moved.push({ id: node.id, is: [...values], type, was });
+      continue;
+    }
+    const is = byPlace(type, values, today);
+    if (!is)
+      continue;
+    node.widgets_values = is;
+    moved.push({ id: node.id, is, type, was: values });
+  }
+  const inner = [...(definitions == null ? void 0 : definitions.subgraphs) ?? [], ...Object.values((extra == null ? void 0 : extra.groupNodes) ?? {})];
+  return moved.concat(...inner.map((one) => putSettingsBack(one, inputOf)));
+};
 const parseStrictJson = (text) => {
   const parsed = JSON.parse(text);
   let index = 0;
@@ -11283,6 +11566,18 @@ class LFManager {
       name: "LFExt_VisualNovelIdentity",
       setup: () => {
         installVnClipboardIdentityRemap(getComfyAPP().canvas, (message, details) => this.log(message, details, LogSeverity.Error));
+      }
+    });
+    __classPrivateFieldGet(this, _LFManager_APIS, "f").comfy.register({
+      name: "LFExt_SavedOrders",
+      beforeConfigureGraph: (graph) => {
+        const moved = putSettingsBack(graph, (type) => {
+          var _a, _b;
+          return (_b = (_a = LiteGraph.registered_node_types[type]) == null ? void 0 : _a.nodeData) == null ? void 0 : _b.input;
+        });
+        if (moved.length) {
+          this.log("Settings of an older file put back to their own names.", { moved });
+        }
       }
     });
     for (const key in NodeName) {

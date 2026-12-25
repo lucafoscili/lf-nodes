@@ -189,6 +189,7 @@ declare namespace LiteGraph {
   export const NODE_TEXT_SIZE: number;
   export const CANVAS_GRID_SIZE: number;
   export function registerNodeType(path: string, nodeClass: any): void;
+  export const registered_node_types: Record<string, { nodeData?: NodeData } | undefined>;
 }
 interface LGraphCanvasGlobal {
   link_type_colors?: Record<string, string>;
