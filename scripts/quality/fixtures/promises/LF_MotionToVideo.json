@@ -11,7 +11,8 @@
       {"name": "source_video", "type": "STRING", "place": "optional", "default": ""},
       {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": ""},
       {"name": "image_frame_limit", "type": "INT", "place": "optional", "default": 32, "min": 0},
-      {"name": "body_glb", "type": "STRING", "place": "optional", "default": ""}
+      {"name": "body_glb", "type": "STRING", "place": "optional", "default": ""},
+      {"name": "ground", "type": "BOOLEAN", "place": "optional", "default": false, "forceInput": true}
     ],
     "outputs": [
       {"name": "video_file", "type": "STRING", "list": false},

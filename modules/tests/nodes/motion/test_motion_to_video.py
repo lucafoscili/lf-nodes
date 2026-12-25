@@ -9,8 +9,10 @@ import numpy as np
 import pytest
 import torch
 
+from modules.nodes.image.view_images import LF_ViewImages
 from modules.nodes.motion import motion_to_video
 from modules.nodes.motion.motion_to_video import LF_MotionToVideo
+from modules.tests.nodes.motion.still_mannequin import SOLE, StillBody, still_motion
 from modules.utils.constants import Input
 from modules.utils.helpers.motion import render
 from modules.utils.helpers.motion.format import JOINT_NAMES, POSE_WIDTHS, read_motion, write_motion
@@ -90,8 +92,10 @@ def test_motion_to_video_snapshots_public_schema_and_mapped_execution() -> None:
             "width": (Input.INTEGER, 320),
             "height": (Input.INTEGER, 560),
         },
-        "optional": {"source_video": (Input.STRING, ""), "ui_widget": (Input.LF_CODE, ""), "image_frame_limit": (Input.INTEGER, 32), "body_glb": (Input.STRING, "")},
+        "optional": {"source_video": (Input.STRING, ""), "ui_widget": (Input.LF_CODE, ""), "image_frame_limit": (Input.INTEGER, 32), "body_glb": (Input.STRING, ""), "ground": (Input.BOOLEAN, False)},
     }
+    # LF's widget saves its value after the node's own widgets: a new widget would take an older workflow's.
+    assert schema["optional"]["ground"][1]["forceInput"] is True
     assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
     assert LF_MotionToVideo.INPUT_IS_LIST is False
     assert LF_MotionToVideo.OUTPUT_NODE is True
@@ -503,6 +507,11 @@ def test_body_glb_uses_camera_transform_and_its_own_scaled_pelvis(monkeypatch, t
     assert frames.shape == (3, 64, 192, 3) and timing["frames"] == 3
     assert timing["normals"] == ("stored" if raw.normals == "stored" else "faces")
     np.testing.assert_array_equal(frames[:, 40, 32], [[255, 0, 0]] * 3)
+    assert "ground" not in timing
+    grounded, timing = render.render_motion(path, tmp_path / "model.npz", "female", "0", 64, 64,
+                                            tmp_path / "glb-ground.mp4", body_glb=str(glb_path), ground=True)
+    assert timing["ground"] == {"camera_pitch_degrees": [0.0, 0.0], "feet_from_floor_m": [0.0, 0.0]}
+    assert np.any(grounded[0, :, :, 2].astype(int) - grounded[0, :, :, 0] > 10)  # the disc's cool grey
     assert np.any(frames[:, 24:, 64:] != [238, 239, 242])
 
 
@@ -529,3 +538,139 @@ def test_a_path_outside_the_roots_is_refused_before_rendering(monkeypatch, tmp_p
     inputs = {"motion_file": str(tmp_path / "motion.json"), name: str(outside)}
     with pytest.raises(PathOutsideRoots, match=rf"^{name}: .*lf_nodes_roots"):
         LF_MotionToVideo().on_exec(**inputs)
+
+
+@pytest.fixture
+def mannequin_preview(monkeypatch, tmp_path):
+    """Render the still mannequin, and keep what each view drew: the body, the floor under it and the raw pixels."""
+    def preview(pitches, ground=True, betas="0", **motion):
+        monkeypatch.setitem(sys.modules, "smplx", SimpleNamespace(SMPLX=StillBody))
+        path = tmp_path / "still.json"
+        write_motion(path, still_motion(pitches, **motion))
+        drawn, rasterize = [], render._rasterize
+
+        def draw(view, faces, centre, scale, width, height, normals=None, scenery=None):
+            pixels = rasterize(view, faces, centre, scale, width, height, normals, scenery)
+            column = ((view[:, 0] - centre[0]) * scale + width / 2).astype(int)
+            drawn.append(SimpleNamespace(body=view, floor=scenery and scenery[0], pixels=pixels.astype(int), column=column))
+            return pixels
+
+        with monkeypatch.context() as patched:
+            patched.setattr(render, "_rasterize", draw)
+            frames, timing = render.render_motion(path, "made-up.npz", "female", betas, 160, 280, tmp_path / "still.mp4", ground=ground)
+        return drawn, frames, timing
+    return preview
+
+
+def lean(view):
+    """Degrees the mannequin's own upright tips sideways in the picture."""
+    rest = np.column_stack([StillBody.rest, np.ones(len(StillBody.rest))]).astype(float)
+    across, down, _ = np.linalg.lstsq(rest, view.body.astype(float), rcond=None)[0][1]
+    return np.degrees(np.arctan2(across, -down))
+
+
+def stands_on_the_disc(view, pitch):
+    """Both soles lie in the disc's plane and inside its rim, nothing is under it, and the picture shows no gap."""
+    rim = view.floor[:render._Ground.SIDES].astype(float)
+    middle = rim.mean(axis=0)
+    up = np.cross(rim[18] - middle, rim[0] - middle)
+    up /= np.linalg.norm(up)
+    # Level: a camera looking down by ``pitch`` sees the floor's upright tilted toward it by that much and no way else.
+    np.testing.assert_allclose(up, [0, -np.cos(np.deg2rad(pitch)), -np.sin(np.deg2rad(pitch))], atol=1e-5)
+    heights = (view.body - middle) @ up
+    assert heights.min() > -1e-4
+    # The body is warm grey and the disc cool: under the flat of each sole, the next pixel down is the disc.
+    body = view.pixels[:, :, 0] - view.pixels[:, :, 2] > 3
+    disc = view.pixels[:, :, 2] - view.pixels[:, :, 0] > 6
+    lowest = body.shape[0] - 1 - body[::-1].argmax(axis=0)
+    for side in (1, -1):
+        sole = (StillBody.rest[:, 1] == np.float32(SOLE)) & (StillBody.rest[:, 0] * side > 0)
+        assert sole.any()
+        np.testing.assert_allclose(heights[sole], 0, atol=1e-4)
+        assert np.linalg.norm(view.body[sole] - middle, axis=1).max() < np.linalg.norm(rim[0] - middle)
+        columns = np.arange(view.column[sole].min() + 1, view.column[sole].max())
+        assert len(columns) > 10
+        assert disc[lowest[columns] + 1, columns].all()
+
+
+@pytest.mark.parametrize("pitch", [0, 3, 12])
+def test_the_mannequin_stands_on_its_floor_whatever_the_camera_looks_down_by(mannequin_preview, pitch) -> None:
+    drawn, _, timing = mannequin_preview([pitch, pitch])
+    assert len(drawn) == 4  # two frames, each as the camera sees it and turned by 45 degrees
+    for view in drawn:
+        stands_on_the_disc(view, pitch)
+        assert abs(lean(view)) < 0.01
+    assert timing["ground"] == {"camera_pitch_degrees": [pitch, pitch], "feet_from_floor_m": [0.0, 0.0]}
+
+
+def test_the_floor_is_off_until_asked_and_then_the_preview_is_the_published_one(mannequin_preview) -> None:
+    drawn, frames, timing = mannequin_preview([12, 12], ground=False)
+    np.testing.assert_array_equal(frames, legacy_preview(still_motion([12, 12]), StillBody, 160, 280))
+    assert "ground" not in timing
+    assert all(view.floor is None for view in drawn)
+    # What the floor is for: today's turned view goes around the camera's vertical, so the mannequin tips over.
+    assert abs(lean(drawn[0])) < 0.01
+    assert abs(lean(drawn[1])) == pytest.approx(8.55, abs=0.01)
+
+
+def test_the_floor_follows_a_camera_that_tilts_and_a_body_of_another_shape(mannequin_preview) -> None:
+    pitches = [0, 3, 12]
+    drawn, _, timing = mannequin_preview(pitches, betas="2", floor=0.4)
+    for index, view in enumerate(drawn):
+        stands_on_the_disc(view, pitches[index // 2])
+    assert timing["ground"] == {"camera_pitch_degrees": [0.0, 12.0], "feet_from_floor_m": [0.0, 0.0]}
+
+
+def test_the_floor_reaches_under_a_body_that_travels(mannequin_preview) -> None:
+    drawn, _, timing = mannequin_preview([12] * 4, stride=2.0)
+    assert timing["framing"] == "following"
+    for view in drawn:
+        stands_on_the_disc(view, 12)
+        assert abs(lean(view)) < 0.01
+
+
+def test_a_camera_that_looks_up_sees_the_feet_through_the_floor(mannequin_preview) -> None:
+    drawn, _, timing = mannequin_preview([-12])
+    bare, _, _ = mannequin_preview([-12], ground=False)
+    assert timing["ground"]["camera_pitch_degrees"] == [-12.0, -12.0]
+    for view in drawn:
+        assert abs(lean(view)) < 0.01
+        body = view.pixels[:, :, 0] - view.pixels[:, :, 2] > 3
+        disc = view.pixels[:, :, 2] - view.pixels[:, :, 0] > 6
+        soles = np.flatnonzero(body.any(axis=1)).max()
+        assert disc[soles + 1:].any() and disc[:soles].any()
+    # As much of the body as without a floor, drawn a little smaller to make room for the disc.
+    seen = [(view.pixels[:, :, 0] - view.pixels[:, :, 2] > 3).sum() for view in (drawn[0], bare[0])]
+    height = [np.ptp(np.flatnonzero((view.pixels[:, :, 0] - view.pixels[:, :, 2] > 3).any(axis=1))) for view in (drawn[0], bare[0])]
+    assert seen[0] / height[0] ** 2 == pytest.approx(seen[1] / height[1] ** 2, rel=0.02)
+
+
+def test_a_hop_and_a_dip_leave_the_floor_where_the_mannequin_stands(mannequin_preview, monkeypatch) -> None:
+    motion = still_motion([3] * 5)
+    for frame, height in ((3, 0.05), (4, -0.04)):
+        moved = still_motion([3] * 5, floor=height)
+        for space in ("world", "camera"):
+            motion[space]["transl"][frame] = moved[space]["transl"][frame]
+    monkeypatch.setitem(globals(), "still_motion", lambda *_: motion)
+    drawn, _, timing = mannequin_preview([3] * 5)
+    for view in drawn[:6]:
+        stands_on_the_disc(view, 3)
+    assert timing["ground"]["feet_from_floor_m"] == [-0.04, 0.05]
+
+
+def test_the_node_shows_the_floor_in_its_widget_and_its_frames_in_view_images(monkeypatch, tmp_path) -> None:
+    monkeypatch.setitem(sys.modules, "smplx", SimpleNamespace(SMPLX=StillBody))
+    path = tmp_path / "still.json"
+    write_motion(path, still_motion([0, 3, 12]))
+    monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda _: tmp_path / "made-up.npz")
+    monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
+    monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(tmp_path / "preview.mp4"), None, None))
+    response = LF_MotionToVideo().on_exec(str(path), width=128, height=192, ground=True)
+    payload = response["ui"]["lf_output"][0]
+    assert json.loads(payload["value"])["ground"] == {"camera_pitch_degrees": [0.0, 12.0], "feet_from_floor_m": [0.0, 0.0]}
+    shown = []
+    monkeypatch.setattr("modules.nodes.image.view_images.create_cached_masonry_node",
+                        lambda image, index, label: shown.append(image) or {"id": str(index), "value": label})
+    LF_ViewImages().on_exec(image=response["result"][2])
+    assert len(shown) == 3
+    torch.testing.assert_close(torch.cat([image.reshape(1, 192, 256, 3) for image in shown]), response["result"][1])

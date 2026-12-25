@@ -10,6 +10,11 @@ Changes after [LF Nodes 5.5.0](5.5.0.md).
   for all, a verdict and a score per image, and a chart of them. An image that
   cannot be read raises instead of passing. See [Image Rating](../IMAGE_RATING.md).
   It has no Titanic case yet: one needs the 1.3 GB tagger on the test machine.
+- Motion to video: a `ground` socket draws the level floor as a disc under the
+  body's feet, and turns the second view around the world's vertical, so a body
+  filmed by a camera that looks down still stands upright. Its details give the
+  camera's pitch and how far the feet stray from the floor. Off when unconnected,
+  with the preview as it was. See [Motion](../MOTION.md#node-contracts).
 
 ## Changed
 

@@ -28,6 +28,8 @@ class LF_MotionToVideo:
                 "ui_widget": (Input.LF_CODE, {"default": ""}),
                 "image_frame_limit": (Input.INTEGER, {"default": DEFAULT_IMAGE_FRAME_LIMIT, "min": 0, "tooltip": "Maximum evenly spaced IMAGE frames, including first and last when at least two are selected. 0 requests all. Combined uint8/float32 selection is limited to 256 MiB; MP4 always retains every frame."}),
                 "body_glb": (Input.STRING, {"default": "", "tooltip": "Optional GLB from LF_RetargetMotion, replacing the sample body: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py. A failed override raises."}),
+                # A socket, not a widget: a widget added here would take an older workflow's saved ui_widget value.
+                "ground": (Input.BOOLEAN, {"default": False, "forceInput": True, "tooltip": "Draw the level floor as a disc under the body's feet, and keep the turned view level with it when the camera looks down or up. Off when unconnected: no floor, and the turned view goes around the camera's own vertical."}),
             },
             "hidden": {"node_id": "UNIQUE_ID"},
         }
@@ -45,7 +47,7 @@ class LF_MotionToVideo:
         "Selected individual preview frames [1,H,W,3] in playback order, sharing batch storage.",
     )
 
-    def on_exec(self, motion_file, body="female", betas=DEFAULT_BETAS, width=320, height=560, source_video="", image_frame_limit=DEFAULT_IMAGE_FRAME_LIMIT, body_glb="", **kwargs):
+    def on_exec(self, motion_file, body="female", betas=DEFAULT_BETAS, width=320, height=560, source_video="", image_frame_limit=DEFAULT_IMAGE_FRAME_LIMIT, body_glb="", ground=False, **kwargs):
         motion_file = str(allowed_path(motion_file, what="motion_file"))
         if isinstance(source_video, str) and source_video.strip():
             source_video = str(allowed_path(source_video, what="source_video"))
@@ -58,7 +60,7 @@ class LF_MotionToVideo:
             extension="mp4", add_counter=True,
         )
         frames, timing = render_motion(
-            motion_file, model_path, body, betas, width, height, output_file, source_video, image_frame_limit, body_glb,
+            motion_file, model_path, body, betas, width, height, output_file, source_video, image_frame_limit, body_glb, ground,
         )
         batch = torch.from_numpy(frames).to(dtype=torch.float32).div_(255)
         frame_list = [batch[index:index + 1] for index in range(len(batch))]

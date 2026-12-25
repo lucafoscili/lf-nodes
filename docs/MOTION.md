@@ -179,6 +179,30 @@ the clip, peak speed, zero-based frame, and nearest/farthest depth. The identica
 line appears in the node's result `warnings` array. Rendering continues and the
 motion is unchanged; this diagnostic does not repair a capture's depth solve.
 
+Optional `ground` (a BOOLEAN socket, off when unconnected) draws the floor as a
+disc under the body, in both rendered views. Without it nothing marks the floor,
+and the second view turns around the camera's own vertical: once the camera looks
+down, a body that stands upright tips over there, by 8.5 degrees at a pitch of 12.
+With it:
+
+- The clip says where level is. `world` stands on gravity and `camera` is the
+  same body as the camera saw it, so each frame gives the camera's own tilt, and
+  the disc is drawn at that tilt.
+- The second view goes around the world's vertical. The body stays upright and
+  the camera keeps looking down by as much as it did.
+- The floor lies where the rendered body stands: the median over the clip of its
+  lowest point. World `Y=0` suits the captured body's legs, and the lowest point
+  of a whole clip can be one frame's dip. A hop shows air under the feet, and a
+  foot that sinks goes into the disc.
+- The disc reaches past every step of the clip. A level camera sees its edge as
+  a line under the soles. A camera that looks up from below sees the feet drawn
+  over it.
+
+The result details add `ground`: `camera_pitch_degrees` (positive when the camera
+looks down) and `feet_from_floor_m`, each as the least and the most over the clip.
+Off, the frames and the MP4 are the same bytes as before the option existed. On,
+the body is skinned once more, to find the floor.
+
 Both nodes have optional observational `LF_CODE` widgets, support headless
 execution, and return final result details through `ui.lf_output`. Their events
 are `lf-videotomotion` and `lf-motiontovideo`. Saved output-relative file names

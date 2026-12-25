@@ -91,17 +91,95 @@ def pose_meshes(motion: dict, model_path: Path, body: str, betas: np.ndarray):
             except Exception as error:
                 raise RuntimeError(f"SMPL-X body evaluation failed for {model_path.name}: {error}") from error
         mesh_batches.root_positions = roots
+        def camera():
+            from .retarget_smplx import camera_from_world
+
+            # This body stands on the chosen shape's legs, whatever shape the clip was captured on.
+            return camera_from_world({**motion, "betas": np.asarray(betas).reshape(1, 10)}, model)[:2]
+        mesh_batches.camera_from_world = camera
         return mesh_batches, np.asarray(model.faces, dtype=np.int32)
     except Exception as error:
         raise RuntimeError(f"SMPL-X body evaluation failed for {model_path.name}: {error}") from error
 
 
-def _rasterize(vertices, faces, centre, scale, width, height, normals=None):
+class _Ground:
+    """The level floor a clip's body stands on, a disc under its feet, in each frame's camera.
+
+    The clip's own camera says where level is: ``world.global_orient`` stands on gravity, ``camera.global_orient``
+    is the same body as the camera saw it. The floor is where this body stands: the median over the clip of its lowest
+    point. The world's own zero suits the captured body's legs, not these, and one frame's dip would leave the feet
+    in the air for the rest of the clip.
+    """
+
+    SIDES = 72
+    THICKNESS = 0.015  # metres: a level camera sees the disc's edge as a line under the soles
+    MARGIN = 0.22  # metres of floor around the outermost step
+    TOP, EDGE = (0.63, 0.66, 0.72), (0.45, 0.48, 0.55)
+
+    def __init__(self, mesh_batches, turn):
+        self.rotation, self.translation = mesh_batches.camera_from_world()
+        ahead = self.rotation[:, 2, 1]  # how far the camera's view rises along the world's up, per frame
+        self.pitch = -np.degrees(np.arcsin(np.clip(ahead, -1, 1)))
+        # Turning the view keeps the floor level: it goes around the world's vertical, not the camera's.
+        self.turns = (self.rotation @ turn.T @ self.rotation.transpose(0, 2, 1)).astype(np.float32)
+        lowest, steps = [], []
+        for world in self._world(mesh_batches):
+            heights = world[:, :, 1]
+            lowest.append(heights.min(axis=1))
+            # Each frame's lowest points are what it stands on; they say how far the disc must reach.
+            steps.extend(frame[height <= height.min() + 0.03][:, [0, 2]] for frame, height in zip(world, heights))
+        lowest, steps = np.concatenate(lowest), np.concatenate(steps)
+        self.height = float(np.median(lowest))
+        self.gaps = lowest - self.height
+        middle = (steps.min(axis=0) + steps.max(axis=0)) / 2
+        radius = np.linalg.norm(steps - middle, axis=1).max() + self.MARGIN
+        around = np.linspace(0, 2 * np.pi, self.SIDES, endpoint=False)
+        rim = np.stack([middle[0] + radius * np.cos(around), np.full(self.SIDES, self.height),
+                        middle[1] + radius * np.sin(around)], axis=1)
+        self.world = np.concatenate([rim, rim, rim - [0, self.THICKNESS, 0]])
+        side = np.arange(self.SIDES)
+        after = (side + 1) % self.SIDES
+        top = np.stack([np.zeros(self.SIDES - 2, dtype=int), side[2:], side[1:-1]], axis=1)
+        edge = np.concatenate([np.stack([side, after, side + self.SIDES], axis=1),
+                               np.stack([after, after + self.SIDES, side + self.SIDES], axis=1)]) + self.SIDES
+        self.faces = np.concatenate([top, edge]).astype(np.int32)
+        self.colors = np.repeat([self.TOP, self.EDGE], [self.SIDES, 2 * self.SIDES], axis=0) ** (1 / 2.2)
+
+    def _world(self, mesh_batches):
+        start = 0
+        for meshes in mesh_batches():
+            stop = start + len(meshes)
+            yield (meshes - self.translation[start:stop, None]) @ self.rotation[start:stop]
+            start = stop
+
+    def disc(self, index):
+        """The disc in one frame's camera, over the same axes as that frame's body."""
+        return (self.world @ self.rotation[index].T + self.translation[index]).astype(np.float32)
+
+    def bounds(self, place=lambda disc, index: disc):
+        discs = np.stack([place(self.disc(index), index) for index in range(len(self.rotation))])
+        return discs.min(axis=(0, 1)), discs.max(axis=(0, 1))
+
+    def scenery(self, disc, index):
+        """What the rasterizer draws with the body. Seen from below, the disc stays behind the feet it carries."""
+        if self.pitch[index] < 0:
+            disc = disc + np.array([0, 0, 1e3], dtype=np.float32)
+        return disc, self.faces, self.colors
+
+    def summary(self):
+        """Least and most over the clip: how far the camera looks down, and the body's lowest point from the floor."""
+        def span(values, digits):
+            return [round(float(value), digits) + 0.0 for value in (values.min(), values.max())]
+        return {"camera_pitch_degrees": span(self.pitch, 2), "feet_from_floor_m": span(self.gaps, 3)}
+
+
+def _rasterize(vertices, faces, centre, scale, width, height, normals=None, scenery=None):
     """Rasterize smooth normals with a true depth buffer, in bounded face chunks.
 
     ``normals`` (unit, one per vertex, in the vertices' frame) are drawn as
     given; without them each vertex takes its faces' area-weighted normal,
-    which splits shading wherever the mesh splits its vertices.
+    which splits shading wherever the mesh splits its vertices. ``scenery``
+    (vertices, faces, one flat colour per vertex) shares the depth buffer.
     """
     points = vertices.copy()
     points[:, :2] = (points[:, :2] - centre[:2]) * scale + (width / 2, height / 2)
@@ -121,6 +199,12 @@ def _rasterize(vertices, faces, centre, scale, width, height, normals=None):
     rim /= np.linalg.norm(rim)
     intensity = 0.38 + 0.66 * np.maximum(normals @ light, 0) + 0.22 * np.maximum(normals @ rim, 0)
     colors = np.clip(intensity[:, None] * np.array([0.78, 0.74, 0.70]), 0, 1) ** (1 / 2.2)
+    if scenery is not None:
+        around, around_faces, around_colors = scenery
+        placed = around.copy()
+        placed[:, :2] = (placed[:, :2] - centre[:2]) * scale + (width / 2, height / 2)
+        faces = np.concatenate([faces, around_faces + len(points)])
+        points, colors = np.concatenate([points, placed]), np.concatenate([colors, around_colors])
     pixels = np.full((height * width, 3), [238, 239, 242], dtype=np.uint8)
     depth = np.full(height * width, np.inf, dtype=np.float32)
 
@@ -257,13 +341,17 @@ def pose_glb_meshes(motion, model_path, body, body_glb):
         mesh_batches.root_positions = (np.einsum("fij,fj->fi", rotation, world_batches.root_positions / scale)
                                        + translation).astype(np.float32)
         mesh_batches.depth_positions = camera_root
+        mesh_batches.camera_from_world = lambda: (rotation, translation)
         return mesh_batches, faces
     except (OSError, ValueError, KeyError) as error:
         raise ValueError(f"Body GLB {body_glb}: {error}") from error
 
 
-def render_motion(motion_file, model_path, body, betas, width, height, output_path, source_video="", image_frame_limit=DEFAULT_IMAGE_FRAME_LIMIT, body_glb=""):
-    """Stream every RGB frame to H.264; return selected uint8 frames and timing."""
+def render_motion(motion_file, model_path, body, betas, width, height, output_path, source_video="", image_frame_limit=DEFAULT_IMAGE_FRAME_LIMIT, body_glb="", ground=False):
+    """Stream every RGB frame to H.264; return selected uint8 frames and timing.
+
+    ``ground`` draws the level floor under the body and turns the second view around the world's vertical.
+    """
     import av
     from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -296,18 +384,26 @@ def render_motion(motion_file, model_path, body, betas, width, height, output_pa
     origin = (low + high) / 2
     angle = np.deg2rad(45)
     turn = np.array([[np.cos(angle), 0, np.sin(angle)], [0, 1, 0], [-np.sin(angle), 0, np.cos(angle)]], dtype=np.float32)
+    floor = _Ground(mesh_batches, turn) if ground else None
+    def turned_by(frames):
+        # The rows' turn: one for the clip, or with the floor each frame's own.
+        return turn.T if floor is None else floor.turns[frames].swapaxes(-1, -2)
     turned_low, turned_high = np.full(3, np.inf, dtype=np.float32), np.full(3, -np.inf, dtype=np.float32)
     relative_turned_low, relative_turned_high = turned_low.copy(), turned_high.copy()
     start = 0
     for meshes in mesh_batches():
-        turned = (meshes - origin) @ turn.T + origin
+        back = turned_by(slice(start, start + len(meshes)))
+        turned = (meshes - origin) @ back + origin
         turned_low = np.minimum(turned_low, turned.min(axis=(0, 1)))
         turned_high = np.maximum(turned_high, turned.max(axis=(0, 1)))
-        relative = (meshes - roots[start:start + len(meshes), None]) @ turn.T
+        relative = (meshes - roots[start:start + len(meshes), None]) @ back
         relative_turned_low = np.minimum(relative_turned_low, relative.min(axis=(0, 1)))
         relative_turned_high = np.maximum(relative_turned_high, relative.max(axis=(0, 1)))
         start += len(meshes)
     bounds = [(low, high), (turned_low, turned_high)]
+    if floor is not None:
+        discs = [floor.bounds(), floor.bounds(lambda disc, index: (disc - origin) @ turned_by(index) + origin)]
+        bounds = [(np.minimum(lo, disc[0]), np.maximum(hi, disc[1])) for (lo, hi), disc in zip(bounds, discs)]
     # One scale for both views, one fixed frame across time. Leave room for labels.
     scale = min(min(width / (high[0] - low[0]), (height - 24) / (high[1] - low[1])) for low, high in bounds) / 1.12
     centres = [(low + high) / 2 for low, high in bounds]
@@ -346,13 +442,18 @@ def render_motion(motion_file, model_path, body, betas, width, height, output_pa
                     canvas.paste(source, (0, 0))
                     offset = width
                 pivot = roots[index] if following else origin
+                back = turned_by(index)
                 views = ((mesh, normals),
-                         ((mesh - pivot) @ turn.T + pivot, None if normals is None else normals @ turn.T))
-                for (view, view_normals), centre in zip(views, centres):
+                         ((mesh - pivot) @ back + pivot, None if normals is None else normals @ back))
+                scenes = (None, None)
+                if floor is not None:
+                    disc = floor.disc(index)
+                    scenes = [floor.scenery(seen, index) for seen in (disc, (disc - pivot) @ back + pivot)]
+                for (view, view_normals), centre, scenery in zip(views, centres, scenes):
                     if following:
                         centre = _following_centre(view, smoothed_roots[index] + centre, scale, width, height)
                     # Supersample edges without a graphics context.
-                    rendered = _rasterize(view, faces, centre, scale * 2, width * 2, height * 2, view_normals)
+                    rendered = _rasterize(view, faces, centre, scale * 2, width * 2, height * 2, view_normals, scenery)
                     panel = Image.fromarray(rendered).resize((width, height), Image.Resampling.LANCZOS)
                     canvas.paste(panel, (offset, 0))
                     offset += width
@@ -388,6 +489,8 @@ def render_motion(motion_file, model_path, body, betas, width, height, output_pa
     if body_glb:
         # The body GLB's own normals, skinned, or (it carries none) its faces' smoothed normals.
         timing["normals"] = mesh_batches.normals
+    if floor is not None:
+        timing["ground"] = floor.summary()
     if warning:
         timing["warnings"] = [warning]
     return frames, timing
