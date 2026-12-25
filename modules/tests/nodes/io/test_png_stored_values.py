@@ -13,8 +13,10 @@ from PIL import Image
 from modules.nodes.io import load_png, save_png
 from modules.tests.path_roots import open_root
 from modules.utils.allowed_path import PathOutsideRoots
+from modules.utils import node as shared_node
 from modules.utils import stored_png
 from modules.utils.helpers.ui import generated_preview
+from modules.tests.run_node import run_node
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +54,7 @@ def comfy_dirs(monkeypatch, tmp_path):
 @pytest.fixture
 def events(monkeypatch):
     sent = []
-    for module in (load_png, save_png):
+    for module in (shared_node, save_png):
         monkeypatch.setattr(module, "safe_send_sync", lambda event, payload, node_id: sent.append(
             (event, payload, node_id)))
     return sent
@@ -147,9 +149,9 @@ def test_published_schemas():
     # node takes the ui_widget's saved value from an older workflow (5 December 2026, Titanic's cpu.png-stored-values:
     # 5.2.0's saved {} became preview=False, and the node lost its preview without a word).
     assert load.INPUT_TYPES()["optional"]["preview"][1].get("forceInput") is True
-    assert load.RETURN_NAMES == ("image", "alpha", "bit_depth", "receipt", "image_list")
-    assert load.RETURN_TYPES == ("IMAGE", "MASK", "INT", "JSON", "IMAGE")
-    assert load.OUTPUT_IS_LIST == (False, False, False, False, True)
+    assert tuple(load.RETURN_NAMES) == ("image", "alpha", "bit_depth", "receipt", "image_list")
+    assert tuple(load.RETURN_TYPES) == ("IMAGE", "MASK", "INT", "JSON", "IMAGE")
+    assert tuple(load.OUTPUT_IS_LIST) == (False, False, False, False, True)
     save = save_png.LF_SavePNG
     inputs = save.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "filename_prefix", "bit_depth", "compress_level"]
@@ -165,10 +167,10 @@ def test_published_schemas():
 def test_load_then_save_reproduces_the_file_values(comfy_dirs, events, dtype, bits):
     pixels = _levels(dtype, 4)
     (comfy_dirs["input"] / "texture.png").write_bytes(stored_png.write_png(pixels))
-    assert load_png.LF_LoadPNG.VALIDATE_INPUTS("texture.png [input]") is True
-    assert load_png.LF_LoadPNG.VALIDATE_INPUTS("missing.png") != True
+    assert load_png.LF_LoadPNG.validate_inputs("texture.png [input]") is True
+    assert load_png.LF_LoadPNG.validate_inputs("missing.png") != True
 
-    loaded = load_png.LF_LoadPNG().on_exec(image="texture.png [input]", node_id="5")
+    loaded = run_node(load_png.LF_LoadPNG, image="texture.png [input]", node_id="5")
     image, alpha, bit_depth, receipt, image_list = loaded["result"]
     assert image.shape == (1, 6, 9, 4) and bit_depth == bits and len(image_list) == 1
     torch.testing.assert_close(alpha[0], image[0, ..., 3])  # stored alpha, not 1 - alpha
@@ -195,11 +197,11 @@ def test_load_without_preview_returns_the_same_values_and_no_ui(comfy_dirs, even
     # A workflow loading many pictures turns the preview off, so its output history holds only what it makes.
     pixels = _levels(np.uint8, 4)
     (comfy_dirs["input"] / "frame.png").write_bytes(stored_png.write_png(pixels))
-    shown = load_png.LF_LoadPNG().on_exec(image="frame.png [input]", node_id="7")
+    shown = run_node(load_png.LF_LoadPNG, image="frame.png [input]", node_id="7")
     events.clear()
-    quiet = load_png.LF_LoadPNG().on_exec(image="frame.png [input]", node_id="7", preview=False)
-    assert "ui" not in quiet and events == []
-    for kept, made in zip(shown["result"], quiet["result"]):
+    quiet = run_node(load_png.LF_LoadPNG, image="frame.png [input]", node_id="7", preview=False)
+    assert isinstance(quiet, tuple) and events == []  # run_node gives bare outputs only where there is no ui
+    for kept, made in zip(shown["result"], quiet):
         if isinstance(kept, torch.Tensor):
             torch.testing.assert_close(made, kept)
         elif isinstance(kept, list):
@@ -210,7 +212,7 @@ def test_load_without_preview_returns_the_same_values_and_no_ui(comfy_dirs, even
 
 def test_load_without_alpha_gives_an_opaque_mask(comfy_dirs, events):
     (comfy_dirs["input"] / "rgb.png").write_bytes(stored_png.write_png(_levels(np.uint8, 3)))
-    image, alpha, bit_depth, receipt, _ = load_png.LF_LoadPNG().on_exec(image="rgb.png")["result"]
+    image, alpha, bit_depth, receipt, _ = run_node(load_png.LF_LoadPNG, image="rgb.png")["result"]
     assert image.shape[-1] == 3 and bool((alpha == 1).all()) and receipt["alpha"] is False and bit_depth == 8
 
 
@@ -218,10 +220,10 @@ def test_load_accepts_an_absolute_path_inside_an_opened_root(tmp_path, events, m
     open_root(monkeypatch, tmp_path)
     path = tmp_path / "elsewhere.png"
     path.write_bytes(stored_png.write_png(_levels(np.uint16, 1)))
-    assert load_png.LF_LoadPNG.VALIDATE_INPUTS(str(path)) is True
-    image, _alpha, bit_depth, receipt, _ = load_png.LF_LoadPNG().on_exec(image=str(path))["result"]
+    assert load_png.LF_LoadPNG.validate_inputs(str(path)) is True
+    image, _alpha, bit_depth, receipt, _ = run_node(load_png.LF_LoadPNG, image=str(path))["result"]
     assert image.shape[-1] == 3 and bit_depth == 16 and receipt["color_type"] == "grey"
-    assert load_png.LF_LoadPNG.VALIDATE_INPUTS(str(tmp_path / "absent.png")) != True
+    assert load_png.LF_LoadPNG.validate_inputs(str(tmp_path / "absent.png")) != True
 
 
 def test_load_refuses_a_png_outside_the_roots(tmp_path, events):
@@ -229,10 +231,10 @@ def test_load_refuses_a_png_outside_the_roots(tmp_path, events):
     path.write_bytes(stored_png.write_png(_levels(np.uint8, 3)))
     for given in (str(path), "../elsewhere.png", "../elsewhere.png [input]"):
         with pytest.raises(PathOutsideRoots, match=r"^image: .*lf_nodes_roots"):
-            load_png.LF_LoadPNG().on_exec(image=given)
+            run_node(load_png.LF_LoadPNG, image=given)
         with pytest.raises(PathOutsideRoots, match=r"^image: "):
-            load_png.LF_LoadPNG.IS_CHANGED(given)
-        assert load_png.LF_LoadPNG.VALIDATE_INPUTS(given).startswith("image: ")
+            load_png.LF_LoadPNG.fingerprint_inputs(given)
+        assert load_png.LF_LoadPNG.validate_inputs(given).startswith("image: ")
 
 
 def test_save_refuses_an_unknown_bit_depth_and_a_missing_image(events):
@@ -241,5 +243,5 @@ def test_save_refuses_an_unknown_bit_depth_and_a_missing_image(events):
     with pytest.raises(ValueError, match="at least one image"):
         save_png.LF_SavePNG().on_exec(image=None, filename_prefix=["x"], bit_depth=[8])
     with pytest.raises(ValueError, match="Invalid image file"):
-        load_png.LF_LoadPNG().on_exec(image="missing.png")
+        run_node(load_png.LF_LoadPNG, image="missing.png")
 # endregion

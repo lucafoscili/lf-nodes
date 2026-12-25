@@ -2,8 +2,10 @@ import comfy.sd
 import folder_paths
 import random
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.api import process_model_async
 from ...utils.helpers.comfy import get_comfy_list, get_current_client_id, safe_send_sync
 from ...utils.helpers.logic import (
@@ -17,72 +19,48 @@ from ...utils.helpers.logic import (
     register_selector_list,
 )
 from ...utils.helpers.ui import prepare_model_dataset
+from ...utils.node import choice_output, lf_schema, tell, ui_widget
 
 # region LF_CheckpointSelector
-class LF_CheckpointSelector:
+class LF_CheckpointSelector(io.ComfyNode):
     initial_list: list[str] = []
     _CACHE = LazyCache()
     _LAST_SELECTION: dict[str, str] = {}
     register_cache(_CACHE)
 
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "checkpoint": (["None"] + self.initial_list, {
-                    "default": "None",
-                    "tooltip": "Checkpoint used to generate the image."
-                }),
-                "get_civitai_info": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Attempts to retrieve more info about the model from CivitAI."
-                }),
-                "randomize": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Selects a checkpoint randomly from your checkpoints directory."
-                }),
-                "filter": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "When randomization is active, this field can be used to filter checkpoint file names. Supports wildcards (*)"
-                }),
-                "seed": (Input.INTEGER, {
-                    "default": 42,
-                    "min": 0,
-                    "max": INT_MAX,
-                    "tooltip": "Seed value for when randomization is active."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CARD, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_CheckpointSelector", "Checkpoint selector", CATEGORY,
+            inputs=[
+                io.Combo.Input("checkpoint", options=["None"] + cls.initial_list, default="None",
+                               tooltip="Checkpoint used to generate the image."),
+                io.Boolean.Input("get_civitai_info", default=True,
+                                 tooltip="Attempts to retrieve more info about the model from CivitAI."),
+                io.Boolean.Input("randomize", default=False,
+                                 tooltip="Selects a checkpoint randomly from your checkpoints directory."),
+                io.String.Input("filter", default="",
+                                tooltip="When randomization is active, this field can be used to filter checkpoint file names. Supports wildcards (*)"),
+                io.Int.Input("seed", default=42, min=0, max=INT_MAX,
+                             tooltip="Seed value for when randomization is active."),
+                ui_widget(Input.LF_CARD),
+            ],
+            outputs=[
+                choice_output("combo", cls.initial_list, tooltip="Combo list of the checkpoints."),
+                io.String.Output(display_name="string", tooltip="Selected checkpoint item as a string."),
+                io.String.Output(display_name="path", tooltip="Path to the selected checkpoint."),
+                io.Image.Output(display_name="image", tooltip="Cover image of the selected checkpoint."),
+                io.Model.Output(display_name="model", tooltip="Loaded model from the selected checkpoint."),
+                io.Clip.Output(display_name="clip", tooltip="Loaded CLIP from the selected checkpoint."),
+                io.Vae.Output(display_name="vae", tooltip="Loaded VAE from the selected checkpoint."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Combo list of the checkpoints.",
-        "Selected checkpoint item as a string.",
-        "Path to the selected checkpoint.",
-        "Cover image of the selected checkpoint.",
-        "Loaded model from the selected checkpoint.",
-        "Loaded CLIP from the selected checkpoint.",
-        "Loaded VAE from the selected checkpoint.",
-    )
-    RETURN_NAMES = ("combo", "string", "path", "image", "model", "clip", "vae")
-    RETURN_TYPES = (initial_list, Input.STRING, Input.STRING, Input.IMAGE, Input.MODEL, Input.CLIP, Input.VAE)
-
-    def on_exec(self, **kwargs: dict):
-        checkpoint: str = normalize_list_to_value(kwargs.get("checkpoint"))
-        get_civitai_info: bool = normalize_list_to_value(kwargs.get("get_civitai_info"))
-        randomize: bool = normalize_list_to_value(kwargs.get("randomize"))
-        seed: int = normalize_list_to_value(kwargs.get("seed"))
-        filter: str = normalize_list_to_value(kwargs.get("filter"))
-        node_id = kwargs.get("node_id")
+    @classmethod
+    def execute(cls, checkpoint, get_civitai_info, randomize, filter, seed, **_) -> io.NodeOutput:
+        checkpoint, get_civitai_info, randomize, filter, seed = map(
+            normalize_list_to_value, (checkpoint, get_civitai_info, randomize, filter, seed))
+        node_id = cls.hidden.unique_id
 
         if is_none(checkpoint):
             checkpoint = None
@@ -115,7 +93,7 @@ class LF_CheckpointSelector:
         if checkpoint:
             ckpt_path = folder_paths.get_full_path_or_raise("checkpoints", checkpoint)
             key = ("ckpt", ckpt_path)
-            out = self._CACHE.get_or_set(
+            out = cls._CACHE.get_or_set(
                 key,
                 lambda: comfy.sd.load_checkpoint_guess_config(
                     ckpt_path,
@@ -135,7 +113,7 @@ class LF_CheckpointSelector:
                 model_path_ready = metadata_ready.get("model_path")
                 if not model_path_ready:
                     return
-                if self._LAST_SELECTION.get(node_id) != model_path_ready:
+                if cls._LAST_SELECTION.get(node_id) != model_path_ready:
                     return
 
                 dataset_ready, hash_ready = dataset_from_metadata(metadata_ready)
@@ -165,9 +143,9 @@ class LF_CheckpointSelector:
 
         if node_id:
             if model_path:
-                self._LAST_SELECTION[node_id] = model_path
+                cls._LAST_SELECTION[node_id] = model_path
             else:
-                self._LAST_SELECTION.pop(node_id, None)
+                cls._LAST_SELECTION.pop(node_id, None)
 
         dataset, hash_value = dataset_from_metadata(metadata)
         if metadata.get("saved_info"):
@@ -183,18 +161,14 @@ class LF_CheckpointSelector:
         )
         path_event = model_path or ""
 
-        safe_send_sync(
-            "checkpointselector",
-            {
-                "datasets": [dataset],
-                "hashes": [hash_event],
-                "apiFlags": [fetch_now],
-                "paths": [path_event],
-            },
-            node_id,
-        )
+        tell(cls, {
+            "datasets": [dataset],
+            "hashes": [hash_event],
+            "apiFlags": [fetch_now],
+            "paths": [path_event],
+        })
 
-        return (
+        return io.NodeOutput(
             checkpoint,
             metadata.get("model_name") or checkpoint,
             model_path,
@@ -205,27 +179,12 @@ class LF_CheckpointSelector:
         )
 
     @classmethod
-    def VALIDATE_INPUTS(self, **kwargs):
-         return True
+    def validate_inputs(cls, **kwargs):
+        return True
 
     @classmethod
-    def IS_CHANGED(
-        cls,
-        checkpoint,
-        get_civitai_info,
-        randomize,
-        filter,
-        seed,
-        ui_widget,
-        node_id
-    ):
-        return build_is_changed_tuple(
-            normalize_list_to_value(randomize),
-            normalize_list_to_value(seed),
-            normalize_list_to_value(filter),
-            normalize_list_to_value(checkpoint),
-            normalize_list_to_value(get_civitai_info),
-        )
+    def fingerprint_inputs(cls, checkpoint, get_civitai_info, randomize, filter, seed, ui_widget):
+        return build_is_changed_tuple(randomize, seed, filter, checkpoint, get_civitai_info)
 # endregion
 
 # Register refresh handler so options update when ComfyUI refreshes node definitions

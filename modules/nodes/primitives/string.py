@@ -1,76 +1,48 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value, randomize_from_history
 from ...utils.helpers.ui import create_history_node
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_String
-class LF_String:
+class LF_String(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "string": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "String value."
-                }),
-                "enable_history": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Enables history, saving the execution value and date of the widget."
-                }),
-                "randomize": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Randomly selects a previously used value (must be present in the history list)."
-                }),
-                "seed": (Input.INTEGER, {
-                    "default": 42,
-                    "max": INT_MAX,
-                    "tooltip": "Seed to control the randomness when 'randomize' is active."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_HISTORY, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_String", "String", CATEGORY,
+            inputs=[
+                io.String.Input("string", default="", tooltip="String value."),
+                io.Boolean.Input("enable_history", default=True,
+                                 tooltip="Enables history, saving the execution value and date of the widget."),
+                io.Boolean.Input("randomize", default=False,
+                                 tooltip="Randomly selects a previously used value (must be present in the history list)."),
+                io.Int.Input("seed", default=42, max=INT_MAX,
+                             tooltip="Seed to control the randomness when 'randomize' is active."),
+                ui_widget(Input.LF_HISTORY),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="String value."),
+                io.String.Output(display_name="string_list", tooltip="String value as a list.", is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "String value.",
-        "String value as a list."
-    )
-    RETURN_NAMES = ("string", "string_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        string_input: str = normalize_list_to_value(kwargs.get("string"))
-        enable_history: bool = normalize_list_to_value(kwargs.get("enable_history"))
-        randomize: bool = normalize_list_to_value(kwargs.get("randomize"))
-        seed: int = normalize_list_to_value(kwargs.get("seed"))
-        ui_widget: dict = normalize_json_input(kwargs.get("ui_widget", {}))
-
-        nodes = ui_widget.get("nodes", [])
-        dataset = {
-            "nodes": nodes
-        }
+    @classmethod
+    def execute(cls, string, enable_history, randomize, seed, ui_widget=None, **_) -> io.NodeOutput:
+        string, enable_history, randomize, seed = map(normalize_list_to_value, (string, enable_history, randomize, seed))
+        history = normalize_json_input({} if ui_widget is None else ui_widget)
+        nodes = history.get("nodes", [])
 
         if enable_history:
-            create_history_node(string_input, nodes)
+            create_history_node(string, nodes)
 
         if randomize:
-            string_input = randomize_from_history(nodes, seed)
+            string = randomize_from_history(nodes, seed)
 
-        safe_send_sync("string", {
-            "dataset": dataset,
-        }, kwargs.get("node_id"))
+        tell(cls, {"dataset": {"nodes": nodes}})
 
-        return (string_input, [string_input])
+        return io.NodeOutput(string, [string])
 # endregion
 
 # region Mappings

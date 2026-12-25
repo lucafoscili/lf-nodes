@@ -1,63 +1,42 @@
-import torch
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.constants import BLEND_MODE_COMBO
 from ...utils.filters import blend_effect
 from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import lf_schema, show, ui_widget
 from ...utils.helpers.ui import create_cached_compare_node
 
 # region LF_Blend
-class LF_Blend:
+class LF_Blend(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "The base image to blend with."
-                }),
-                "overlay_image": (Input.IMAGE, {
-                    "tooltip": "The overlay image to blend onto the base image."
-                }),
-                "opacity": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.01,
-                    "tooltip": "Opacity of the overlay. 0 means invisible, 1 means fully opaque."
-                }),
-                "blend_mode": (BLEND_MODE_COMBO, {
-                    "default": "normal",
-                    "tooltip": "Pixel blend mode to use when combining base and overlay images."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_Blend", "Blend", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="The base image to blend with."),
+                io.Image.Input("overlay_image", tooltip="The overlay image to blend onto the base image."),
+                io.Float.Input("opacity", default=0.5, min=0.0, max=1.0, step=0.01,
+                               tooltip="Opacity of the overlay. 0 means invisible, 1 means fully opaque."),
+                io.Combo.Input("blend_mode", options=BLEND_MODE_COMBO, default="normal",
+                               tooltip="Pixel blend mode to use when combining base and overlay images."),
+                ui_widget(Input.LF_COMPARE),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Blended image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of blended image tensors.",
+                                is_output_list=True),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Blended image tensor.",
-        "List of blended image tensors."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        overlay_image: list[torch.Tensor] = normalize_input_image(kwargs.get("overlay_image"))
-        opacity: float = normalize_list_to_value(kwargs.get("opacity"))
-        blend_mode = normalize_list_to_value(kwargs.get("blend_mode")) or "normal"
+    @classmethod
+    def execute(cls, image, overlay_image, opacity, blend_mode, **_) -> io.NodeOutput:
+        image = normalize_input_image(image)
+        overlay_image = normalize_input_image(overlay_image)
+        opacity = normalize_list_to_value(opacity)
+        blend_mode = normalize_list_to_value(blend_mode) or "normal"
 
         image_count = len(image)
         overlay_count = len(overlay_image)
@@ -69,7 +48,6 @@ class LF_Blend:
         pair_count = max(image_count, overlay_count)
 
         nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
 
         processed_images = []
         for index in range(pair_count):
@@ -92,13 +70,7 @@ class LF_Blend:
 
         batch_list, image_list = normalize_output_image(processed_images)
 
-        payload = {"dataset": dataset}
-        safe_send_sync("blend", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+        return io.NodeOutput(batch_list[0], image_list, ui=show(cls, {"dataset": {"nodes": nodes}}))
 # endregion
 
 # region Mappings

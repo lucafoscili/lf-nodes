@@ -1,61 +1,43 @@
 import random
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_RandomBoolean
-class LF_RandomBoolean:
+class LF_RandomBoolean(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "chance_true": (Input.FLOAT, {
-                    "default": 50.0,
-                    "step": 1,
-                    "min": 0,
-                    "max": 100,
-                    "tooltip": "Percentage chance for True output, 0-100."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_PROGRESSBAR, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_RandomBoolean", "Random boolean", CATEGORY,
+            inputs=[
+                io.Float.Input("chance_true", default=50.0, step=1, min=0, max=100,
+                               tooltip="Percentage chance for True output, 0-100."),
+                ui_widget(Input.LF_PROGRESSBAR),
+            ],
+            outputs=[
+                io.Boolean.Output(display_name="boolean", tooltip="Randomly selected boolean value."),
+                io.Boolean.Output(display_name="boolean_list", tooltip="Randomly selected boolean value as a list.",
+                                  is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Randomly selected boolean value.",
-        "Randomly selected boolean value as a list."
-    )
-    RETURN_NAMES = ("boolean", "boolean_list")
-    RETURN_TYPES = (Input.BOOLEAN, Input.BOOLEAN)
-
-    def on_exec(self, **kwargs: dict):
-        chance_true: str = normalize_list_to_value(kwargs.get("chance_true"))
-
-        percentage = max(0, min(100, chance_true))
+    @classmethod
+    def execute(cls, chance_true, **_) -> io.NodeOutput:
+        percentage = max(0, min(100, normalize_list_to_value(chance_true)))
         random_value = random.uniform(0, 100)
 
         result = random_value <= percentage
 
-        safe_send_sync("randomboolean", {
-            "bool": result,
-            "roll": random_value,
-        }, kwargs.get("node_id"))
+        tell(cls, {"bool": result, "roll": random_value})
 
-        return (result, [result])
+        return io.NodeOutput(result, [result])
 
     @classmethod
-    def IS_CHANGED(cls, **kwargs):
+    def fingerprint_inputs(cls, **kwargs):
         return float("NaN")
 # endregion
 

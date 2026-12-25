@@ -3,10 +3,13 @@ import os
 
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import allowed_path, safe_send_sync
+from ...utils.constants import Input
+from ...utils.helpers.comfy import allowed_path
 from ...utils.helpers.ui import create_cached_masonry_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 from ...utils.stored_png import ROUNDING, read_png, sha256, to_tensor
 
 SCHEMA = "lf.load-png.v1"
@@ -40,50 +43,43 @@ def _resolve(image: str) -> str:
 
 
 # region LF_LoadPNG
-class LF_LoadPNG:
+class LF_LoadPNG(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (_input_pngs(), {
-                    "image_upload": True,
-                    "tooltip": ("PNG to load from ComfyUI's input (or an annotated temp/output reference, or an absolute "
-                                "path inside ComfyUI's input, output, temp, user or model folders or a folder listed "
-                                "in lf_nodes_roots.txt beside ComfyUI's main.py). Its stored values are kept: 8 or 16 "
-                                "bits, alpha as a channel."),
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LoadPNG", "Load PNG (stored values)", CATEGORY,
+            description=("Load a PNG without changing its values: 8 or 16-bit, alpha kept as the image's fourth "
+                         "channel (and as an uninverted mask), no colour management, orientation or gamma."),
+            inputs=[
+                io.Combo.Input("image", options=_input_pngs(), upload=io.UploadType.image, tooltip=(
+                    "PNG to load from ComfyUI's input (or an annotated temp/output reference, or an absolute "
+                    "path inside ComfyUI's input, output, temp, user or model folders or a folder listed "
+                    "in lf_nodes_roots.txt beside ComfyUI's main.py). Its stored values are kept: 8 or 16 "
+                    "bits, alpha as a channel.")),
+                ui_widget(Input.LF_MASONRY),
                 # A socket, not a widget: a widget here would take an older workflow's saved ui_widget value, since
                 # LF's widget comes after a node's own widgets in its saved values.
-                "preview": (Input.BOOLEAN, {
-                    "default": True,
-                    "forceInput": True,
-                    "tooltip": ("Show the PNG in the node and keep it in the run's output history (on when "
-                                "unconnected). Connect False where a workflow loads many pictures, so its outputs "
-                                "hold only what it makes."),
-                }),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+                io.Boolean.Input("preview", optional=True, default=True, force_input=True, tooltip=(
+                    "Show the PNG in the node and keep it in the run's output history (on when "
+                    "unconnected). Connect False where a workflow loads many pictures, so its outputs "
+                    "hold only what it makes.")),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip=(
+                    "The image in 0..1: RGB, or RGBA when the file stores alpha; grey is widened to RGB.")),
+                io.Mask.Output(display_name="alpha", tooltip=(
+                    "The stored alpha as a mask, not inverted (1 is opaque); all ones when the file has no alpha.")),
+                io.Int.Output(display_name="bit_depth", tooltip=(
+                    "The file's bit depth, 8 or 16: wire it into Save PNG to write the same depth back.")),
+                JSON.Output(display_name="receipt", tooltip=(
+                    "lf.load-png.v1: the file, its size, colour type, bit depth and sha256.")),
+                io.Image.Output(display_name="image_list", tooltip="The same image as a one-item list.",
+                                is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = ("Load a PNG without changing its values: 8 or 16-bit, alpha kept as the image's fourth channel "
-                   "(and as an uninverted mask), no colour management, orientation or gamma.")
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, False, False, True)
-    RETURN_NAMES = ("image", "alpha", "bit_depth", "receipt", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.MASK, Input.INTEGER, Input.JSON, Input.IMAGE)
-    OUTPUT_TOOLTIPS = (
-        "The image in 0..1: RGB, or RGBA when the file stores alpha; grey is widened to RGB.",
-        "The stored alpha as a mask, not inverted (1 is opaque); all ones when the file has no alpha.",
-        "The file's bit depth, 8 or 16: wire it into Save PNG to write the same depth back.",
-        "lf.load-png.v1: the file, its size, colour type, bit depth and sha256.",
-        "The same image as a one-item list.",
-    )
-
-    def on_exec(self, image: str, preview: bool = True, **kwargs):
+    @classmethod
+    def execute(cls, image: str, preview: bool = True, **_) -> io.NodeOutput:
         path = _resolve(image)
         with open(path, "rb") as stream:
             data = stream.read()
@@ -108,21 +104,19 @@ class LF_LoadPNG:
         }
         result = (tensor, alpha, bit_depth, receipt, [tensor])
         if not preview:
-            return {"result": result}
+            return io.NodeOutput(*result)
         title = (f"{os.path.basename(path)} | {header['width']} x {header['height']} | {bit_depth}-bit "
                  f"{header['color_type']}")
         dataset = {"nodes": [create_cached_masonry_node(tensor, index=0, label=title)]}
-        payload = {"dataset": dataset, "receipt": receipt}
-        safe_send_sync("loadpng", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": result}
+        return io.NodeOutput(*result, ui=show(cls, {"dataset": dataset, "receipt": receipt}))
 
     @classmethod
-    def IS_CHANGED(cls, image, **_kwargs):
+    def fingerprint_inputs(cls, image, **_kwargs):
         with open(_resolve(image), "rb") as stream:
             return sha256(stream.read())
 
     @classmethod
-    def VALIDATE_INPUTS(cls, image, **_kwargs):
+    def validate_inputs(cls, image, **_kwargs):
         try:
             _resolve(image)
         except ValueError as error:

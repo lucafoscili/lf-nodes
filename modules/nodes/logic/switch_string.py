@@ -1,68 +1,44 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_SwitchString
-class LF_SwitchString:
+class LF_SwitchString(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "on_true": (Input.STRING, {
-                    "lazy": True,
-                    "multiline": True,
-                    "tooltip": "Value to return if the boolean condition is true."
-                }),
-                "on_false": (Input.STRING, {
-                    "lazy": True,
-                    "multiline": True,
-                    "tooltip": "Value to return if the boolean condition is false."
-                }),
-                "boolean": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Boolean condition to switch between 'on_true' and 'on_false' values."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_PROGRESSBAR, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SwitchString", "Switch String", CATEGORY,
+            inputs=[
+                io.String.Input("on_true", lazy=True, multiline=True,
+                                tooltip="Value to return if the boolean condition is true."),
+                io.String.Input("on_false", lazy=True, multiline=True,
+                                tooltip="Value to return if the boolean condition is false."),
+                io.Boolean.Input("boolean", default=False,
+                                 tooltip="Boolean condition to switch between 'on_true' and 'on_false' values."),
+                ui_widget(Input.LF_PROGRESSBAR),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Final output string."),
+                io.String.Output(display_name="string_list", tooltip="List of all output strings (if any).",
+                                 is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Final output string.",
-        "List of all output strings (if any)."
-    )
-    RETURN_NAMES = ("string", "string_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
+    @classmethod
+    def check_lazy_status(cls, boolean, **_):
+        return ["on_true"] if boolean else ["on_false"]
 
-    def check_lazy_status(self, **kwargs: dict):
-        switch_value = kwargs["boolean"]
-        if switch_value:
-            return ["on_true"]
-        else:
-            return ["on_false"]
-
-    def on_exec(self, **kwargs: dict):
-        boolean: bool = normalize_list_to_value(kwargs.get("boolean"))
-        on_false: str = kwargs.get("on_false")
-        on_true: str = kwargs.get("on_true")
-
-        safe_send_sync("switchstring", {
-            "bool": boolean,
-        }, kwargs.get("node_id"))
+    @classmethod
+    def execute(cls, boolean, on_true=None, on_false=None, **_) -> io.NodeOutput:
+        boolean = normalize_list_to_value(boolean)
+        tell(cls, {"bool": boolean})
 
         value = on_true if boolean else on_false
 
-        return (value, [value])
+        return io.NodeOutput(value, [value])
 # endregion
 
 # region Mappings

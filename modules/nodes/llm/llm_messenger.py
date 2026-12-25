@@ -1,57 +1,47 @@
 import json
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_json_input
+from ...utils.node import JSON, ui_widget
 
 # region LF_LLMMessenger
-class LF_LLMMessenger:
+class LF_LLMMessenger(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "ui_widget": (Input.LF_MESSENGER, {
-                    "default": ""
-                }),
-            },
-            "optional": {
-                "dataset": (Input.JSON, {
-                    "default": "",
-                    "tooltip": "The dataset JSON containing characters to talk to."
-                }),
-                "config": (Input.JSON, {
-                    "default": "",
-                    "tooltip": "Set of parameters that initializes the interface."
-                }),
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        outputs = [
+            ("chat_history_string", "Chat history as a string."),
+            ("last_message", "Last message in the chat."),
+            ("last_user_message", "Last message from the user."),
+            ("last_llm_message", "Last message from the LLM."),
+            ("styled_prompt", "Styled prompt for the chat."),
+            ("character_name", "Character name."),
+            ("outfit_name", "Outfit name."),
+            ("location_name", "Location name."),
+            ("style_name", "Style name."),
+            ("timeframe_name", "Timeframe name."),
+        ]
+        return io.Schema(
+            node_id="LF_LLMMessenger",
+            display_name="LLM Messenger",
+            category=CATEGORY,
+            inputs=[
+                ui_widget(Input.LF_MESSENGER, "", optional=False),
+                JSON.Input("dataset", optional=True, tooltip="The dataset JSON containing characters to talk to.",
+                           extra_dict={"default": ""}),
+                JSON.Input("config", optional=True, tooltip="Set of parameters that initializes the interface.",
+                           extra_dict={"default": ""}),
+            ],
+            outputs=[
+                JSON.Output(display_name="chat_history_json", tooltip="Chat history as JSON."),
+                *(io.String.Output(display_name=name, tooltip=tooltip) for name, tooltip in outputs),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Chat history as JSON.",
-        "Chat history as a string.",
-        "Last message in the chat.",
-        "Last message from the user.",
-        "Last message from the LLM.",
-        "Styled prompt for the chat.",
-        "Character name.",
-        "Outfit name.",
-        "Location name.",
-        "Style name.",
-        "Timeframe name."
-    )
-    RETURN_NAMES = (
-        "chat_history_json", "chat_history_string",
-        "last_message", "last_user_message", "last_llm_message", "styled_prompt",
-        "character_name", "outfit_name", "location_name", "style_name", "timeframe_name"
-    )
-    RETURN_TYPES = (
-        Input.JSON, Input.STRING, Input.STRING, Input.STRING, Input.STRING, Input.STRING,
-        Input.STRING, Input.STRING, Input.STRING, Input.STRING, Input.STRING
-    )
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, ui_widget, **_) -> io.NodeOutput:
         # Helper functions
         def find_node_by_id(dataset: dict, target_id: str):
             return next((node for node in dataset if isinstance(node, dict) and node.get('id') == target_id), None)
@@ -60,9 +50,9 @@ class LF_LLMMessenger:
             """Returns the 'value' and 'description' fields from the node for styled prompt usage."""
             return node.get("value", "No data"), node.get("description", "")
 
-        ui_widget: dict = normalize_json_input(kwargs.get("ui_widget", {}))
-        dataset: dict = ui_widget.get("dataset", {})
-        config: dict = ui_widget.get("config", {})
+        ui_widget = normalize_json_input(ui_widget)
+        dataset = ui_widget.get("dataset", {})
+        config = ui_widget.get("config", {})
 
         if not dataset or not config:
             raise ValueError("It looks like the chat is empty!")
@@ -120,7 +110,7 @@ class LF_LLMMessenger:
         )
 
         # Return values with only names (no descriptions)
-        return (
+        return io.NodeOutput(
             chat_data, chat_history_string, last_message, last_user_message,
             last_llm_message, styled_prompt, character_name, settings.get("outfit"),
             settings.get("location"), settings.get("style"), settings.get("timeframe")

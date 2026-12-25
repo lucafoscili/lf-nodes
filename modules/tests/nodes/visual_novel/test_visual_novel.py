@@ -30,6 +30,7 @@ from modules.nodes.visual_novel.core import (
 from modules.nodes.visual_novel.scene_spec import LF_SceneSpec
 from modules.nodes.visual_novel.state import LF_VNState
 from modules.nodes.visual_novel.switch import LF_VNSwitch
+from modules.tests.run_node import run_node
 
 
 def _scene(
@@ -268,7 +269,7 @@ class TestStateAndPredicates:
 
 class TestDeclarationsAndCompilation:
     def test_scene_node_appends_without_confusing_execution_and_story_topology(self):
-        graph, scene, scene_ref = LF_SceneSpec().on_exec(
+        graph, scene, scene_ref = run_node(LF_SceneSpec,
             scene_id="scene.opening",
             title="Opening",
             scene_body=_scene_body(),
@@ -283,13 +284,13 @@ class TestDeclarationsAndCompilation:
 
     def test_scene_body_is_real_serialized_input_and_title_does_not_change_identity(self):
         body = _scene_body()
-        _, first, first_ref = LF_SceneSpec().on_exec(
+        _, first, first_ref = run_node(LF_SceneSpec,
             scene_id="scene.opening",
             title="Opening",
             scene_body=body,
             node_id="17",
         )
-        _, renamed, renamed_ref = LF_SceneSpec().on_exec(
+        _, renamed, renamed_ref = run_node(LF_SceneSpec,
             scene_id="scene.opening",
             title="The Signal",
             scene_body=body,
@@ -304,7 +305,7 @@ class TestDeclarationsAndCompilation:
 
     def test_scene_missing_id_fails_closed_with_structured_error(self):
         with pytest.raises(VNContractError) as error:
-            LF_SceneSpec().on_exec(
+            run_node(LF_SceneSpec,
                 title="Opening",
                 scene_body=_scene_body(),
                 node_id="17",
@@ -318,7 +319,7 @@ class TestDeclarationsAndCompilation:
     @pytest.mark.parametrize("bad_id", [None, 7, " scene.opening "])
     def test_scene_does_not_coerce_semantic_ids(self, bad_id):
         with pytest.raises(VNContractError) as error:
-            LF_SceneSpec().on_exec(
+            run_node(LF_SceneSpec,
                 scene_id=bad_id,
                 title="Opening",
                 scene_body=_scene_body(),
@@ -332,7 +333,7 @@ class TestDeclarationsAndCompilation:
 
     def test_scene_body_missing_required_field_fails(self):
         with pytest.raises(VNContractError) as error:
-            LF_SceneSpec().on_exec(
+            run_node(LF_SceneSpec,
                 scene_id="scene.opening",
                 title="Opening",
                 scene_body=json.dumps({"participants": [], "beats": [], "choices": [], "artRequests": []}),

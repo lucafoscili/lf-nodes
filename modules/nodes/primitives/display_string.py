@@ -1,43 +1,31 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_input_list
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_DisplayString
-class LF_DisplayString:
+class LF_DisplayString(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "string": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "String value."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_DisplayString", "Display string", CATEGORY,
+            inputs=[
+                io.String.Input("string", default="", force_input=True, tooltip="String value."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Pass-through string value."),
+                io.String.Output(display_name="string_list", tooltip="Pass-through string value as a list.",
+                                 is_output_list=True),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Pass-through string value.",
-        "Pass-through string value as a list."
-    )
-    RETURN_NAMES = ("string", "string_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        display_string:str = normalize_input_list(kwargs.get("string"))
+    @classmethod
+    def execute(cls, string, **_) -> io.NodeOutput:
+        display_string = normalize_input_list(string)
 
         if isinstance(display_string, list):
             if len(display_string) > 1:
@@ -47,21 +35,16 @@ class LF_DisplayString:
         else:
             markdown_value = ""
 
-        safe_send_sync("displaystring", {
-            "value": markdown_value,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": markdown_value})
 
         out_string = display_string[0] if isinstance(display_string, list) else display_string
         out_list = display_string if isinstance(display_string, list) else [display_string]
 
-        return {
-            "ui": {
-                "lf_output": [{
-                    "string": out_string,
-                }],
-            },
-            "result": (out_string, out_list),
-        }
+        return io.NodeOutput(out_string, out_list, ui={
+            "lf_output": [{
+                "string": out_string,
+            }],
+        })
 # endregion
 
 # region Mappings

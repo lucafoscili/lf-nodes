@@ -4,6 +4,8 @@ import pytest
 import torch
 
 from modules.nodes.io import save_image_for_civitai
+from modules.tests.run_node import run_node
+from modules.utils import node as shared_node
 
 
 def test_save_image_rejects_partial_prefix_cardinality_before_writing(
@@ -20,7 +22,7 @@ def test_save_image_rejects_partial_prefix_cardinality_before_writing(
         ValueError,
         match="filename_prefix.*exactly 3 values; got 2",
     ):
-        save_image_for_civitai.LF_SaveImageForCivitAI().on_exec(
+        run_node(save_image_for_civitai.LF_SaveImageForCivitAI,
             image=torch.zeros((3, 2, 2, 3), dtype=torch.float32),
             filename_prefix=["first", "second"],
             add_timestamp=[False],
@@ -71,12 +73,12 @@ def test_save_image_routes_prefixes_and_publishes_durable_outputs(
         lambda filename, url, index: {"id": index, "filename": filename, "url": url},
     )
     monkeypatch.setattr(
-        save_image_for_civitai,
+        shared_node,
         "safe_send_sync",
         lambda event, payload, node_id: sent.append((event, payload, node_id)),
     )
 
-    response = save_image_for_civitai.LF_SaveImageForCivitAI().on_exec(
+    response = run_node(save_image_for_civitai.LF_SaveImageForCivitAI,
         image=torch.zeros((2, 2, 2, 3), dtype=torch.float32),
         filename_prefix=prefixes,
         add_timestamp=[False],

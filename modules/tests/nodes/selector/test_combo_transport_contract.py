@@ -22,6 +22,7 @@ from modules.nodes.selector.scheduler_selector import LF_SchedulerSelector
 from modules.nodes.selector.upscale_model_selector import LF_UpscaleModelSelector
 from modules.nodes.selector.vae_selector import LF_VAESelector
 from modules.utils.helpers.logic.selector_utils import _SelectorListRefresher
+from modules.tests.run_node import run_node
 
 # The api package re-exports a process_model function over its module of the same name.
 process_model = importlib.import_module("modules.utils.helpers.api.process_model")
@@ -59,7 +60,9 @@ def test_no_selection_remains_an_explicit_prompt_option(
 ) -> None:
     input_config = node_class.INPUT_TYPES()["required"][input_name]
 
-    assert input_config[0][0] == "None"
+    # The older form holds the choices as the type; a node on the new API holds them among the options.
+    choices = input_config[1]["options"] if input_config[0] == "COMBO" else input_config[0]
+    assert choices[0] == "None"
     assert input_config[1]["default"] == "None"
 
 
@@ -102,7 +105,7 @@ def test_model_selectors_fail_loud_when_no_model_arrives(
     )
 
     with pytest.raises(ValueError) as raised:
-        node_class().on_exec(
+        run_node(node_class,
             **{
                 input_name: missing,
                 "get_civitai_info": True,
@@ -136,7 +139,7 @@ def test_model_selectors_randomize_on_an_empty_folder_fails_loud(
     monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
 
     with pytest.raises(ValueError, match="randomize is on"):
-        node_class().on_exec(
+        run_node(node_class,
             **{
                 input_name: "None",
                 "get_civitai_info": True,
@@ -186,7 +189,7 @@ def test_stack_selectors_pass_the_stack_through_without_a_selection(
         lambda *_args, **_kwargs: pytest.fail("Passthrough needs no metadata lookup."),
     )
 
-    result = node_class().on_exec(
+    result = run_node(node_class,
         **{
             input_name: missing,
             "get_civitai_info": True,
@@ -217,7 +220,7 @@ def test_sampling_no_selection_preserves_published_string_sentinel(
 ) -> None:
     monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
 
-    result = node_class().on_exec(
+    result = run_node(node_class,
         **{
             input_name: "None",
             "enable_history": False,
