@@ -137,13 +137,14 @@ own. `compare HEAD` says nothing and `check` says that the node keeps its word.
 | `RETURN_TYPES`, `RETURN_NAMES`, `OUTPUT_TOOLTIPS`, `OUTPUT_IS_LIST` | `io.Image.Output(display_name=..., tooltip=..., is_output_list=...)`, one for each |
 | a list of choices standing as a type in `RETURN_TYPES` | `choice_output("combo", cls.initial_list, tooltip=...)`, given that very list |
 | `INPUT_IS_LIST`, `OUTPUT_NODE` | `is_input_list=True`, `is_output_node=True` |
-| `"node_id": "UNIQUE_ID"` | `lf_schema`, and `cls.hidden.unique_id`, which is never in a list. A node that asks for no id keeps plain `io.Schema` |
-| `"prompt": "PROMPT"`, `"EXTRA_PNGINFO"` | `hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo]`, and `cls.hidden.prompt` |
+| `"node_id": "UNIQUE_ID"` | `lf_schema`, and `cls.hidden.unique_id`. A node that asks for no id keeps plain `io.Schema` |
+| `"prompt": "PROMPT"`, `"EXTRA_PNGINFO"` | `hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo]`, and `cls.hidden.prompt`. No hidden value comes in a list, whatever the node takes |
 | `IS_CHANGED`, `VALIDATE_INPUTS`, `check_lazy_status` | `fingerprint_inputs`, `validate_inputs`, `check_lazy_status`, class methods all. They take the inputs they took before, but no hidden value |
 | `ui_widget` among the required inputs | `ui_widget(Input.LF_MESSENGER, "", optional=False)` |
 | `safe_send_sync("mynode", payload, node_id)` and `{"ui": {"lf_output": [payload]}, "result": (...)}` | `io.NodeOutput(..., ui=show(cls, payload))` |
 | the event alone, or another payload for the history | `tell(cls, payload)`, and `ui={"lf_output": [...]}` where there was one |
 | more in `ui` than `lf_output` | `ui={"images": saved, **show(cls, payload)}` |
+| a payload for a named client, or sent once the run is over | `safe_send_sync` as before |
 | `self.cache = ...` | a dict of the class or the module, changed in place: Core locks the class while it runs |
 
 An input arrives as itself, never in a list, unless the node takes lists. An optional one
@@ -153,15 +154,21 @@ that nothing feeds does not arrive at all, and a lazy one only once it is asked 
 A test changes in how it calls and where it listens, never in what it finds out:
 
 - `run_node(LF_MyNode, image=..., strength=...)` (`modules/tests/run_node.py`) in place of
-  `LF_MyNode().on_exec(...)`. It gives the outputs, or `{"ui", "result"}` where the node
-  has something in its `ui`.
+  `LF_MyNode().on_exec(...)`, the hidden values as themselves. It gives `{"ui", "result"}`,
+  or the outputs alone as a tuple where the node has nothing in its `ui`.
 - A stand-in for the module's `safe_send_sync` stands in for the one of
   `modules.utils.node`.
 - The schema read in its older form holds lists where there were tuples, and the choices
   among the options: `tuple(LF_MyNode.RETURN_TYPES)`,
-  `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`.
+  `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`. A test that calls
+  `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names.
 - A test that built a stand-in package around its node imports the node itself:
   `run_pytests.py` gives it ComfyUI's real API.
+
+The tests that name a node are in `tests`, `modules/tests` and
+`modules/workflow_runner/tests`. `python -I scripts/quality/run_pytests.py -q tests modules/tests`
+runs all but the Runner's. A node whose record says `unheld` was never run by `check`: a
+test holds what it gives before it moves.
 
 ## Variations and verification
 
