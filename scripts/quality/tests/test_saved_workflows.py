@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 import copy
+import io
 import json
 import sys
 import unittest
 from pathlib import Path
 
 import torch
+from PIL import Image
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -114,6 +117,16 @@ class ResultTests(unittest.TestCase):
 
         self.assertEqual(lock.numbered(shown("a", "b", "a")), lock.numbered(shown("c", "d", "c")))
         self.assertNotEqual(lock.numbered(shown("a", "b", "a")), lock.numbered(shown("a", "b", "b")))
+
+    def test_a_picture_written_out_in_a_text_is_told_by_what_it_shows(self) -> None:
+        def sent(shade: int, level: int) -> dict[str, str]:
+            spelt = io.BytesIO()
+            Image.new("RGB", (8, 6), (200, shade, 0)).save(spelt, "PNG", compress_level=level)
+            return {"image": f"data:image/png;charset=utf-8;base64,{base64.b64encode(spelt.getvalue()).decode()}"}
+
+        self.assertNotEqual(sent(40, 0), sent(40, 9))
+        self.assertEqual(self.moves(sent(40, 0), sent(40, 9)), [])
+        self.assertEqual(len(self.moves(sent(40, 0), sent(41, 0))), 1)
 
     def test_what_stands_twice_is_written_once_and_read_back_whole(self) -> None:
         part = {"a": list(range(40))}

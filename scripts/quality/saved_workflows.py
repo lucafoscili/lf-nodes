@@ -136,6 +136,7 @@ TOKENS = (
 )
 SUM = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")  # and its name the sum of its pixels
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?")
+PICTURE = re.compile(r"(data:image/(?:png|jpeg|webp|gif);[\w=;-]*base64,)([A-Za-z0-9+/]+={0,2})")
 
 
 def kept(value: Any, base: Path) -> Any:
@@ -172,9 +173,23 @@ def kept(value: Any, base: Path) -> Any:
     return {"~object": type(value).__name__}
 
 
+def _shown(found: re.Match[str]) -> str:
+    """A picture written out in a text, as its size and each channel's mean and spread: the next version of Pillow
+    writes the same one in other bytes."""
+
+    import numpy
+    from PIL import Image
+
+    with Image.open(io.BytesIO(base64.b64decode(found[2]))) as picture:
+        pixels = numpy.atleast_3d(numpy.asarray(picture)) / 255
+    said = " ".join(f"{one:.4f}" for one in (*pixels.mean((0, 1)), *pixels.std((0, 1))))
+    return f"{found[1]}~{pixels.shape[1]}x{pixels.shape[0]} {said}~"
+
+
 def _text(value: str, base: Path) -> Any:
     """A text whole, or a long one as its start, its length, a sum of its words and its numbers apart."""
 
+    value = PICTURE.sub(_shown, value)
     for path, name in ((base, "~base~"), (ROOT, "~pack~")):
         for spelt in {str(path), path.as_posix(), str(path).replace("\\", "\\\\")}:
             value = value.replace(spelt, name)
