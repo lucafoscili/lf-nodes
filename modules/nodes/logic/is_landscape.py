@@ -1,48 +1,38 @@
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_input_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_IsLandscape
-class LF_IsLandscape:
+class LF_IsLandscape(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image/images."
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_TREE, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_IsLandscape", "Is image in landscape res.?", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Input image/images."),
+                ui_widget(Input.LF_TREE),
+            ],
+            outputs=[
+                io.Boolean.Output(display_name="is_landscape", tooltip="Is the image in landscape orientation?"),
+                io.Int.Output(display_name="height", tooltip="Height of the image."),
+                io.Int.Output(display_name="width", tooltip="Width of the image."),
+                io.Boolean.Output(display_name="is_landscape_list", tooltip="List of landscape status for each image.",
+                                  is_output_list=True),
+                io.Int.Output(display_name="heights_list", tooltip="List of heights for each image.",
+                              is_output_list=True),
+                io.Int.Output(display_name="widths_list", tooltip="List of widths for each image.",
+                              is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, False, True, True, True)
-    OUTPUT_TOOLTIPS = (
-        "Is the image in landscape orientation?",
-        "Height of the image.",
-        "Width of the image.",
-        "List of landscape status for each image.",
-        "List of heights for each image.",
-        "List of widths for each image."
-    )
-    RETURN_NAMES = ("is_landscape", "height", "width",
-                    "is_landscape_list", "heights_list", "widths_list")
-    RETURN_TYPES = (Input.BOOLEAN, Input.INTEGER, Input.INTEGER,
-                    Input.BOOLEAN, Input.INTEGER, Input.INTEGER)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
+    @classmethod
+    def execute(cls, image, **_) -> io.NodeOutput:
+        images: list[torch.Tensor] = normalize_input_image(image)
 
         nodes: list[dict] = []
         dataset: dict = {"nodes": nodes}
@@ -53,7 +43,7 @@ class LF_IsLandscape:
 
         counter = 0
 
-        for img in image:
+        for img in images:
             counter += 1
             _, height, width, _ = img.shape
             heights_list.append(height)
@@ -64,12 +54,10 @@ class LF_IsLandscape:
                           "id": counter,
                           "value": f"Image {counter}: {str(result)}"})
 
-        safe_send_sync("islandscape", {
-            "dataset": dataset,
-        }, kwargs.get("node_id"))
+        tell(cls, {"dataset": dataset})
 
-        return (is_landscape_list[0], heights_list[0], widths_list[0],
-                is_landscape_list, heights_list, widths_list)
+        return io.NodeOutput(is_landscape_list[0], heights_list[0], widths_list[0],
+                             is_landscape_list, heights_list, widths_list)
 # endregion
 
 # region Mappings

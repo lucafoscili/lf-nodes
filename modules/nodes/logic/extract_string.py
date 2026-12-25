@@ -1,52 +1,35 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.conversion import convert_to_boolean, convert_to_float, convert_to_int, convert_to_json
 from ...utils.helpers.logic import normalize_list_to_value
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_ExtractString
-class LF_ExtractString:
+class LF_ExtractString(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "text": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "The string from which the output will be extracted."
-                }),
-                "starting_delimiter": (Input.STRING, {
-                    "default": "{",
-                    "tooltip": "The delimiter where extraction starts."
-                }),
-                "ending_delimiter": (Input.STRING, {
-                    "default": "}",
-                    "tooltip": "The delimiter where extraction ends."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ExtractString", "Extract string", CATEGORY,
+            inputs=[
+                io.String.Input("text", default="", multiline=True,
+                                tooltip="The string from which the output will be extracted."),
+                io.String.Input("starting_delimiter", default="{", tooltip="The delimiter where extraction starts."),
+                io.String.Input("ending_delimiter", default="}", tooltip="The delimiter where extraction ends."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                JSON.Output(display_name="result_as_json", tooltip="Final extracted result as JSON."),
+                io.String.Output(display_name="extracted_text", tooltip="Final extracted result as text."),
+                io.Int.Output(display_name="result_as_int", tooltip="Final extracted result as integer."),
+                io.Float.Output(display_name="result_as_float", tooltip="Final extracted result as float."),
+                io.Boolean.Output(display_name="result_as_boolean", tooltip="Final extracted result as boolean."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Final extracted result as JSON.",
-        "Final extracted result as text.",
-        "Final extracted result as integer.",
-        "Final extracted result as float.",
-        "Final extracted result as boolean."
-    )
-    RETURN_NAMES = ("result_as_json", "extracted_text", "result_as_int", "result_as_float", "result_as_boolean")
-    RETURN_TYPES = (Input.JSON, Input.STRING, Input.INTEGER, Input.FLOAT, Input.BOOLEAN)
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, text, starting_delimiter, ending_delimiter, **_) -> io.NodeOutput:
         def extract_nested(text, start_delim, end_delim):
             start_idx = text.rfind(start_delim)
             if start_idx == -1:
@@ -56,9 +39,8 @@ class LF_ExtractString:
                 return ""
             return text[start_idx + len(start_delim):end_idx]
 
-        text: str = normalize_list_to_value(kwargs.get("text"))
-        starting_delimiter: str = normalize_list_to_value(kwargs.get("starting_delimiter"))
-        ending_delimiter: str = normalize_list_to_value(kwargs.get("ending_delimiter"))
+        text, starting_delimiter, ending_delimiter = map(normalize_list_to_value,
+                                                         (text, starting_delimiter, ending_delimiter))
 
         extracted_text = extract_nested(text, starting_delimiter, ending_delimiter)
 
@@ -67,11 +49,9 @@ class LF_ExtractString:
         result_as_float: float = convert_to_float(extracted_text)
         result_as_boolean: bool = convert_to_boolean(extracted_text)
 
-        safe_send_sync("extractstring", {
-            "value": extracted_text or "...No matches...",
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": extracted_text or "...No matches..."})
 
-        return (result_as_json, extracted_text, result_as_int, result_as_float, result_as_boolean)
+        return io.NodeOutput(result_as_json, extracted_text, result_as_int, result_as_float, result_as_boolean)
 # endregion
 
 # region Mappings

@@ -1,60 +1,37 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_StringReplace
-class LF_StringReplace:
+class LF_StringReplace(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "input_text": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The text where replacements will occur."
-                }),
-                "target": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The substring to be replaced."
-                }),
-                "replacement": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The substring to replace the target with."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_StringReplace", "String replace", CATEGORY,
+            inputs=[
+                io.String.Input("input_text", default="", tooltip="The text where replacements will occur."),
+                io.String.Input("target", default="", tooltip="The substring to be replaced."),
+                io.String.Input("replacement", default="", tooltip="The substring to replace the target with."),
+                ui_widget(Input.LF_CODE),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Final modified text after replacements."),
+                io.String.Output(display_name="string_list", tooltip="List of all modified text strings (if any).",
+                                 is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Final modified text after replacements.",
-        "List of all modified text strings (if any)."
-    )
-    RETURN_NAMES = ("string", "string_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        input_text: str = normalize_list_to_value(kwargs.get("input_text"))
-        target: str = normalize_list_to_value(kwargs.get("target"))
-        replacement: str = normalize_list_to_value(kwargs.get("replacement"))
+    @classmethod
+    def execute(cls, input_text, target, replacement, **_) -> io.NodeOutput:
+        input_text, target, replacement = map(normalize_list_to_value, (input_text, target, replacement))
 
         if not input_text or not target:
             log = f"**Error**: Input text or target is empty. Replacement cannot proceed."
-            safe_send_sync(
-                "stringreplace",
-                {"value": log},
-                kwargs.get("node_id"),
-            )
-            return ("", [])
+            tell(cls, {"value": log})
+            return io.NodeOutput("", [])
 
         replacement_count = input_text.count(target)
         modified_text = input_text.replace(target, replacement)
@@ -68,13 +45,9 @@ class LF_StringReplace:
   **Replacements Made**: {replacement_count}
         """
 
-        safe_send_sync(
-            "stringreplace",
-            {"value": log},
-            kwargs.get("node_id"),
-        )
+        tell(cls, {"value": log})
 
-        return (modified_text, [modified_text])
+        return io.NodeOutput(modified_text, [modified_text])
 # endregion
 
 # region Mappings

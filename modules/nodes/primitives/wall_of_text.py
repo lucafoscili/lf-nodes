@@ -1,114 +1,57 @@
 import random
 
+from typing import Any
+
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input, INT_MAX
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import lf_schema, tell, ui_widget
+
+ORDINALS = ("third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 
 # region LF_WallOfText
-class LF_WallOfText:
+class LF_WallOfText(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "separator": (Input.STRING, {
-                    "default": ", ",
-                    "tooltip": "Character(s) separating each string apart."}),
-                "text_1": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The first required string."}),
-                "text_2": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The second required string."}),
-            },
-            "optional": {
-                "text_3": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The third optional string."
-                }),
-                "text_4": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The fourth optional string."
-                }),
-                "text_5": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The fifth optional string."
-                }),
-                "text_6": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The sixth optional string."
-                }),
-                "text_7": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The seventh optional string."
-                }),
-                "text_8": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The eighth optional string."
-                }),
-                "text_9": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The ninth optional string."
-                }),
-                "text_10": (Input.STRING, {
-                    "default": "",
-                    "forceInput": True,
-                    "tooltip": "The tenth optional string."
-                }),
-                "shuffle_inputs": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Toggle shuffling of input strings."
-                }),
-                "seed": (Input.INTEGER, {
-                    "default": 42,
-                    "max": INT_MAX,
-                    "tooltip": "Seed to control the randomness of the shuffling."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_WallOfText", "Wall of text", CATEGORY,
+            inputs=[
+                io.String.Input("separator", default=", ", tooltip="Character(s) separating each string apart."),
+                io.String.Input("text_1", default="", tooltip="The first required string."),
+                io.String.Input("text_2", default="", tooltip="The second required string."),
+                *(io.String.Input(f"text_{index}", optional=True, default="", force_input=True,
+                                  tooltip=f"The {ordinal} optional string.")
+                  for index, ordinal in enumerate(ORDINALS, start=3)),
+                io.Boolean.Input("shuffle_inputs", optional=True, default=False,
+                                 tooltip="Toggle shuffling of input strings."),
+                io.Int.Input("seed", optional=True, default=42, max=INT_MAX,
+                             tooltip="Seed to control the randomness of the shuffling."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Combined text output."),
+                io.String.Output(display_name="string_list", tooltip="Combined text output as a list.",
+                                 is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Combined text output.",
-        "Combined text output as a list."
-    )
-    RETURN_NAMES = ("string", "string_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        texts: list[str] = [normalize_list_to_value(kwargs.get(f"text_{i}", "")) for i in range(1, 11)]
+    @classmethod
+    def execute(cls, separator="", shuffle_inputs=False, seed=42, **inputs: Any) -> io.NodeOutput:
+        texts: list[str] = [normalize_list_to_value(inputs.get(f"text_{i}", "")) for i in range(1, 11)]
 
         if len(texts) > 1:
-            separator = kwargs.get("separator", "")
-            shuffle_inputs = kwargs.get("shuffle_inputs", False)
             if shuffle_inputs:
-                seed = kwargs.get("seed", 42)
                 random.seed(seed)
                 random.shuffle(texts)
             wall_of_text = separator.join([text for text in texts if text])
         else:
             wall_of_text = texts[0]
 
-        safe_send_sync("walloftext", {
-            "value": wall_of_text,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": wall_of_text})
 
-        return (wall_of_text, [wall_of_text])
+        return io.NodeOutput(wall_of_text, [wall_of_text])
 # endregion
 
 # region Mappings

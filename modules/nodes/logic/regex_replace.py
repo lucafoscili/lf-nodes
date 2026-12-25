@@ -1,58 +1,37 @@
 import re
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_RegexReplace
-class LF_RegexReplace:
+class LF_RegexReplace(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "input_text": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The text where the regex replacements will occur."
-                }),
-                "pattern": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The regex pattern to match."
-                }),
-                "replacement": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "The substring to replace the regex matches with."
-                }),
-            },
-            "optional": {
-                "flags": (Input.STRING, {
-                    "default": "0",
-                    "tooltip": "Regex flags to use. Comma-separated list: IGNORECASE, MULTILINE, DOTALL, etc."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_RegexReplace", "Regex replace", CATEGORY,
+            inputs=[
+                io.String.Input("input_text", default="", tooltip="The text where the regex replacements will occur."),
+                io.String.Input("pattern", default="", tooltip="The regex pattern to match."),
+                io.String.Input("replacement", default="", tooltip="The substring to replace the regex matches with."),
+                io.String.Input("flags", optional=True, default="0",
+                                tooltip="Regex flags to use. Comma-separated list: IGNORECASE, MULTILINE, DOTALL, etc."),
+                ui_widget(Input.LF_CODE),
+            ],
+            outputs=[
+                io.String.Output(display_name="string", tooltip="Final modified text after regex replacement."),
+                io.String.Output(display_name="string_list", tooltip="List of all modified texts (if any).",
+                                 is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Final modified text after regex replacement.",
-        "List of all modified texts (if any)."
-    )
-    RETURN_NAMES = ("string", "string_list")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        input_text: str = normalize_list_to_value(kwargs.get("input_text"))
-        pattern: str = normalize_list_to_value(kwargs.get("pattern"))
-        replacement: str = normalize_list_to_value(kwargs.get("replacement"))
-        flags_raw: str = normalize_list_to_value(kwargs.get("flags", "0"))
+    @classmethod
+    def execute(cls, input_text, pattern, replacement, flags="0", **_) -> io.NodeOutput:
+        input_text, pattern, replacement, flags_raw = map(normalize_list_to_value,
+                                                          (input_text, pattern, replacement, flags))
 
         flag_mapping = {
             "IGNORECASE": re.IGNORECASE,
@@ -60,34 +39,30 @@ class LF_RegexReplace:
             "DOTALL": re.DOTALL,
             "VERBOSE": re.VERBOSE,
         }
-        flags = 0
+        regex_flags = 0
         if flags_raw:
             for flag in flags_raw.split(","):
                 flag = flag.strip().upper()
                 if flag in flag_mapping:
-                    flags |= flag_mapping[flag]
+                    regex_flags |= flag_mapping[flag]
 
         if not input_text or not pattern:
             log = f"**Error**: Input text or pattern is empty. Replacement cannot proceed."
-            safe_send_sync("regexreplace", {
-                "value": log,
-            }, kwargs.get("node_id"))
-            return ("", [])
+            tell(cls, {"value": log})
+            return io.NodeOutput("", [])
 
         replacement_count = 0
         modified_text = input_text
         try:
-            modified_text, replacement_count = re.subn(pattern, replacement, input_text, flags=flags)
+            modified_text, replacement_count = re.subn(pattern, replacement, input_text, flags=regex_flags)
         except re.error as e:
             log = f"""## Regex Error:
 
   **Invalid Pattern**: {pattern}
   **Error Message**: {str(e)}
             """
-            safe_send_sync("regexreplace", {
-                "value": log,
-            }, kwargs.get("node_id"))
-            return ("", [])
+            tell(cls, {"value": log})
+            return io.NodeOutput("", [])
 
         log = f"""## Result:
 
@@ -99,12 +74,9 @@ class LF_RegexReplace:
   **Replacements Made**: {replacement_count}
         """
 
-        safe_send_sync("regexreplace", {
-            "value": log,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": log})
 
-        return (modified_text, [modified_text])
-
+        return io.NodeOutput(modified_text, [modified_text])
 # endregion
 
 # region Mappings

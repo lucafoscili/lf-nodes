@@ -1,53 +1,39 @@
 import json
 
+from typing import Any
+
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_Something2Number
-class LF_Something2Number:
+class LF_Something2Number(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {},
-            "optional": {
-                "JSON": (Input.JSON, {
-                    "tooltip": "JSON value to convert to numbers."
-                }),
-                "boolean": (Input.BOOLEAN, {
-                    "tooltip": "Boolean value to convert to numbers."
-                }),
-                "string": (Input.STRING, {
-                    "tooltip": "String value to convert to numbers."
-                }),
-                "integer": (Input.INTEGER, {
-                    "tooltip": "Integer value to convert to numbers."
-                }),
-                "float": (Input.FLOAT, {
-                    "tooltip": "Float value to convert to numbers."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_Something2Number", "Convert to number", CATEGORY,
+            inputs=[
+                JSON.Input("JSON", optional=True, tooltip="JSON value to convert to numbers."),
+                io.Boolean.Input("boolean", optional=True, tooltip="Boolean value to convert to numbers."),
+                io.String.Input("string", optional=True, tooltip="String value to convert to numbers."),
+                io.Int.Input("integer", optional=True, tooltip="Integer value to convert to numbers."),
+                io.Float.Input("float", optional=True, tooltip="Float value to convert to numbers."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.Float.Output(display_name="float_sum", tooltip="Sum of all numbers as a float."),
+                io.Int.Output(display_name="int_sum", tooltip="Sum of all numbers as an integer."),
+                io.Float.Output(display_name="float_list", tooltip="Sum of all numbers as a list of floats.",
+                                is_output_list=True),
+                io.Int.Output(display_name="int_list", tooltip="Sum of all numbers as a list of integers.",
+                              is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, True, True)
-    OUTPUT_TOOLTIPS = (
-        "Sum of all numbers as a float.",
-        "Sum of all numbers as an integer.",
-        "Sum of all numbers as a list of floats.",
-        "Sum of all numbers as a list of integers."
-    )
-    RETURN_NAMES = ("float_sum", "int_sum", "float_list", "int_list")
-    RETURN_TYPES = (Input.FLOAT, Input.INTEGER, Input.FLOAT, Input.INTEGER)
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, **inputs: Any) -> io.NodeOutput:
         def extract_numbers(data):
             if isinstance(data, bool):
                 i_val = 1 if data else 0
@@ -82,14 +68,14 @@ class LF_Something2Number:
                     extract_numbers(item)
 
         empty = "*Empty*"
-        float_values = []
-        integer_values = []
-        breakdown = []
+        float_values: list[float] = []
+        integer_values: list[int] = []
+        breakdown: list[str] = []
 
-        for value in kwargs.values():
+        for value in inputs.values():  # every input, in the order they come in
             extract_numbers(value)
 
-        float_sum = sum(float_values)
+        float_sum = sum(float_values, 0.0)  # a float when nothing comes in, too
         integer_sum = sum(integer_values)
 
         float_log = "\n".join([str(val) for val in float_values]) if float_values else empty
@@ -111,11 +97,9 @@ class LF_Something2Number:
   {breakdown_log}
     """
 
-        safe_send_sync("something2number", {
-            "value": log,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": log})
 
-        return (float_sum, integer_sum, float_values, integer_values)
+        return io.NodeOutput(float_sum, integer_sum, float_values, integer_values)
 # endregion
 
 # region Mappings

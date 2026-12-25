@@ -1,26 +1,22 @@
 from __future__ import annotations
 
 from modules.nodes.primitives import something_2_string
+from modules.tests.page import heard  # noqa: F401 (fixtures)
+from modules.tests.run_node import run_node
 
 
 def test_something_to_string_returns_all_declared_combinations_and_history(
-    monkeypatch,
+    heard,
 ) -> None:
-    sent = []
-    monkeypatch.setattr(
-        something_2_string,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-
     node = something_2_string.LF_Something2String
-    response = node().on_exec(
+    response = run_node(
+        node,
         separator=" | ",
         json={"name": "LF"},
         boolean=True,
         float=1.5,
         integer=7,
-        node_id=["string-node"],
+        node_id="string-node",
     )
 
     result = response["result"]
@@ -37,4 +33,4 @@ def test_something_to_string_returns_all_declared_combinations_and_history(
         '{"name": "LF"} | true | 1.5 | 7'
     )
     final_payload = response["ui"]["lf_output"][0]
-    assert sent == [("something2string", final_payload, ["string-node"])]
+    assert heard == [("lf-something2string", {**final_payload, "node": "string-node"})]

@@ -1,55 +1,20 @@
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.helpers.logic import normalize_input_list
+from comfy_api.latest import io
+
+from . import display_schema, display_value
 
 # region LF_DisplayInteger
-class LF_DisplayInteger:
+class LF_DisplayInteger(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "integer": (Input.INTEGER, {
-                    "default": 0,
-                    "forceInput": True,
-                    "tooltip": "Integer value."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return display_schema(
+            "LF_DisplayInteger", "Display integer",
+            io.Int.Input("integer", default=0, force_input=True, tooltip="Integer value."),
+            outputs=[io.Int.Output(display_name="integer", tooltip="Pass-through integer value.")],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Pass-through integer value.",
-    )
-    RETURN_NAMES = ("integer",)
-    RETURN_TYPES = (Input.INTEGER,)
-
-    def on_exec(self, **kwargs: dict):
-        display_integer: int = normalize_input_list(kwargs.get("integer"))
-
-        if isinstance(display_integer, list):
-            if len(display_integer) > 1:
-                markdown_value = "\n\n".join(f"{i+1}. {item}" for i, item in enumerate(display_integer))
-            else:
-                markdown_value = str(display_integer[0])
-        else:
-            markdown_value = ""
-
-        safe_send_sync("displayinteger", {
-            "value": markdown_value,
-        }, kwargs.get("node_id"))
-
-        return (kwargs.get("integer"),)
+    @classmethod
+    def execute(cls, integer, **_) -> io.NodeOutput:
+        return display_value(cls, integer)
 # endregion
 
 # region Mappings

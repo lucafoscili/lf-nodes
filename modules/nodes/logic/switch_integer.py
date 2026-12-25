@@ -1,65 +1,27 @@
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, INT_MAX
-from ...utils.helpers.comfy import safe_send_sync
+from comfy_api.latest import io
+
+from . import switch_schema, switched
+from ...utils.constants import INT_MAX
 from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_SwitchInteger
-class LF_SwitchInteger:
+class LF_SwitchInteger(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "on_true": (Input.INTEGER, {
-                    "default": 0,
-                    "max": INT_MAX,
-                    "tooltip": "Value to return if the boolean condition is true."
-                }),
-                "on_false": (Input.INTEGER, {
-                    "default": 0,
-                    "max": INT_MAX,
-                    "tooltip": "Value to return if the boolean condition is false."
-                }),
-                "boolean": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Boolean condition to switch between 'on_true' and 'on_false' values."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_PROGRESSBAR, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Final output integer value.",
-        "List of all output integer values (if any)."
-    )
-    RETURN_NAMES = ("int", "int_list")
-    RETURN_TYPES = (Input.INTEGER, Input.INTEGER)
-
-    def on_exec(self, **kwargs: dict):
-        boolean: bool = normalize_list_to_value(kwargs.get("boolean"))
-        on_false: int = kwargs.get("on_false")
-        on_true: int = kwargs.get("on_true")
-        on_true = normalize_list_to_value(on_true)
-        on_false = normalize_list_to_value(on_false)
-
-        safe_send_sync(
-            "switchinteger",
-            {"bool": boolean},
-            kwargs.get("node_id"),
+    def define_schema(cls) -> io.Schema:
+        return switch_schema(
+            "LF_SwitchInteger", "Switch Integer", io.Int, default=0, max=INT_MAX,
+            outputs=[
+                io.Int.Output(display_name="int", tooltip="Final output integer value."),
+                io.Int.Output(display_name="int_list", tooltip="List of all output integer values (if any).",
+                              is_output_list=True),
+            ],
         )
 
-        value = on_true if boolean else on_false
+    @classmethod
+    def execute(cls, boolean, on_true, on_false, **_) -> io.NodeOutput:
+        value = switched(cls, boolean, normalize_list_to_value(on_true), normalize_list_to_value(on_false))
 
-        return (value, [value])
+        return io.NodeOutput(value, [value])
 # endregion
 
 # region Mappings

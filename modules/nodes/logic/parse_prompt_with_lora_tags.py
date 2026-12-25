@@ -1,58 +1,40 @@
 import re
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, LORA_TAG_REGEX
+from ...utils.constants import Input, LORA_TAG_REGEX
 from ...utils.helpers.logic import normalize_list_to_value
 from ...utils.helpers.prompt import cleanse_lora_tag
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region LF_ParsePromptWithLoraTags
-class LF_ParsePromptWithLoraTags:
+class LF_ParsePromptWithLoraTags(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "text": (Input.STRING, {
-                    "multiline": True,
-                    "tooltip": "The input text containing LoRa tags. These tags will be processed and replaced with extracted keywords."
-                }),
-                "separator": (Input.STRING, {
-                    "default": "SEP",
-                    "tooltip": "Character(s) used to separate keywords within the name of a single LoRa file. Helps in extracting individual keywords."
-                }),
-                "weight": (Input.FLOAT, {
-                    "default": 0.5,
-                    "tooltip": "A weight value associated with LoRa tags, which may influence processing or output significance."
-                }),
-                "weight_placeholder": (Input.STRING, {
-                    "default": "wwWEIGHTww",
-                    "tooltip": "A placeholder within LoRa tags that gets replaced with the actual weight value during processing."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ParsePromptWithLoraTags", "Parse Prompt with LoRA tags", CATEGORY,
+            inputs=[
+                io.String.Input("text", multiline=True,
+                                tooltip="The input text containing LoRa tags. These tags will be processed and replaced with extracted keywords."),
+                io.String.Input("separator", default="SEP",
+                                tooltip="Character(s) used to separate keywords within the name of a single LoRa file. Helps in extracting individual keywords."),
+                io.Float.Input("weight", default=0.5,
+                               tooltip="A weight value associated with LoRa tags, which may influence processing or output significance."),
+                io.String.Input("weight_placeholder", default="wwWEIGHTww",
+                                tooltip="A placeholder within LoRa tags that gets replaced with the actual weight value during processing."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name="prompt", tooltip="Final prompt text after LoRA tag processing."),
+                io.String.Output(display_name="loras", tooltip="Final LoRA tags extracted from the prompt."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Final prompt text after LoRA tag processing.",
-        "Final LoRA tags extracted from the prompt."
-    )
-    RETURN_NAMES = ("prompt", "loras")
-    RETURN_TYPES = (Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        text: str = normalize_list_to_value(kwargs.get("text"))
-        separator: str = normalize_list_to_value(kwargs.get("separator"))
-        weight: float = normalize_list_to_value(kwargs.get("weight"))
-        weight_placeholder: int = normalize_list_to_value(kwargs.get("weight_placeholder"))
+    @classmethod
+    def execute(cls, text, separator, weight, weight_placeholder, **_) -> io.NodeOutput:
+        text, separator, weight, weight_placeholder = map(normalize_list_to_value,
+                                                          (text, separator, weight, weight_placeholder))
 
         loras = re.findall(LORA_TAG_REGEX, text)
 
@@ -85,11 +67,9 @@ class LF_ParsePromptWithLoraTags:
 
         log = "\n".join(log_entries)
 
-        safe_send_sync("parsepromptwithloratags", {
-            "value": log
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": log})
 
-        return (text, loras_string)
+        return io.NodeOutput(text, loras_string)
 # endregion
 
 # region Mappings

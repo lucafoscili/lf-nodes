@@ -1,80 +1,41 @@
 import json
 
 from itertools import combinations
+from typing import Any
+
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
+from ...utils.node import JSON, lf_schema, show, ui_widget
+
+# The kinds that can be joined, and an output for each set of them: the outputs' order is what saved workflows link by.
+INPUT_KEYS = ("json", "boolean", "float", "integer")
+COMBINATIONS = tuple("_".join(combo) for size in range(1, len(INPUT_KEYS) + 1)
+                     for combo in combinations(INPUT_KEYS, size))
 
 # region LF_Something2String
-class LF_Something2String:
+class LF_Something2String(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "separator": (Input.STRING, {
-                    "default": ", ",
-                    "tooltip": "Character(s) separating each string apart."
-                }),
-            },
-            "optional": {
-                "json": (Input.JSON, {
-                    "tooltip": "JSON value to convert to string."
-                }),
-                "boolean": (Input.BOOLEAN, {
-                    "tooltip": "Boolean value to convert to string."
-                }),
-                "float": (Input.FLOAT, {
-                    "tooltip": "Float value to convert to string."
-                }),
-                "integer": (Input.INTEGER, {
-                    "tooltip": "Integer value to convert to string."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_Something2String", "Convert to string", CATEGORY,
+            inputs=[
+                io.String.Input("separator", default=", ", tooltip="Character(s) separating each string apart."),
+                JSON.Input("json", optional=True, tooltip="JSON value to convert to string."),
+                io.Boolean.Input("boolean", optional=True, tooltip="Boolean value to convert to string."),
+                io.Float.Input("float", optional=True, tooltip="Float value to convert to string."),
+                io.Int.Input("integer", optional=True, tooltip="Integer value to convert to string."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name=name, tooltip="String joined from the connected input combination.")
+                for name in COMBINATIONS
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-
-    input_keys = ["json", "boolean", "float", "integer"]
-    combinations_list = []
-
-    for r in range(1, len(input_keys) + 1):
-        for combo in combinations(input_keys, r):
-            combo_name = "_".join(combo)
-            combinations_list.append(combo_name)
-
-    OUTPUT_IS_LIST = (
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-    )
-    OUTPUT_TOOLTIPS = tuple(
-        ["String joined from the connected input combination."]
-        * len(combinations_list)
-    )
-    RETURN_TYPES = tuple([Input.STRING] * len(combinations_list))
-    RETURN_NAMES = tuple(combinations_list)
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, separator=", ", **inputs: Any) -> io.NodeOutput:
         def flatten_input(input_item):
             if isinstance(input_item, list):
                 return [str(sub_item) for item in input_item for sub_item in flatten_input(item)]
@@ -92,19 +53,17 @@ class LF_Something2String:
                 return [flattened_value]
             return []
 
-        separator = kwargs.get("separator", ", ")
-        breakdown = []
+        breakdown: list[str] = []
+        results: list[str] = []
+        combination_logs: list[str] = []
 
-        results = []
-        combination_logs = []
-
-        for combo_name in self.RETURN_NAMES:
+        for combo_name in COMBINATIONS:
             items = combo_name.split("_")
             flattened_combo = []
 
             for item in items:
-                if item in kwargs:
-                    flattened_combo.extend(flatten_input(kwargs[item]))
+                if item in inputs:
+                    flattened_combo.extend(flatten_input(inputs[item]))
 
             combined_string = separator.join(flattened_combo)
             results.append(combined_string)
@@ -121,15 +80,7 @@ class LF_Something2String:
 {combinations_log}
         """
 
-        final_payload = {
-            "value": log,
-        }
-        safe_send_sync("something2string", final_payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [final_payload]},
-            "result": tuple(results),
-        }
+        return io.NodeOutput(*results, ui=show(cls, {"value": log}))
 # endregion
 
 # region Mappings

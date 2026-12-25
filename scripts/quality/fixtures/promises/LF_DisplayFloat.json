@@ -17,6 +17,6 @@
   "canonical": {
     "129": {"values": [[1.0]], "ui": null, "events": [["lf-displayfloat", {"value": "1.0"}]]},
     "187": {"values": [[1.1]], "ui": null, "events": [["lf-displayfloat", {"value": "1.1"}]]},
-    "270": {"values": [[41678.200000000004, 20840.600000000002, 37889.36363636364, 37889.36363636364, 37889.36363636364, 20840.600000000002, 20840.600000000002, 408.83092783505157]], "ui": null, "events": [["lf-displayfloat", {"value": "41678.200000000004"}], ["lf-displayfloat", {"value": "20840.600000000002"}], ["lf-displayfloat", {"value": "37889.36363636364"}], ["lf-displayfloat", {"value": "37889.36363636364"}], ["lf-displayfloat", {"value": "37889.36363636364"}], ["lf-displayfloat", {"value": "20840.600000000002"}], ["lf-displayfloat", {"value": "20840.600000000002"}], ["lf-displayfloat", {"value": "408.83092783505157"}]]}
+    "270": {"values": [[103.99999999999999, 53.49999999999999, 94.63636363636361, 94.63636363636361, 94.63636363636361, 53.49999999999999, 53.49999999999999]], "ui": null, "events": [["lf-displayfloat", {"value": "103.99999999999999"}], ["lf-displayfloat", {"value": "53.49999999999999"}], ["lf-displayfloat", {"value": "94.63636363636361"}], ["lf-displayfloat", {"value": "94.63636363636361"}], ["lf-displayfloat", {"value": "94.63636363636361"}], ["lf-displayfloat", {"value": "53.49999999999999"}], ["lf-displayfloat", {"value": "53.49999999999999"}]]}
   }
 }

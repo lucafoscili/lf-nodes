@@ -166,7 +166,9 @@ What reaches `execute`:
 What a whole family shares is in its `__init__.py`: a filter with words of its own for its
 picture hands `filter_schema` an `image_tooltip`, one that takes lists `is_input_list=True`.
 What two or three nodes share is in a module beside them with a leading underscore
-(`filters/_inpaint.py`), as functions each of them calls for what it needs.
+(`filters/_inpaint.py`), as functions each of them calls for what it needs. A method they share
+stands in a plain class before `io.ComfyNode` among the bases, which each node still names
+itself (`LazySwitch` in `logic`).
 
 A test changes in how it calls and where it listens, never in what it finds out:
 
@@ -183,6 +185,8 @@ A test changes in how it calls and where it listens, never in what it finds out:
   `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names.
 - A test that built a stand-in package around its node imports the node itself:
   `run_pytests.py` gives it ComfyUI's real API.
+- A new test file goes into the list of `scripts/quality/run_ci_contracts.py`, whose own check
+  stops the gate without it. Who may not change that list says so in their report.
 
 The tests that name a node are in `tests`, `modules/tests` and
 `modules/workflow_runner/tests`. `python -I scripts/quality/run_pytests.py -q tests modules/tests`

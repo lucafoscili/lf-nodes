@@ -1,55 +1,20 @@
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.helpers.logic import normalize_input_list
+from comfy_api.latest import io
+
+from . import display_schema, display_value
 
 # region LF_DisplayBoolean
-class LF_DisplayBoolean:
+class LF_DisplayBoolean(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "boolean": (Input.BOOLEAN, {
-                    "default": False,
-                    "forceInput": True,
-                    "tooltip": "Boolean value."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return display_schema(
+            "LF_DisplayBoolean", "Display boolean",
+            io.Boolean.Input("boolean", default=False, force_input=True, tooltip="Boolean value."),
+            outputs=[io.Boolean.Output(display_name="boolean", tooltip="Pass-through boolean value.")],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Pass-through boolean value.",
-    )
-    RETURN_NAMES = ("boolean",)
-    RETURN_TYPES = (Input.BOOLEAN,)
-
-    def on_exec(self, **kwargs: dict):
-        display_boolean: bool = normalize_input_list(kwargs.get("boolean"))
-
-        if isinstance(display_boolean, list):
-            if len(display_boolean) > 1:
-                markdown_value = "\n\n".join(f"{i+1}. {item}" for i, item in enumerate(display_boolean))
-            else:
-                markdown_value = str(display_boolean[0])
-        else:
-            markdown_value = ""
-
-        safe_send_sync("displayboolean", {
-            "value": markdown_value,
-        }, kwargs.get("node_id"))
-
-        return (kwargs.get("boolean"),)
+    @classmethod
+    def execute(cls, boolean, **_) -> io.NodeOutput:
+        return display_value(cls, boolean)
 # endregion
 
 # region Mappings
