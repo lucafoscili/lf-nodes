@@ -17,6 +17,7 @@ def run_node(node: type, *, node_id: Any = "1", prompt: Any = None, extra_pnginf
         held = {"UNIQUE_ID": node_id, "PROMPT": prompt, "EXTRA_PNGINFO": extra_pnginfo}
         hidden = {name: held[kind] for name, kind in node.INPUT_TYPES().get("hidden", {}).items()}
         return getattr(node(), node.FUNCTION)(**inputs, **hidden)
+    node.GET_SCHEMA()  # ComfyUI has read it long before a node runs
     given = node.PREPARE_CLASS_CLONE({"hidden_inputs": {
         io.Hidden.unique_id: node_id, io.Hidden.prompt: prompt, io.Hidden.extra_pnginfo: extra_pnginfo,
     }}).execute(**inputs)

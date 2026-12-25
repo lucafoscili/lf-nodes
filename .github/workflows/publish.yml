@@ -23,6 +23,12 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+      - name: Check out ComfyUI, whose node API the nodes are written for
+        uses: actions/checkout@v4
+        with:
+          repository: Comfy-Org/ComfyUI
+          ref: v0.50.0
+          path: .comfyui
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -41,6 +47,8 @@ jobs:
           node-version: '22'
       - name: Validate published node behavior
         run: python -I scripts/quality/run_ci_contracts.py
+        env:
+          COMFYUI_PATH: ${{ github.workspace }}/.comfyui
       - name: Enable Corepack
         run: corepack enable
       - name: Install locked frontend dependencies

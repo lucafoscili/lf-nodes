@@ -56,3 +56,6 @@ workflow_runner_history.db*
 # Local browser and release QA artifacts
 .playwright-cli/
 output/
+
+# The ComfyUI source that CI checks out beside the pack
+/.comfyui/

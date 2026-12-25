@@ -1,50 +1,44 @@
 # LF Nodes Python node template
 
+Nodes are written for ComfyUI's node API, `comfy_api.latest`. The older ones move to it
+family by family ([Moving an old node](#moving-an-old-node)), and both kinds load side by
+side. `modules/nodes/filters` is the family to read first.
+
 Start with the smallest headless transform. Add observational UI only when the
 node has final state that is genuinely useful to show or retain.
 
 ```python
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
 from ...utils.helpers.logic import normalize_input_image, normalize_output_image
 
 
-class LF_MyNode:
+class LF_MyNode(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {"tooltip": "Input image or batch."}),
-                "strength": (
-                    Input.FLOAT,
-                    {
-                        "default": 1.0,
-                        "min": 0.0,
-                        "max": 10.0,
-                        "step": 0.1,
-                        "tooltip": "Effect strength.",
-                    },
-                ),
-            },
-        }
+    def define_schema(cls) -> io.Schema:
+        return io.Schema(
+            node_id="LF_MyNode",
+            display_name="My node",
+            category=CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Input image or batch."),
+                io.Float.Input("strength", default=1.0, min=0.0, max=10.0, step=0.1, tooltip="Effect strength."),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="First-signature stack-compatible image batch."),
+                io.Image.Output(display_name="image_list", tooltip="All processed images in source order.",
+                                is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-    RETURN_NAMES = ("image", "image_list")
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "First-signature stack-compatible image batch.",
-        "All processed images in source order.",
-    )
-
-    def on_exec(self, image, strength):
-        images = normalize_input_image(image)
+    @classmethod
+    def execute(cls, image, strength) -> io.NodeOutput:
         outputs = []
 
-        for item in images:
+        for item in normalize_input_image(image):
             channels = int(item.shape[-1])
             if channels not in (3, 4):
                 raise ValueError("LF_MyNode expects RGB or RGBA images.")
@@ -59,8 +53,7 @@ class LF_MyNode:
             outputs.append(output.contiguous())
 
         batch_groups, image_list = normalize_output_image(outputs)
-        primary_batch = batch_groups[0]
-        return (primary_batch, image_list)
+        return io.NodeOutput(batch_groups[0], image_list)
 
 
 NODE_CLASS_MAPPINGS = {"LF_MyNode": LF_MyNode}
@@ -68,9 +61,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {"LF_MyNode": "My node"}
 ```
 
 This unary transform deliberately uses Core's normal mapped execution. Add
-`INPUT_IS_LIST = True` only when one invocation must inspect a true list,
+`is_input_list=True` only when one invocation must inspect a true list,
 validate exact pairing, or implement singleton broadcasting itself. With list
-mode disabled, Core may map inputs before `on_exec` and repeat the final item of
+mode disabled, Core may map inputs before `execute` and repeat the final item of
 a shorter input; do not rely on seeing the original cardinalities in that mode.
 
 The list socket is the authoritative, complete, ordered result. The batch
@@ -87,24 +80,20 @@ The example transforms RGB only and carries RGBA alpha through unchanged.
 
 ## Optional observational UI
 
-Add UI only when there is actual final observational state. Make the widget
-optional, keep execution headless, and mirror the final live payload into
-history:
+Add UI only when there is actual final observational state. `lf_schema` then makes the
+schema in place of `io.Schema`: it asks for the id the widget is reached by, and for a run
+in each place the node has in a graph (Core gives nodes that are alike one run between
+them, and one widget would stay empty). `show` sends the widget its payload and returns
+the same payload for the history:
 
 ```python
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
+from ...utils.node import lf_schema, show, ui_widget
 
-# INPUT_TYPES additions:
-"optional": {"ui_widget": (Input.LF_PROGRESSBAR, {"default": {}})},
-"hidden": {"node_id": "UNIQUE_ID"},
-
-# on_exec finalization:
-final_payload = {"value": f"Processed {len(image_list)} image(s)."}
-safe_send_sync("mynode", final_payload, node_id)
-return {
-    "ui": {"lf_output": [final_payload]},
-    "result": (primary_batch, image_list),
-}
+# define_schema: lf_schema("LF_MyNode", "My node", CATEGORY, inputs=[..., ui_widget(Input.LF_PROGRESSBAR)], outputs=[...])
+# execute(cls, image, strength, ui_widget=None):
+payload = {"value": f"Processed {len(image_list)} image(s)."}
+return io.NodeOutput(batch_groups[0], image_list, ui=show(cls, payload))
 ```
 
 No event or `ui.lf_output` is needed when the node has no useful final UI
@@ -116,16 +105,46 @@ generated-preview URLs before putting the final payload into durable history.
 Every public class also needs a `NodeName` enum member and exactly one
 `NODE_WIDGET_MAP` entry. Use `[]` when native Comfy UI is sufficient.
 
-Before changing a published node, snapshot and assert its existing:
+Every published node has a record of what the workflows saved with it lean on, in
+`scripts/quality/fixtures/promises`: its inputs with their order, defaults and limits, its
+widgets, its outputs, the way Core runs it, and what it gives for known inputs through
+Core's own executor. Before and after a change to a node:
 
-- input types, keys, defaults, and required/optional placement;
-- output indices, types, names, and every `OUTPUT_IS_LIST` flag;
-- consumed `ui.lf_output` and receipt keys.
+```text
+python -I scripts/quality/saved_workflows.py check LF_MyNode     # exits 1 when any of it moved
+python -I scripts/quality/saved_workflows.py compare HEAD        # each word the page is told that differs, tooltips too
+python -I scripts/quality/saved_workflows.py record LF_MyNode    # a new node, or a change that is meant
+```
 
-The standalone checker validates the current schema internally; it cannot tell
-whether a current schema drifted from a prior release. Keep an exact regression
-assertion for any published contract you touch. Append missing outputs rather
-than reordering or prepending them.
+They need a ComfyUI source tree (`COMFYUI_PATH`, else the one the pack is installed in),
+its Python and no graphics card. A record that changes is read in its diff like code:
+append missing outputs rather than reordering or prepending them.
+
+## Moving an old node
+
+The words stay: names, order, defaults, limits, choices, tooltips. `compare HEAD` says
+nothing, `check` says it keeps its word, and a test changes only in its call:
+`run_node(LF_MyNode, image=..., strength=...)` (`modules/tests/run_node.py`) in place of
+`LF_MyNode().on_exec(...)`.
+
+| Before | Now |
+| --- | --- |
+| `INPUT_TYPES`, `required` then `optional` | `inputs=[...]` in the same order, `optional=True` |
+| `(Input.INTEGER, {"default": 1, "min": 0})` | `io.Int.Input("count", default=1, min=0)` |
+| `([...], {...})` or `(Input.COMBO, {"options": [...]})` | `io.Combo.Input("mode", options=[...], default=...)` |
+| `"forceInput": True` | `force_input=True` |
+| `(Input.JSON, {"default": {}})`, any type of ours | `JSON.Input("data", extra_dict={"default": {}})` (`modules/utils/node.py`), `io.Custom(Input.TAGGER).Input("tagger")` |
+| `ANY` | `io.AnyType` |
+| `RETURN_TYPES`, `RETURN_NAMES`, `OUTPUT_TOOLTIPS`, `OUTPUT_IS_LIST` | `io.Image.Output(display_name=..., tooltip=..., is_output_list=...)`, one for each |
+| `INPUT_IS_LIST`, `OUTPUT_NODE` | `is_input_list=True`, `is_output_node=True` |
+| `"node_id": "UNIQUE_ID"` | `lf_schema`, and `cls.hidden.unique_id` |
+| `"prompt": "PROMPT"`, `"EXTRA_PNGINFO"` | `hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo]`, and `cls.hidden.prompt` |
+| `IS_CHANGED`, `VALIDATE_INPUTS`, `check_lazy_status` | `fingerprint_inputs`, `validate_inputs`, `check_lazy_status`, class methods all |
+| `safe_send_sync("mynode", payload, node_id)` and `{"ui": {"lf_output": [payload]}, "result": (...)}` | `io.NodeOutput(..., ui=show(cls, payload))` |
+| `self.cache = ...` | a dict of the class or the module, changed in place: Core locks the class while it runs |
+
+An input arrives as itself, never in a list, unless the node takes lists. An optional one
+that nothing feeds does not arrive at all, so `execute` gives it its default.
 
 ## Variations and verification
 
@@ -133,7 +152,7 @@ than reordering or prepending them.
   or explicit mismatch failure.
 - Use MASK/LATENT normalizers rather than treating those structures as IMAGE.
 - Use `normalize_conditioning`; never scalar-unwrap CONDITIONING.
-- A viewer/saver that must run unconnected may opt into `OUTPUT_NODE = True`.
+- A viewer/saver that must run unconnected may opt into `is_output_node=True`.
 - Use generated-preview helpers for final preview URLs. Temporary assets are
   only for an active editing/progress transaction.
 - Test interleaved heterogeneous resolutions to prove authoritative list order

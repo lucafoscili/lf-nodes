@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import ast
+import json
 import re
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-NODES_ROOT = ROOT / "modules" / "nodes"
+PROMISES = ROOT / "scripts" / "quality" / "fixtures" / "promises"
 WIDGET_TYPES = ROOT / "web" / "src" / "types" / "widgets" / "widgets.ts"
 WIDGET_MANAGER = ROOT / "web" / "src" / "helpers" / "manager.ts"
 
@@ -58,6 +58,8 @@ def _frontend_contract() -> tuple[
 
 
 def _backend_contract() -> dict[str, set[str]]:
+    """The widgets of ours each node asks for, from the record of what it tells the page."""
+
     custom_widget_types = set(
         re.findall(
             r"=\s*'(LF_[^']+)'",
@@ -67,57 +69,11 @@ def _backend_contract() -> dict[str, set[str]]:
             ),
         )
     )
-    nodes: dict[str, set[str]] = {}
-
-    for path in sorted(NODES_ROOT.rglob("*.py")):
-        module = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
-        classes = {
-            item.name: item
-            for item in module.body
-            if isinstance(item, ast.ClassDef)
-        }
-        mappings: dict[str, str] = {}
-        for item in module.body:
-            if not isinstance(item, ast.Assign) or not isinstance(item.value, ast.Dict):
-                continue
-            if not any(
-                isinstance(target, ast.Name)
-                and target.id == "NODE_CLASS_MAPPINGS"
-                for target in item.targets
-            ):
-                continue
-            for key, value in zip(item.value.keys, item.value.values):
-                if (
-                    isinstance(key, ast.Constant)
-                    and isinstance(key.value, str)
-                    and isinstance(value, ast.Name)
-                ):
-                    mappings[key.value] = value.id
-
-        for node_name, class_name in mappings.items():
-            declared: set[str] = set()
-            node_class = classes[class_name]
-            for item in node_class.body:
-                if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    continue
-                if item.name != "INPUT_TYPES":
-                    continue
-                for token in ast.walk(item):
-                    if (
-                        isinstance(token, ast.Attribute)
-                        and isinstance(token.value, ast.Name)
-                        and token.value.id == "Input"
-                        and token.attr in custom_widget_types
-                    ):
-                        declared.add(token.attr)
-                    elif (
-                        isinstance(token, ast.Constant)
-                        and isinstance(token.value, str)
-                        and token.value in custom_widget_types
-                    ):
-                        declared.add(token.value)
-            nodes[node_name] = declared
-    return nodes
+    return {
+        path.stem: custom_widget_types
+        & {one["type"] for one in json.loads(path.read_text(encoding="utf-8"))["promise"]["inputs"]}
+        for path in PROMISES.glob("*.json")
+    }
 
 
 def test_backend_and_frontend_node_widget_registries_are_exact() -> None:

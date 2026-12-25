@@ -511,6 +511,66 @@ def _check_event_suffixes(
         )
 
 
+def _check_schema(*, owner: ast.stmt, path: str, findings: list[Finding]) -> None:
+    """Hold a node of ComfyUI's new API to the rules its core does not know."""
+
+    owner_name = getattr(owner, "name", "")
+    speaks = any(
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id in ("show", "safe_send_sync")
+        for call in ast.walk(owner)
+    )
+    for call in ast.walk(owner):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            continue
+        line, column = _source_position(call.func)
+        if call.func.attr == "Schema" and speaks:
+            findings.append(
+                Finding(
+                    path,
+                    line,
+                    column,
+                    "SCHEMA_WITHOUT_ITS_ID",
+                    (
+                        f"{owner_name} speaks to its widget, so lf_schema (modules/utils/node.py) makes "
+                        "its schema: it asks for the id the widget is reached by, and a run in each place"
+                    ),
+                )
+            )
+        if call.func.attr != "Output":
+            continue
+        said = {word.arg: word.value for word in call.keywords}
+        if missing := [word for word in ("display_name", "tooltip") if word not in said]:
+            findings.append(
+                Finding(
+                    path,
+                    line,
+                    column,
+                    "OUTPUT_WITHOUT_ITS_WORDS",
+                    f"{owner_name} has an output that gives no {' and no '.join(missing)}",
+                )
+            )
+        name = _literal_string(said.get("display_name"))
+        listed = said.get("is_output_list")
+        if (
+            name is None
+            or not name.endswith("_list")
+            or (owner_name, name) in LEGACY_SCALAR_LIST_OUTPUTS
+            or (isinstance(listed, ast.Constant) and listed.value is True)
+        ):
+            continue
+        findings.append(
+            Finding(
+                path,
+                line,
+                column,
+                "LIST_OUTPUT_NOT_DECLARED",
+                f"{owner_name}.{name} must have literal is_output_list=True",
+            )
+        )
+
+
 def check_repository(root: Path) -> CheckResult:
     root = root.resolve()
     nodes_directory = root / "modules" / "nodes"
@@ -669,6 +729,9 @@ def check_repository(root: Path) -> CheckResult:
                 path=relative_path,
                 findings=findings,
             )
+
+        for statement in tree.body:
+            _check_schema(owner=statement, path=relative_path, findings=findings)
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and _is_direct_prompt_server_send(node):

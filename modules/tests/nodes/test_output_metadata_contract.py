@@ -1,4 +1,6 @@
-"""Static contracts for metadata exposed by every published LF node.
+"""Static contracts for metadata exposed by every published LF node of ComfyUI's older API.
+
+An output of the newer one brings its own name and tooltip, and check_node_contracts.py holds it to them.
 
 The package discovers node modules dynamically, so this test reads the same
 ``NODE_CLASS_MAPPINGS`` declarations without importing ComfyUI or optional
@@ -172,6 +174,8 @@ def test_published_node_output_metadata_matches_return_types() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
         for public_name, node_class in _published_classes(tree, path):
             published_count += 1
+            if any(ast.unparse(base) == "io.ComfyNode" for base in node_class.bases):
+                continue
             return_types = _metadata_cardinalities(node_class, "RETURN_TYPES")
             if not return_types:
                 failures.append(f"{public_name}: RETURN_TYPES is missing")

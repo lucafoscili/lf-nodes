@@ -16,6 +16,7 @@ from modules.nodes.io.apply_texture_to_glb import LF_ApplyTextureToGLB
 from modules.nodes.io.scale_glb_nodes import LF_ScaleGLBNodes
 from modules.nodes.regions.image_layers import LF_LoadImageLayers, LF_ComposeImageLayers
 from modules.nodes.regions.image_regions import LF_ExtractImageRegions, LF_ComposeImageRegions
+from modules.tests.run_node import run_node
 from modules.tests.titanic_specimen import open_fixtures
 from modules.utils.glb_texture import read_glb
 
@@ -89,7 +90,7 @@ def test_region_and_combined_layer_branches_edit_pixels_keep_alpha_and_reduce_co
     regions = json.loads(widgets(616)["ui_widget"])
     batch, images, layout, config = LF_ExtractImageRegions().on_exec([base], [regions], [32])
     assert [row["id"] for row in config["image_entries"]] == ["left", "right"]
-    edits = LF_Brightness().on_exec(image=batch, **widgets(619))["result"][1]
+    edits = run_node(LF_Brightness, image=batch, **widgets(619))["result"][1]
     composed, _ = LF_ComposeImageRegions().on_exec([base], edits, images, [layout])
     assert not torch.equal(composed[:, :24, :32], base[:, :24, :32])
     assert torch.equal(composed[:, :24, 32:], base[:, :24, 32:])
@@ -103,7 +104,7 @@ def test_region_and_combined_layer_branches_edit_pixels_keep_alpha_and_reduce_co
     assert [row["id"] for row in config["image_entries"]] == [
         "base:left", "base:right", "layer:lower", "mask:lower", "layer:upper", "mask:upper"]
     assert len(canvases) == 6 and [tuple(i.shape) for i in sources] == [(1, 8, 16, 4), (1, 8, 8, 4)]
-    edited = LF_Brightness().on_exec(image=batch, **widgets(624))["result"][1]
+    edited = run_node(LF_Brightness, image=batch, **widgets(624))["result"][1]
     atlas, _, layers = LF_ComposeImageLayers().on_exec(
         [base], edited, canvases, sources, [layout], [torch.ones((1, 48, 64))])
     assert atlas.shape == (1, 48, 64, 4)

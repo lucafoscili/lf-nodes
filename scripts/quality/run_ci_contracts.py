@@ -4,7 +4,8 @@
 This is the shared behavioral gate used by pull-request/node-count validation
 and registry publication.  The selected tests import production helpers and
 nodes through ``run_pytests.py``'s inert Comfy host boundary; they never require
-a GPU, a running Comfy service, or the parent Comfy checkout.
+a GPU or a running Comfy service. ComfyUI's node API is the real one, from the
+source tree the pack is installed in or the one ``COMFYUI_PATH`` names.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "tests/test_safe_send_sync_contract.py",
     "tests/test_progressive_preview_event_contract.py",
     "tests/test_durable_final_preview_history.py",
+    # A node of either of ComfyUI's APIs, run as ComfyUI runs it.
+    "modules/tests/test_run_node.py",
     "tests/test_blend_contracts.py",
     "tests/test_background_remover_contract.py",
     "modules/tests/nodes/filters/test_background_remover_rmbg2.py",

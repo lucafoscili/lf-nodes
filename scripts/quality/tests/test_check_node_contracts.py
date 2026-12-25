@@ -242,6 +242,61 @@ class NodeContractCheckerTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 1)
         self.assertEqual(completed.stdout.count("LIST_OUTPUT_NOT_DECLARED"), 2)
 
+    def test_a_node_of_the_new_api_declares_its_lists_and_asks_for_its_id(self) -> None:
+        self.fixture.write(
+            "new_api.py",
+            """
+            class LF_Right(io.ComfyNode):
+                @classmethod
+                def define_schema(cls):
+                    return lf_schema("LF_Right", "Right", CATEGORY, inputs=[], outputs=[
+                        io.String.Output(display_name="text", tooltip="The first."),
+                        io.String.Output(display_name="text_list", tooltip="All.", is_output_list=True),
+                    ])
+
+            class LF_Wrong(io.ComfyNode):
+                @classmethod
+                def define_schema(cls):
+                    return io.Schema(node_id="LF_Wrong", outputs=[
+                        io.String.Output("one", tooltip="A name it does not show."),
+                        io.String.Output(display_name="text_list", tooltip="All."),
+                        io.String.Output(display_name="other_list", tooltip="All.", is_output_list=False),
+                    ])
+
+                @classmethod
+                def execute(cls):
+                    return io.NodeOutput("a", "b", ui=show(cls, {}))
+
+            class LF_Headless(io.ComfyNode):
+                @classmethod
+                def define_schema(cls):
+                    return io.Schema(node_id="LF_Headless", outputs=[
+                        io.String.Output(display_name="text", tooltip="The words."),
+                    ])
+
+            class LF_SetValueInJSON(io.ComfyNode):
+                @classmethod
+                def define_schema(cls):
+                    return lf_schema("LF_SetValueInJSON", "Set value", CATEGORY, inputs=[],
+                                     outputs=[JSON.Output(display_name="json_list", tooltip="All.")])
+
+            NODE_CLASS_MAPPINGS = {"LF_Right": LF_Right, "LF_Wrong": LF_Wrong, "LF_Headless": LF_Headless,
+                                   "LF_SetValueInJSON": LF_SetValueInJSON}
+            NODE_DISPLAY_NAME_MAPPINGS = {"LF_Right": "Right", "LF_Wrong": "Wrong", "LF_Headless": "Headless",
+                                          "LF_SetValueInJSON": "Set value"}
+            """,
+        )
+
+        completed = self.fixture.run()
+
+        self.assertEqual(completed.returncode, 1)
+        self.assertEqual(completed.stdout.count("LF_Wrong"), 4)
+        self.assertEqual(completed.stdout.count("OUTPUT_WITHOUT_ITS_WORDS"), 1)
+        self.assertEqual(completed.stdout.count("LIST_OUTPUT_NOT_DECLARED"), 2)
+        self.assertEqual(completed.stdout.count("SCHEMA_WITHOUT_ITS_ID"), 1)
+        self.assertNotIn("LF_Right", completed.stdout)
+        self.assertNotIn("LF_Headless", completed.stdout)
+
     def test_exact_legacy_scalar_list_output_is_allowlisted(self) -> None:
         self.fixture.write(
             "legacy.py",
