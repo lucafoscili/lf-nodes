@@ -50,7 +50,16 @@ class LF_LoadWD14Onnx:
                     {
                         "default": {},
                     },
-                )
+                ),
+                # A socket, not a widget: a widget here would take an older workflow's saved ui_widget value.
+                "device": (
+                    Input.STRING,
+                    {
+                        "default": "cpu",
+                        "forceInput": True,
+                        "tooltip": "Where the model runs: cpu (when unconnected), or gpu:0, gpu:1, ... for a CUDA card, about 1.5 GB of its memory while the tagger is loaded. A card runs the same weights (config.json and model.safetensors beside model.onnx) through PyTorch, with the same answers.",
+                    },
+                ),
             },
             "hidden": {
                 "node_id": "UNIQUE_ID",
@@ -78,9 +87,11 @@ class LF_LoadWD14Onnx:
             kwargs.get("tags_to_exclude", "")
         ) or ""
 
+        device: str = normalize_list_to_value(kwargs.get("device")) or "cpu"
+
         log_lines: list[str] = [
             "## Load WD14 ONNX\n\n",
-            f"- Model: **{model_id}**\n",
+            f"- Model: **{model_id}** on {device}\n",
         ]
 
         try:
@@ -89,6 +100,7 @@ class LF_LoadWD14Onnx:
                 min_probability=min_probability,
                 max_tags=max_tags,
                 tags_to_exclude=tags_to_exclude,
+                device=device,
             )
             log_lines.append("- ✅ ONNX model and tags loaded.\n")
         except Exception as exc:

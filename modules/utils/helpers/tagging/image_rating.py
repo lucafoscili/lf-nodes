@@ -2,6 +2,7 @@
 squares of it, against a limit. An image a tagger cannot be asked about, or answers with no number, raises: it is never
 read as within the limit."""
 import math
+from functools import lru_cache
 from typing import Dict, Iterable, List, Sequence, Tuple
 
 import numpy as np
@@ -13,7 +14,7 @@ __all__ = ["RATING_SCHEMA", "MAX_DEPTH", "rate_image", "rating_name", "rating_wi
 RATING_SCHEMA = "lf.image-rating.v1"
 MAX_DEPTH = 4
 MIN_SQUARE = 64  # pixels: no level reads squares smaller than this
-READ_AT_ONCE = 4  # squares a CPU tagger reads together, about a fifth quicker than one by one
+READ_AT_ONCE = 4  # squares a tagger reads together: on the CPU about a fifth quicker than one by one
 
 Window = Tuple[int, int, int, int]
 
@@ -46,6 +47,7 @@ def _starts(length: int, side: int) -> List[int]:
 
 
 # region names
+@lru_cache(maxsize=1 << 15)  # a tagger names its ten thousand tags again for every square
 def rating_name(name: str) -> str:
     """A tag's name as a tagger lists it, whichever way it is written: ``Some_Tag`` and ``some tag`` are one."""
     return " ".join(name.replace("_", " ").lower().split())

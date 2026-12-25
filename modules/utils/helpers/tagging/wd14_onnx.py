@@ -10,6 +10,7 @@ import torch
 from ...allowed_path import allowed_path
 from ..conversion import tensor_to_pil
 from .tag_image import tag_image
+from .wd14_torch import TorchSession, torch_device
 
 try:
     import onnxruntime as ort
@@ -92,31 +93,32 @@ def get_tags_to_exclude(tags_to_exclude_string: str) -> List[str]:
     return [tag.strip().replace(r"\,", ",") for tag in tags if tag.strip()]
 
 
-def _load_onnx_and_tags(model_id: str) -> Tuple["ort.InferenceSession", List[str], List[int], List[int], List[int]]:
+def _load_onnx_and_tags(
+    model_id: str, device: str = "cpu",
+) -> Tuple[Union["ort.InferenceSession", TorchSession], List[str], List[int], List[int], List[int]]:
     """
-    Load WD14 ONNX model and selected_tags.csv either from a local directory or HuggingFace Hub.
+    Load a WD14 model and selected_tags.csv either from a local directory or HuggingFace Hub: its ONNX file on the
+    processor, or for a ``device`` of ``gpu:N`` the same weights through PyTorch on that card (:class:`TorchSession`).
 
     A local directory is relative to ComfyUI's input folder or absolute, and must lie inside the folders LF Nodes may
     read (:func:`allowed_path`); a repo ID such as ``owner/name`` that names no local folder there is downloaded.
     """
-    _ensure_ort()
+    card = None if device == "cpu" else torch_device(device)
+    if card is None:
+        _ensure_ort()
     _ensure_hf()
 
     model_dir = allowed_path(model_id, what="model_id")
 
-    model_path = model_dir / "model.onnx"
-    if not model_path.is_file():
-        model_path = Path(
-            hf_hub_download(model_id, filename="model.onnx")  # type: ignore[arg-type]
-        )
+    def model_file(name: str) -> Path:
+        local = model_dir / name
+        return local if local.is_file() else Path(hf_hub_download(model_id, filename=name))  # type: ignore[arg-type]
 
-    tags_path = model_dir / "selected_tags.csv"
-    if not tags_path.is_file():
-        tags_path = Path(
-            hf_hub_download(model_id, filename="selected_tags.csv")  # type: ignore[arg-type]
-        )
-
-    session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    if card is None:
+        session = ort.InferenceSession(str(model_file("model.onnx")), providers=["CPUExecutionProvider"])
+    else:
+        session = TorchSession(str(model_file("config.json")), str(model_file("model.safetensors")), card)
+    tags_path = model_file("selected_tags.csv")
 
     tags: List[str] = []
     rating_indices: List[int] = []
@@ -273,11 +275,12 @@ def create_wd14_onnx_tagger(
     min_probability: float = 0.4,
     max_tags: int = 30,
     tags_to_exclude: str = "",
+    device: str = "cpu",
 ) -> Wd14OnnxTagger:
     """
-    Factory for a Wd14OnnxTagger with TagGUI-compatible defaults.
+    Factory for a Wd14OnnxTagger with TagGUI-compatible defaults, on the processor or a card (``gpu:N``).
     """
-    session, tags, rating_indices, general_indices, character_indices = _load_onnx_and_tags(model_id)
+    session, tags, rating_indices, general_indices, character_indices = _load_onnx_and_tags(model_id, device)
     return Wd14OnnxTagger(
         model_id=model_id,
         inference_session=session,

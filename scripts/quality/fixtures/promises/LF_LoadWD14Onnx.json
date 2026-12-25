@@ -7,7 +7,8 @@
       {"name": "min_probability", "type": "FLOAT", "place": "required", "default": 0.4, "min": 0.0, "max": 1.0, "step": 0.01},
       {"name": "max_tags", "type": "INT", "place": "required", "default": 30, "min": 1, "step": 1},
       {"name": "tags_to_exclude", "type": "STRING", "place": "required", "default": ""},
-      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}}
+      {"name": "ui_widget", "type": "LF_CODE", "place": "optional", "default": {}},
+      {"name": "device", "type": "STRING", "place": "optional", "default": "cpu", "forceInput": true}
     ],
     "outputs": [
       {"name": "tagger", "type": "TAGGER", "list": false}

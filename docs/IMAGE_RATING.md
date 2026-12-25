@@ -4,7 +4,9 @@
 image, whole and in parts, and whether that stays under a limit. It sorts or
 gates images by content before a later step: a preview, a gallery, a dataset, a
 save. The model is yours: the node reads whatever
-`Load WD14 model (ONNX)` loaded, on the CPU, so it takes no VRAM.
+`Load WD14 model (ONNX)` loaded. That runs on the CPU and takes no VRAM. Connect
+`gpu:0`, `gpu:1`, ... to its `device` and the same weights run on that CUDA card,
+with the same answers and many times faster, for about 1.5 GB of VRAM.
 
 ## Inputs
 
