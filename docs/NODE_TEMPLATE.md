@@ -156,8 +156,9 @@ What reaches `execute`:
 - An optional input that nothing feeds does not arrive at all, and a lazy one only once it
   is asked for: give each the default its `kwargs.get` had. Where that was nothing and the
   node then failed, it fails still.
-- `ui_widget`, and a link to an input the node had in an older version, arrive too: the
-  signature ends in `**_`, but for a node that works on what its widget holds.
+- `ui_widget`, and a link to an input the node had in an older version, arrive too, in
+  `check_lazy_status` as well: both signatures end in `**_`. Only a node that works on what
+  its widget holds names it.
 - An output of another node can bring its value in a list. Where the old code read a setting
   through `normalize_list_to_value`, the new one does.
 
