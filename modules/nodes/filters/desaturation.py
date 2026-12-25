@@ -1,99 +1,29 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import desaturate_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Desaturation
-class LF_Desaturation:
+class LF_Desaturation(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "global_level": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the total intensity of the desaturation. 0 is no effect, 1 is fully desaturated."
-                }),
-                "r_channel": (Input.FLOAT, {
-                    "default": 1,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the intensity of the red channel desaturation relative to the total strength of the filter."
-                }),
-                "g_channel": (Input.FLOAT, {
-                    "default": 1,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the intensity of the green channel desaturation relative to the total strength of the filter."
-                }),
-                "b_channel": (Input.FLOAT, {
-                    "default": 1,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the intensity of the blue channel desaturation relative to the total strength of the filter."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with desaturation effect applied.",
-        "List of image tensors with desaturation effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        global_level: float = normalize_list_to_value(kwargs.get("global_level"))
-        r: float = normalize_list_to_value(kwargs.get("r_channel", 1))
-        g: float = normalize_list_to_value(kwargs.get("g_channel", 1))
-        b: float = normalize_list_to_value(kwargs.get("b_channel", 1))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=desaturate_effect,
-            filter_args={
-                'global_level': global_level,
-                'channel_levels': [r, g, b],
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_Desaturation", "Desaturation", "desaturation effect applied",
+            io.Float.Input("global_level", default=0.5, min=0.0, max=1.0, step=0.05,
+                           tooltip="Controls the total intensity of the desaturation. 0 is no effect, 1 is fully desaturated."),
+            io.Float.Input("r_channel", default=1, min=0.0, max=1.0, step=0.05,
+                           tooltip="Controls the intensity of the red channel desaturation relative to the total strength of the filter."),
+            io.Float.Input("g_channel", default=1, min=0.0, max=1.0, step=0.05,
+                           tooltip="Controls the intensity of the green channel desaturation relative to the total strength of the filter."),
+            io.Float.Input("b_channel", default=1, min=0.0, max=1.0, step=0.05,
+                           tooltip="Controls the intensity of the blue channel desaturation relative to the total strength of the filter."),
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("desaturation", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, global_level, r_channel, g_channel, b_channel, **_) -> io.NodeOutput:
+        global_level, *channel_levels = map(normalize_list_to_value, (global_level, r_channel, g_channel, b_channel))
+        return run_filter(cls, image, desaturate_effect, global_level=global_level, channel_levels=channel_levels)
 # endregion
 
 # region Mappings

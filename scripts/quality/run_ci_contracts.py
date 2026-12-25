@@ -62,6 +62,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/filters/test_bloom_contract.py",
     "modules/tests/nodes/filters/test_filter_bhwc_contract.py",
     "modules/tests/nodes/filters/test_inpaint_list_contract.py",
+    "modules/tests/nodes/filters/test_moved_filters_contract.py",
     "modules/tests/nodes/filters/test_processor_rgba_contract.py",
     "modules/tests/nodes/image/test_alpha_filter_contracts.py",
     "modules/tests/nodes/image/test_image_to_svg_list_contract.py",

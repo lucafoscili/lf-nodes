@@ -1,89 +1,28 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import contrast_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Contrast
-class LF_Contrast:
+class LF_Contrast(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "contrast_strength": (Input.FLOAT, {
-                    "default": 0.25,
-                    "min": -1.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the intensity of the contrast adjustment. 1.0 is no change, below 1 reduces contrast, above 1 increases contrast."
-                }),
-                "midpoint": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Defines the tonal midpoint for contrast scaling."
-                }),
-            },
-            "optional": {
-                "localized_contrast": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Apply contrast enhancement locally to edges and textures."
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with contrast effect applied.",
-        "List of image tensors with contrast effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict) -> None:
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        contrast_strength: float = normalize_list_to_value(kwargs.get("contrast_strength"))
-        midpoint: float = normalize_list_to_value(kwargs.get("midpoint"))
-        localized_contrast: bool = kwargs.get("localized_contrast", False)
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=contrast_effect,
-            filter_args={
-                'contrast_strength': contrast_strength,
-                'midpoint': midpoint,
-                'localized_contrast': localized_contrast,
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_Contrast", "Contrast", "contrast effect applied",
+            io.Float.Input("contrast_strength", default=0.25, min=-1.0, max=1.0, step=0.05,
+                           tooltip="Controls the intensity of the contrast adjustment. 1.0 is no change, below 1 reduces contrast, above 1 increases contrast."),
+            io.Float.Input("midpoint", default=0.5, min=0.0, max=1.0, step=0.05,
+                           tooltip="Defines the tonal midpoint for contrast scaling."),
+            io.Boolean.Input("localized_contrast", optional=True, default=False,
+                             tooltip="Apply contrast enhancement locally to edges and textures."),
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("contrast", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, contrast_strength, midpoint, localized_contrast=False, **_) -> io.NodeOutput:
+        contrast_strength, midpoint = map(normalize_list_to_value, (contrast_strength, midpoint))
+        return run_filter(cls, image, contrast_effect, contrast_strength=contrast_strength, midpoint=midpoint,
+                          localized_contrast=localized_contrast)
 # endregion
 
 # region Mappings

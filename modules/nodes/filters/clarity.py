@@ -1,111 +1,39 @@
-﻿import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import clarity_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Clarity
-class LF_Clarity:
+class LF_Clarity(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "clarity_strength": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0.0,
-                    "max": 5.0,
-                    "step": 0.1,
-                    "tooltip": "Controls the amount of contrast enhancement in midtones."
-                }),
-                "sharpen_amount": (Input.FLOAT, {
-                    "default": 1.0,
-                    "min": 0.0,
-                    "max": 5.0,
-                    "step": 0.1,
-                    "tooltip": "Controls how much sharpening is applied to the image."
-                }),
-                "blur_kernel_size": (Input.INTEGER, {
-                    "default": 7,
-                    "min": 1,
-                    "max": 15,
-                    "step": 2,
-                    "tooltip": "Controls the size of the Gaussian blur kernel. Higher values mean more smoothing."
-                }),
-            },
-            "optional": {
-                "clarity_amount": (Input.FLOAT, {
-                    "default": 0.0,
-                    "min": -1.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Lightroom-style clarity slider. Negative values soften, positive values enhance local contrast. Overrides advanced parameters when set.",
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with clarity effect applied.",
-        "List of image tensors with clarity effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        clarity_strength: float = normalize_list_to_value(kwargs.get("clarity_strength"))
-        sharpen_amount: float = normalize_list_to_value(kwargs.get("sharpen_amount"))
-        blur_kernel_size: int = normalize_list_to_value(kwargs.get("blur_kernel_size"))
-        clarity_amount: float = normalize_list_to_value(kwargs.get("clarity_amount"))
-
-        if clarity_amount != 0.0:
-            amount = float(max(-1.0, min(1.0, clarity_amount)))
-
-            clarity_strength = -amount * 4.0
-            sharpen_amount = max(0.0, amount) * 0.75
-
-            kernel_base = 5 + int(abs(amount) * 6)
-            if kernel_base % 2 == 0:
-                kernel_base += 1
-            blur_kernel_size = max(3, kernel_base)
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=clarity_effect,
-            filter_args={
-                'clarity_strength': clarity_strength,
-                'sharpen_amount': sharpen_amount,
-                'blur_kernel_size': blur_kernel_size,
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_Clarity", "Clarity", "clarity effect applied",
+            io.Float.Input("clarity_strength", default=0.5, min=0.0, max=5.0, step=0.1,
+                           tooltip="Controls the amount of contrast enhancement in midtones."),
+            io.Float.Input("sharpen_amount", default=1.0, min=0.0, max=5.0, step=0.1,
+                           tooltip="Controls how much sharpening is applied to the image."),
+            io.Int.Input("blur_kernel_size", default=7, min=1, max=15, step=2,
+                         tooltip="Controls the size of the Gaussian blur kernel. Higher values mean more smoothing."),
+            io.Float.Input("clarity_amount", optional=True, default=0.0, min=-1.0, max=1.0, step=0.05,
+                           tooltip="Lightroom-style clarity slider. Negative values soften, positive values enhance local contrast. Overrides advanced parameters when set."),
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
+    @classmethod
+    def execute(cls, image, clarity_strength, sharpen_amount, blur_kernel_size, clarity_amount=None,
+                **_) -> io.NodeOutput:
+        clarity_strength, sharpen_amount, blur_kernel_size, clarity_amount = map(
+            normalize_list_to_value, (clarity_strength, sharpen_amount, blur_kernel_size, clarity_amount))
+        # A prompt that leaves clarity_amount out fails here with a TypeError, as it did before the node moved.
+        if clarity_amount != 0.0:
+            amount = float(max(-1.0, min(1.0, clarity_amount)))
+            clarity_strength = -amount * 4.0
+            sharpen_amount = max(0.0, amount) * 0.75
+            blur_kernel_size = (5 + int(abs(amount) * 6)) | 1  # the next odd size
 
-        payload = {"dataset": dataset}
-        safe_send_sync("clarity", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+        return run_filter(cls, image, clarity_effect, clarity_strength=clarity_strength, sharpen_amount=sharpen_amount,
+                          blur_kernel_size=blur_kernel_size)
 # endregion
 
 # region Mappings

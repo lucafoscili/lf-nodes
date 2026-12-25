@@ -2,6 +2,7 @@ from comfy_api.latest import io
 
 from . import filter_schema, run_filter
 from ...utils.filters import brightness_effect
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Brightness
 class LF_Brightness(io.ComfyNode):
@@ -20,8 +21,8 @@ class LF_Brightness(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, image, brightness_strength, gamma, midpoint=0.5, localized_brightness=False,
-                ui_widget=None) -> io.NodeOutput:
+    def execute(cls, image, brightness_strength, gamma, midpoint=0.5, localized_brightness=False, **_) -> io.NodeOutput:
+        brightness_strength, gamma, midpoint = map(normalize_list_to_value, (brightness_strength, gamma, midpoint))
         return run_filter(cls, image, brightness_effect, brightness_strength=brightness_strength, gamma=gamma,
                           midpoint=midpoint, localized_brightness=localized_brightness)
 # endregion

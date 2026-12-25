@@ -1,84 +1,28 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import filter_schema, run_filter
 from ...utils.filters import vibrance_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Vibrance
-class LF_Vibrance:
+class LF_Vibrance(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE,  {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "intensity": (Input.FLOAT,  {
-                    "default": 0.6,
-                    "min": -1.0,
-                    "max": 2.0,
-                    "step": 0.05,
-                    "tooltip": "Negative = tame colours, positive = boost muted hues"
-                }),
-            },
-            "optional": {
-                "protect_skin": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Less push on hue-range 15-50° (common skin)"
-                }),
-                "clip_soft": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Roll saturation off near max to avoid clipping"
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": { "node_id": "UNIQUE_ID" }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with vibrance effect applied.",
-        "List of image tensors with vibrance effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        intensity: float = normalize_list_to_value(kwargs.get("intensity"))
-        protect_skin: bool = normalize_list_to_value(kwargs.get("protect_skin", True))
-        clip_soft: bool = normalize_list_to_value(kwargs.get("clip_soft", True))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=vibrance_effect,
-            filter_args={
-                'intensity': intensity,
-                'protect_skin': protect_skin,
-                'clip_soft': clip_soft
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_Vibrance", "Vibrance", "vibrance effect applied",
+            io.Float.Input("intensity", default=0.6, min=-1.0, max=2.0, step=0.05,
+                           tooltip="Negative = tame colours, positive = boost muted hues"),
+            io.Boolean.Input("protect_skin", optional=True, default=True,
+                             tooltip="Less push on hue-range 15-50° (common skin)"),
+            io.Boolean.Input("clip_soft", optional=True, default=True,
+                             tooltip="Roll saturation off near max to avoid clipping"),
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("vibrance", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, intensity, protect_skin=True, clip_soft=True, **_) -> io.NodeOutput:
+        intensity, protect_skin, clip_soft = map(normalize_list_to_value, (intensity, protect_skin, clip_soft))
+        return run_filter(cls, image, vibrance_effect, intensity=intensity, protect_skin=protect_skin,
+                          clip_soft=clip_soft)
 # endregion
 
 # region Mappings

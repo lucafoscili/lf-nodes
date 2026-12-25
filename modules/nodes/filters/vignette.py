@@ -1,103 +1,38 @@
-import torch
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, VIGNETTE_SHAPE_COMBO
+from . import filter_schema, run_filter
+from ...utils.constants import VIGNETTE_SHAPE_COMBO
 from ...utils.filters import vignette_effect
-from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
-from ...utils.helpers.torch.process_and_save_image import process_and_save_image
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.helpers.logic import normalize_list_to_value
 
 # region LF_Vignette
-class LF_Vignette:
+class LF_Vignette(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image tensor or a list of image tensors."
-                }),
-                "intensity": (Input.FLOAT, {
-                    "default": 0.5,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the darkness of the vignette effect. Higher values mean darker edges."
-                }),
-                "radius": (Input.FLOAT, {
-                    "default": 0.75,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Controls the size of the vignette effect. Lower values mean a smaller vignette."
-                }),
-                "shape": (VIGNETTE_SHAPE_COMBO, {
-                    "default": "elliptical",
-                    "tooltip": "Selects the shape of the vignette effect."
-                }),
-                "color": (Input.STRING, {
-                    "default": "000000",
-                    "tooltip": "Color to use for padding if 'pad' mode is selected (hexadecimal)."
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with vignette effect applied.",
-        "List of image tensors with vignette effect applied."
-    )
-    RETURN_NAMES = ("image", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image"))
-        intensity: float = normalize_list_to_value(kwargs.get("intensity"))
-        radius: float = normalize_list_to_value(kwargs.get("radius"))
-        shape: str = normalize_list_to_value(kwargs.get("shape", "elliptical"))
-        color: str = normalize_list_to_value(kwargs.get("color", "000000"))
-
-        nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
-
-        processed_images = process_and_save_image(
-            images=image,
-            filter_function=vignette_effect,
-            filter_args={
-                'intensity': intensity,
-                'radius': radius,
-                'shape': shape,
-                'color': color,
-            },
-            nodes=nodes,
+    def define_schema(cls) -> io.Schema:
+        return filter_schema(
+            "LF_Vignette", "Vignette", "vignette effect applied",
+            io.Float.Input("intensity", default=0.5, min=0.0, max=1.0, step=0.05,
+                           tooltip="Controls the darkness of the vignette effect. Higher values mean darker edges."),
+            io.Float.Input("radius", default=0.75, min=0.0, max=1.0, step=0.05,
+                           tooltip="Controls the size of the vignette effect. Lower values mean a smaller vignette."),
+            io.Combo.Input("shape", options=VIGNETTE_SHAPE_COMBO, default="elliptical",
+                           tooltip="Selects the shape of the vignette effect."),
+            io.String.Input("color", default="000000",
+                            tooltip="Color to use for padding if 'pad' mode is selected (hexadecimal)."),
         )
 
-        batch_list, image_list = normalize_output_image(processed_images)
-
-        payload = {"dataset": dataset}
-        safe_send_sync("vignette", payload, kwargs.get("node_id"))
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list),
-        }
+    @classmethod
+    def execute(cls, image, intensity, radius, shape, color, **_) -> io.NodeOutput:
+        intensity, radius, shape, color = map(normalize_list_to_value, (intensity, radius, shape, color))
+        return run_filter(cls, image, vignette_effect, intensity=intensity, radius=radius, shape=shape, color=color)
 # endregion
 
 # region Mappings
 NODE_CLASS_MAPPINGS = {
-    "LF_Vignette": LF_Vignette
+    "LF_Vignette": LF_Vignette,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "LF_Vignette": "Vignette"
+    "LF_Vignette": "Vignette",
 }
 # endregion

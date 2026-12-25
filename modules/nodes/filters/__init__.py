@@ -37,7 +37,11 @@ def filter_schema(node_id: str, display_name: str, done: str, *settings: io.Inpu
 # region run_filter
 def run_filter(node: type[io.ComfyNode], image: torch.Tensor, effect: Callable[..., torch.Tensor],
                **settings: Any) -> io.NodeOutput:
-    """``effect`` on every picture of ``image``, each shown beside the one it came from."""
+    """``effect`` on every picture of ``image``, each shown beside the one it came from.
+
+    A node that moved from the older API may take more than ``execute`` names: a link can bring a list where one value
+    belongs (``normalize_list_to_value``), and a saved graph can still link an input that is gone (``**_``).
+    """
 
     compared: list[dict] = []
     pictures = process_and_save_image(normalize_input_image(image), effect, settings, compared)
