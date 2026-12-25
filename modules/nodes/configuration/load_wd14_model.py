@@ -1,11 +1,14 @@
 from huggingface_hub import snapshot_download
 from tqdm.auto import tqdm
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.logic import normalize_list_to_value
 from ...utils.helpers.tagging import create_wd14_hf_tagger
+from ...utils.node import lf_schema, tell, ui_widget
 
 # region PromptServerTqdm
 class PromptServerTqdm(tqdm):
@@ -57,125 +60,55 @@ def create_custom_tqdm(node_id: str, model_id: str, log_lines: list[str]):
 # endregion
 
 # region LF_LoadWD14Model
-class LF_LoadWD14Model:
+class LF_LoadWD14Model(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "model_id": (
-                    Input.STRING,
-                    {
-                        "default": "SmilingWolf/wd-vit-large-tagger-v3",
-                        "tooltip": "HuggingFace WD14 model ID.",
-                    },
-                ),
-                "architecture": (
-                    Input.STRING,
-                    {
-                        "default": "vit_large_patch16_224",
-                        "tooltip": "timm architecture for fallback path (kept for compatibility).",
-                    },
-                ),
-                "num_classes": (
-                    Input.INTEGER,
-                    {
-                        "default": 10861,
-                        "tooltip": "Number of classes/tags for WD14 model (used only in timm fallback).",
-                    },
-                ),
-                "image_size": (
-                    Input.INTEGER,
-                    {
-                        "default": 448,
-                        "tooltip": "Input image size for WD14 in timm fallback (Transformers path ignores this).",
-                    },
-                ),
-                "mean": (
-                    Input.STRING,
-                    {
-                        "default": "0.5,0.5,0.5",
-                        "tooltip": "Mean for normalization in timm fallback (comma-separated).",
-                    },
-                ),
-                "std": (
-                    Input.STRING,
-                    {
-                        "default": "0.5,0.5,0.5",
-                        "tooltip": "Std for normalization in timm fallback (comma-separated).",
-                    },
-                ),
-            },
-            "optional": {
-                "min_probability": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.25,
-                        "min": 0.0,
-                        "max": 1.0,
-                        "step": 0.01,
-                        "tooltip": "Minimum confidence to keep a tag when using the HF/timm backend.",
-                    },
-                ),
-                "max_tags": (
-                    Input.INTEGER,
-                    {
-                        "default": 20,
-                        "min": 1,
-                        "step": 1,
-                        "tooltip": "Maximum number of tags to output when using the HF/timm backend.",
-                    },
-                ),
-                "tags_to_exclude": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "tooltip": "Tags to exclude (comma-separated; TagGUI-style escaped commas are supported).",
-                    },
-                ),
-                "ui_widget": (
-                    Input.LF_CODE,
-                    {
-                        "default": {},
-                    },
-                )
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID",
-            },
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LoadWD14Model", "Load WD14 model (timm)", CATEGORY,
+            inputs=[
+                io.String.Input("model_id", default="SmilingWolf/wd-vit-large-tagger-v3",
+                                tooltip="HuggingFace WD14 model ID."),
+                io.String.Input("architecture", default="vit_large_patch16_224",
+                                tooltip="timm architecture for fallback path (kept for compatibility)."),
+                io.Int.Input("num_classes", default=10861,
+                             tooltip="Number of classes/tags for WD14 model (used only in timm fallback)."),
+                io.Int.Input("image_size", default=448,
+                             tooltip="Input image size for WD14 in timm fallback (Transformers path ignores this)."),
+                io.String.Input("mean", default="0.5,0.5,0.5",
+                                tooltip="Mean for normalization in timm fallback (comma-separated)."),
+                io.String.Input("std", default="0.5,0.5,0.5",
+                                tooltip="Std for normalization in timm fallback (comma-separated)."),
+                io.Float.Input("min_probability", optional=True, default=0.25, min=0.0, max=1.0, step=0.01,
+                               tooltip="Minimum confidence to keep a tag when using the HF/timm backend."),
+                io.Int.Input("max_tags", optional=True, default=20, min=1, step=1,
+                             tooltip="Maximum number of tags to output when using the HF/timm backend."),
+                io.String.Input("tags_to_exclude", optional=True, default="",
+                                tooltip="Tags to exclude (comma-separated; TagGUI-style escaped commas are supported)."),
+                ui_widget(Input.LF_CODE),
+            ],
+            outputs=[
+                io.Custom(Input.TAGGER).Output(display_name="tagger",
+                                               tooltip="WD14 HF/timm tagger object (processor + model + defaults)."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "WD14 HF/timm tagger object (processor + model + defaults).",
-    )
-    RETURN_NAMES = ("tagger",)
-    RETURN_TYPES = (Input.TAGGER,)
-
-    def on_exec(self, **kwargs):
+    @classmethod
+    def execute(cls, model_id, architecture="vit_large_patch16_224", num_classes=10861, image_size=448,
+                mean="0.5,0.5,0.5", std="0.5,0.5,0.5", min_probability=0.25, max_tags=20, tags_to_exclude="",
+                **_) -> io.NodeOutput:
         # Here, not at the top: transformers' model classes take seconds to import, and only this node wants these.
         from transformers import AutoImageProcessor, AutoModelForImageClassification
 
-        node_id: str = kwargs.get("node_id")
-        model_id: str = normalize_list_to_value(kwargs["model_id"])
-        arch: str = normalize_list_to_value(kwargs.get("architecture", "vit_large_patch16_224"))
-        num_classes: int = normalize_list_to_value(kwargs.get("num_classes", 10861))
-        image_size: int = normalize_list_to_value(kwargs.get("image_size", 448))
-        mean: str = normalize_list_to_value(kwargs.get("mean", "0.5,0.5,0.5"))
-        std: str = normalize_list_to_value(kwargs.get("std", "0.5,0.5,0.5"))
-        min_probability: float = float(
-            normalize_list_to_value(kwargs.get("min_probability", 0.25))
-        )
-        max_tags: int = int(
-            normalize_list_to_value(kwargs.get("max_tags", 20))
-        )
-        tags_to_exclude: str = normalize_list_to_value(
-            kwargs.get("tags_to_exclude", "")
-        ) or ""
+        node_id = cls.hidden.unique_id
+        model_id, arch, num_classes, image_size, mean, std = map(
+            normalize_list_to_value, (model_id, architecture, num_classes, image_size, mean, std))
+        min_probability = float(normalize_list_to_value(min_probability))
+        max_tags = int(normalize_list_to_value(max_tags))
+        tags_to_exclude = normalize_list_to_value(tags_to_exclude) or ""
 
         log_lines: list[str] = ["## Load WD14 Model\n\n"]
-        float_mean: list[float] = [float(x) for x in mean.split(",")]
-        float_std: list[float] = [float(x) for x in std.split(",")]
+        float_mean = [float(x) for x in mean.split(",")]
+        float_std = [float(x) for x in std.split(",")]
 
         CustomTqdm = create_custom_tqdm(node_id, model_id, log_lines)
 
@@ -248,17 +181,9 @@ class LF_LoadWD14Model:
             tags_to_exclude=tags_to_exclude,
         )
 
-        safe_send_sync(
-            "loadwd14model",
-            {
-                "value": "".join(log_lines),
-            },
-            node_id,
-        )
+        tell(cls, {"value": "".join(log_lines)})
 
-        return (tagger,)
-
-
+        return io.NodeOutput(tagger)
 # endregion
 
 # region Mappings

@@ -59,6 +59,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/test_output_metadata_contract.py",
     "modules/tests/nodes/configuration/test_civitai_metadata_setup_contract.py",
     "modules/tests/nodes/configuration/test_load_clipseg_model.py",
+    "modules/tests/nodes/configuration/test_load_lora_tags.py",
     "modules/tests/nodes/configuration/test_load_wd14_model.py",
     "modules/tests/nodes/filters/test_bloom_contract.py",
     "modules/tests/nodes/filters/test_filter_bhwc_contract.py",
@@ -165,6 +166,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/nodes/seeds/test_sequential_seeds_generator_contract.py",
     "modules/tests/nodes/seeds/test_urandom_seed_generator_contract.py",
     "modules/tests/nodes/selector/test_combo_transport_contract.py",
+    "modules/tests/nodes/selector/test_selector_contract.py",
     "modules/tests/nodes/visual_novel/test_headless_import.py",
     "modules/tests/helpers/test_numpy_to_svg_palette.py",
     # Release metadata, note generation, and publication workflow contracts.

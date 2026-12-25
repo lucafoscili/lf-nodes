@@ -158,8 +158,8 @@ What reaches `execute`:
   node then failed, it fails still. A default worked out from other inputs is read from
   `**optional` once they are known (`LF_Line`'s middle point).
 - `ui_widget`, and a link to an input the node had in an older version, arrive too, in
-  `check_lazy_status` as well: both signatures end in `**_`. Only a node that works on what
-  its widget holds names it.
+  `check_lazy_status` and `fingerprint_inputs` as well: all three signatures end in `**_`.
+  Only a node that works on what its widget holds names it.
 - An output of another node can bring its value in a list. Where the old code read a setting
   through `normalize_list_to_value`, the new one does.
 
@@ -182,8 +182,8 @@ A test changes in how it calls and where it listens, never in what it finds out:
 - The schema read in its older form holds lists where there were tuples, and the choices
   among the options: `tuple(LF_MyNode.RETURN_TYPES)`,
   `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`, and `hidden` as
-  `{"unique_id": ("UNIQUE_ID",)}`. A test that calls
-  `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names.
+  `{"unique_id": ("UNIQUE_ID",)}`. A text says `"multiline": False` where it said nothing.
+  A test that calls `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names.
 - A test that built a stand-in package around its node imports the node itself:
   `run_pytests.py` gives it ComfyUI's real API.
 - A new test file goes into the list of `scripts/quality/run_ci_contracts.py`, whose own check

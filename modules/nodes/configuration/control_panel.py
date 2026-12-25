@@ -1,28 +1,22 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
+from ...utils.node import lf_schema, ui_widget
 
 # region LF_ControlPanel
-class LF_ControlPanel:
+class LF_ControlPanel(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {},
-            "optional": {
-                "ui_widget": (Input.LF_CONTROL_PANEL, {
-                    "default": {}
-                })
-            },
-            "hidden": { 
-                "node_id": "UNIQUE_ID"
-            }
-        }
-    
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = ()
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ControlPanel", "Control panel", CATEGORY,
+            inputs=[ui_widget(Input.LF_CONTROL_PANEL)],
+            outputs=[],
+        )
 
-    def on_exec(self, **kwargs: dict):
-        return ()
+    @classmethod
+    def execute(cls, **_) -> io.NodeOutput:
+        return io.NodeOutput()
 # endregion
 
 # region Mappings

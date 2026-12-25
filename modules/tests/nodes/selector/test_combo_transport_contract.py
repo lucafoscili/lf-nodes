@@ -22,6 +22,7 @@ from modules.nodes.selector.scheduler_selector import LF_SchedulerSelector
 from modules.nodes.selector.upscale_model_selector import LF_UpscaleModelSelector
 from modules.nodes.selector.vae_selector import LF_VAESelector
 from modules.utils.helpers.logic.selector_utils import _SelectorListRefresher
+from modules.tests.page import heard  # noqa: F401  (a fixture)
 from modules.tests.run_node import run_node
 
 # The api package re-exports a process_model function over its module of the same name.
@@ -88,19 +89,19 @@ def test_model_selectors_fail_loud_when_no_model_arrives(
     label: str,
     extra: dict,
     missing,
+    heard,
 ) -> None:
     # An API client can submit the combo's "None" default (issue #120); the node
     # names itself and the remedy instead of letting ComfyUI's path join fail.
     monkeypatch.setattr(module, "get_comfy_list", lambda _kind: ["a.safetensors"])
-    monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         module.folder_paths,
         "get_full_path_or_raise",
         lambda *_args: pytest.fail("No model may load without a selection."),
     )
     monkeypatch.setattr(
-        module,
-        "process_model_async",
+        process_model,
+        "_build_quick_metadata",
         lambda *_args, **_kwargs: pytest.fail("No metadata lookup without a selection."),
     )
 
@@ -134,9 +135,9 @@ def test_model_selectors_randomize_on_an_empty_folder_fails_loud(
     module,
     node_class,
     input_name: str,
+    heard,
 ) -> None:
     monkeypatch.setattr(module, "get_comfy_list", lambda _kind: [])
-    monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
 
     with pytest.raises(ValueError, match="randomize is on"):
         run_node(node_class,
@@ -181,11 +182,11 @@ def test_stack_selectors_pass_the_stack_through_without_a_selection(
     input_name: str,
     stack_name: str,
     missing,
+    heard,
 ) -> None:
-    monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
-        module,
-        "process_model_async",
+        process_model,
+        "_build_quick_metadata",
         lambda *_args, **_kwargs: pytest.fail("Passthrough needs no metadata lookup."),
     )
 
@@ -217,9 +218,8 @@ def test_sampling_no_selection_preserves_published_string_sentinel(
     module,
     node_class,
     input_name: str,
+    heard,
 ) -> None:
-    monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
-
     result = run_node(node_class,
         **{
             input_name: "None",
@@ -235,16 +235,17 @@ def test_sampling_no_selection_preserves_published_string_sentinel(
 
 def test_vae_no_selection_preserves_string_sentinel_without_loading_model(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     monkeypatch.setattr(vae_selector, "get_comfy_list", lambda _kind: [])
-    monkeypatch.setattr(vae_selector, "safe_send_sync", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         vae_selector.folder_paths,
         "get_full_path_or_raise",
         lambda *_args: pytest.fail("No VAE may load for the None selection."),
     )
 
-    result = LF_VAESelector().on_exec(
+    result = run_node(
+        LF_VAESelector,
         vae="None",
         enable_history=False,
         randomize=False,

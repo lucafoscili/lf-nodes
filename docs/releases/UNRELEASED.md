@@ -28,6 +28,9 @@ Changes after [LF Nodes 5.5.0](5.5.0.md).
 - Convert to number (`LF_Something2Number`) no longer adds its own number in the
   graph to its sums and its lists: on node 194, 10.3 came out as 204.3. Where
   nothing that comes in is a number the sums are 0 and the lists empty.
+- Checkpoint, Diffusion model and VAE selector run once for an unchanged graph
+  sent over the API without their widget's value, as they do from the page. They
+  ran again each time.
 - Set value in JSON works on a copy. It wrote into the document it was handed,
   so another node reading the same document saw the change.
 - Settings of older files: a workflow saved before ComfyUI wrote widget names

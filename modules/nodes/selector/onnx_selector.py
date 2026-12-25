@@ -1,79 +1,54 @@
-﻿from pathlib import Path
-from typing import Dict, List
+from comfy_api.latest import io
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from . import CATEGORY, history_input, tell_history
+from ...utils.constants import Input
 from ...utils.helpers.detection import discover_ultralytics_models
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
-from ...utils.helpers.ui import create_history_node
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import lf_schema, ui_widget
 
-
-class LF_ONNXSelector:
+# region LF_ONNXSelector
+class LF_ONNXSelector(io.ComfyNode):
     @classmethod
-    def _available_models(cls) -> Dict[str, Path]:
-        return discover_ultralytics_models()
+    def define_schema(cls) -> io.Schema:
+        choices = sorted(discover_ultralytics_models()) or ["-- no models found --"]
+        return lf_schema(
+            "LF_ONNXSelector", "ONNX selector", CATEGORY,
+            inputs=[
+                io.Combo.Input("detector", options=choices, default=choices[0],
+                               tooltip="ONNX model discovered in ComfyUI/models/onnx (e.g. yolo/your_model.onnx)."),
+                history_input("Track selections in the history widget."),
+                ui_widget(Input.LF_HISTORY),
+            ],
+            outputs=[
+                io.Custom(Input.ONNX_DETECTOR).Output(display_name="detector",
+                                                      tooltip="Selected ONNX detector model label."),
+                io.Custom(Input.ONNX_PATH).Output(display_name="model_path",
+                                                  tooltip="File path of the selected ONNX detector model."),
+            ],
+        )
 
     @classmethod
-    def INPUT_TYPES(cls):
-        models = cls._available_models()
-        choices: List[str] = sorted(models.keys()) if models else ["-- no models found --"]
-        default_choice = choices[0] if choices else "-- no models found --"
-        return {
-            "required": {
-                "detector": (choices, {
-                    "default": default_choice,
-                    "tooltip": "ONNX model discovered in ComfyUI/models/onnx (e.g. yolo/your_model.onnx).",
-                }),
-                "enable_history": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Track selections in the history widget.",
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_HISTORY, {
-                    "default": {}
-                }),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def execute(cls, detector, enable_history=True, ui_widget="{}", **_) -> io.NodeOutput:
+        detector = normalize_list_to_value(detector)
+        enable_history = bool(normalize_list_to_value(enable_history))
+        ui_widget = normalize_json_input(ui_widget)
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = False
-    OUTPUT_TOOLTIPS = (
-        "Selected ONNX detector model label.",
-        "File path of the selected ONNX detector model.",
-    )
-    RETURN_NAMES = ("detector", "model_path")
-    RETURN_TYPES = (Input.ONNX_DETECTOR, Input.ONNX_PATH)
-
-    def on_exec(self, **kwargs: dict):
-        detector_label: str = normalize_list_to_value(kwargs.get("detector"))
-        enable_history: bool = bool(normalize_list_to_value(kwargs.get("enable_history", True)))
-        ui_widget: dict = normalize_json_input(kwargs.get("ui_widget", {}))
-
-        models = self._available_models()
+        models = discover_ultralytics_models()
         if not models:
             raise ValueError(
                 "No ONNX models found. Drop detector files into ComfyUI/models/onnx."
             )
 
-        if detector_label not in models:
-            raise ValueError(f"Unknown ONNX model '{detector_label}'. Refresh the selector after adding models.")
+        if detector not in models:
+            raise ValueError(f"Unknown ONNX model '{detector}'. Refresh the selector after adding models.")
 
-        model_path = models[detector_label]
+        nodes = ui_widget.get("nodes", []) if isinstance(ui_widget, dict) else []
+        tell_history(cls, detector, enable_history, nodes)
 
-        nodes: List[dict] = ui_widget.get("nodes", []) if isinstance(ui_widget, dict) else []
-        if enable_history:
-            create_history_node(detector_label, nodes)
+        return io.NodeOutput(detector, str(models[detector]))
+# endregion
 
-        dataset = {"nodes": nodes}
-        safe_send_sync("onnxselector", {"dataset": dataset}, kwargs.get("node_id"))
-
-        return (detector_label, str(model_path))
-
-
+# region Mappings
 NODE_CLASS_MAPPINGS = {
     "LF_ONNXSelector": LF_ONNXSelector,
 }
@@ -81,3 +56,4 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "LF_ONNXSelector": "ONNX selector",
 }
+# endregion

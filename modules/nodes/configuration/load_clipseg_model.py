@@ -4,10 +4,12 @@ from pathlib import Path
 
 import folder_paths
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import lf_schema, tell, ui_widget
 
 
 def _local_model_leaf(model_id: str) -> str:
@@ -50,44 +52,29 @@ def _model_dir(root: str, local_leaf: str) -> str:
     return str(candidate)
 
 # region LF_LoadCLIPSegModel
-class LF_LoadCLIPSegModel:
+class LF_LoadCLIPSegModel(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "folder": (Input.STRING, {
-                    "default": "clip_vision",
-                    "tooltip": "Folder to download the model to. This folder must be in the ComfyUI directory."
-                }),
-                "model_id": (Input.STRING, {
-                    "default": "CIDAS/clipseg-rd64-refined",
-                    "tooltip": "HuggingFace CLIPSeg model ID."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": {}
-                })
-            },
-            "hidden": {"node_id":"UNIQUE_ID"}
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LoadCLIPSegModel", "Load CLIPSeg model", CATEGORY,
+            inputs=[
+                io.String.Input("folder", default="clip_vision",
+                                tooltip="Folder to download the model to. This folder must be in the ComfyUI directory."),
+                io.String.Input("model_id", default="CIDAS/clipseg-rd64-refined", tooltip="HuggingFace CLIPSeg model ID."),
+                ui_widget(Input.LF_CODE),
+            ],
+            outputs=[
+                io.Custom(Input.CLIP_PROCESSOR).Output(display_name="processor", tooltip="CLIPSeg processor."),
+                io.Custom(Input.CLIP_MODEL).Output(display_name="model", tooltip="CLIPSeg model."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "CLIPSeg processor.",
-        "CLIPSeg model."
-    )
-    RETURN_NAMES = ("processor", "model")
-    RETURN_TYPES = (Input.CLIP_PROCESSOR, Input.CLIP_MODEL)
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, folder, model_id, **_) -> io.NodeOutput:
         # Here, not at the top: transformers' model classes take seconds to import, and only this node wants these.
         from transformers import CLIPSegProcessor, CLIPSegForImageSegmentation
 
-        node_id = kwargs.get("node_id")
-        folder = normalize_list_to_value(kwargs["folder"])
-        model_id = normalize_list_to_value(kwargs["model_id"])
+        folder, model_id = map(normalize_list_to_value, (folder, model_id))
         base_dirs = folder_paths.get_folder_paths(folder)
         base_dir = base_dirs[0]
 
@@ -97,14 +84,16 @@ class LF_LoadCLIPSegModel:
         model_dir = model_dirs[0]
 
         log_lines = []
+
+        def report() -> None:
+            tell(cls, {"value": "## Load CLIPSeg Model\n\n" + "\n".join(log_lines)})
+
         if local_model_dirs:
             log_lines.append(f"- ⏳ Loading local model → `{local_model_dirs[0]}`")
         else:
             log_lines.append(f"- ⏳ Downloading **{model_id}** → `{model_dir}`")
 
-        safe_send_sync("loadclipsegmodel", {
-            "value": "## Load CLIPSeg Model\n\n" + "\n".join(log_lines)
-        }, node_id)
+        report()
 
         for local_model_dir in local_model_dirs:
             try:
@@ -115,10 +104,8 @@ class LF_LoadCLIPSegModel:
                 continue
 
             log_lines.append(f"- ✅ Loaded processor & model from local folder: {local_model_dir}")
-            safe_send_sync("loadclipsegmodel", {
-                "value": "## Load CLIPSeg Model\n\n" + "\n".join(log_lines)
-            }, node_id)
-            return (processor, model)
+            report()
+            return io.NodeOutput(processor, model)
 
         if local_model_dirs:
             log_lines.append(f"- ⏳ No usable local copy; downloading **{model_id}** → `{model_dir}`")
@@ -140,11 +127,9 @@ class LF_LoadCLIPSegModel:
                     f"- ❌ Failed to load CLIPSeg model. Local: '{model_dir}' error: {e}; Hub '{model_id}' error: {e2}"
                 )
 
-        safe_send_sync("loadclipsegmodel", {
-            "value": "## Load CLIPSeg Model\n\n" + "\n".join(log_lines)
-        }, node_id)
+        report()
 
-        return (processor, model)
+        return io.NodeOutput(processor, model)
 # endregion
 
 # region Mappings
