@@ -76,7 +76,7 @@ class LF_Something2Number(io.ComfyNode):
         for value in inputs.values():  # every input, in the order they come in
             extract_numbers(value)
 
-        float_sum = math.fsum(float_values)  # to the last digit, whichever Python adds: 10.3 and not 10.299999999999999
+        float_sum = math.fsum(float_values)  # sum() rounds at each step up to Python 3.11
         integer_sum = sum(integer_values)
 
         float_log = "\n".join([str(val) for val in float_values]) if float_values else empty
