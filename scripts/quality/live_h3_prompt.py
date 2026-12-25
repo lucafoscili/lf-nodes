@@ -39,7 +39,9 @@ def main() -> int:
     import torch
     from PIL import Image
     from modules.nodes.llm import h3_prompt_maker as h3
-    from modules.nodes.llm.lm_studio_models import LF_LMSLoadModel, LF_LMSUnloadModel
+    from modules.nodes.llm.lms_load_model import LF_LMSLoadModel
+    from modules.nodes.llm.lms_unload_model import LF_LMSUnloadModel
+    from modules.tests.run_node import run_node
     from modules.utils.helpers.api.lm_studio_lifecycle import _inventory
 
     images = []
@@ -82,14 +84,14 @@ def main() -> int:
     started = time.monotonic()
     try:
         print("Loading/reusing exact model", flush=True)
-        instance_id, = LF_LMSLoadModel().on_exec([args.model], [args.url])
+        instance_id, = run_node(LF_LMSLoadModel, model=[args.model], url=[args.url])
         save("lifecycle.json", {"instance_id": instance_id, "owned": instance_id not in existing})
         kwargs = {"intent": [args.idea], "url": [args.url], "model": [instance_id],
                   "mode": [args.mode], "duration_seconds": [args.duration], "review": [not args.no_review],
                   "reasoning": [args.reasoning]}
         for number, pixels in enumerate(images, 1):
             kwargs["image" if number == 1 else f"image_{number}"] = [pixels]
-        result = h3.LF_H3PromptMaker().on_exec(**kwargs)
+        result = run_node(h3.LF_H3PromptMaker, **kwargs)
         prompt, report, receipt = result["result"]
         (args.output / "prompt.txt").write_text(prompt, encoding="utf-8")
         save("result.json", {"seconds": round(time.monotonic() - started, 2),
@@ -103,7 +105,7 @@ def main() -> int:
     finally:
         if instance_id is not None and instance_id not in existing:
             print("Unloading probe-owned instance", flush=True)
-            released, = LF_LMSUnloadModel().on_exec([prompt], [instance_id], [args.url])
+            released, = run_node(LF_LMSUnloadModel, prompt=[prompt], instance_id=[instance_id], url=[args.url])
             assert released == prompt
             remaining = {instance["id"] for model in _inventory(args.url, 15)
                          for instance in model["loaded_instances"]}

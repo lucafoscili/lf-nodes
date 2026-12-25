@@ -9,7 +9,9 @@ from collections.abc import Iterable
 import pytest
 import torch
 
-from modules.utils.constants import FUNCTION, Input
+from modules.tests.page import heard  # noqa: F401  (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.constants import Input
 
 
 h3_module = importlib.import_module("modules.nodes.llm.h3_prompt_maker")
@@ -27,10 +29,9 @@ N/A"""
 def _install_transport(
     monkeypatch: pytest.MonkeyPatch,
     responses: Iterable[str],
-) -> tuple[list[dict], list[tuple]]:
+) -> list[dict]:
     response_iterator = iter(responses)
     calls: list[dict] = []
-    events: list[tuple] = []
 
     def request(**kwargs):
         calls.append(kwargs)
@@ -39,12 +40,7 @@ def _install_transport(
         }
 
     monkeypatch.setattr(h3_module, "request_local_chat_completion", request)
-    monkeypatch.setattr(
-        h3_module,
-        "safe_send_sync",
-        lambda *args: events.append(args),
-    )
-    return calls, events
+    return calls
 
 
 def _execute(
@@ -71,7 +67,7 @@ def _execute(
     if review is not _OMITTED:
         kwargs["review"] = review
     kwargs.update(overrides)
-    return h3_module.LF_H3PromptMaker().on_exec(**kwargs)
+    return run_node(h3_module.LF_H3PromptMaker, **kwargs)
 
 
 def _without_tooltips(schema: dict) -> dict:
@@ -100,8 +96,9 @@ def test_public_schema_mapping_and_output_contract() -> None:
         "required": {
             "intent": (Input.STRING, {"default": "", "multiline": True}),
             "mode": (
-                ["auto", "t2va", "i2va", "fl2va", "l2va", "ref2va"],
-                {"default": "auto"},
+                Input.COMBO,
+                {"default": "auto", "multiselect": False,
+                 "options": ["auto", "t2va", "i2va", "fl2va", "l2va", "ref2va"]},
             ),
             "duration_seconds": (
                 Input.FLOAT,
@@ -114,12 +111,12 @@ def test_public_schema_mapping_and_output_contract() -> None:
             ),
             "url": (
                 Input.STRING,
-                {"default": "http://127.0.0.1:1234/api/v1/chat"},
+                {"default": "http://127.0.0.1:1234/api/v1/chat", "multiline": False},
             ),
         },
         "optional": {
             "image": (Input.IMAGE, {}),
-            "model": (Input.STRING, {"default": ""}),
+            "model": (Input.STRING, {"default": "", "multiline": False}),
             "temperature": (
                 Input.FLOAT,
                 {
@@ -130,8 +127,8 @@ def test_public_schema_mapping_and_output_contract() -> None:
                 },
             ),
             "reasoning": (
-                ["vision", "off", "auto", "on"],
-                {"default": "vision"},
+                Input.COMBO,
+                {"default": "vision", "multiselect": False, "options": ["vision", "off", "auto", "on"]},
             ),
             "ui_widget": (Input.LF_CODE, {"default": ""}),
             "review": (Input.BOOLEAN, {"default": True}),
@@ -155,21 +152,21 @@ def test_public_schema_mapping_and_output_contract() -> None:
         *[f"image_{index}" for index in range(2, 10)],
         "instructions",
     ]
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {"unique_id": ("UNIQUE_ID",)}
     for name in ("mode", "url"):
         assert schema["required"][name][1]["advanced"] is True
     for name in ("model", "temperature", "reasoning", "instructions"):
         assert schema["optional"][name][1]["advanced"] is True
     assert node.CATEGORY == h3_module.CATEGORY
-    assert node.FUNCTION == FUNCTION
+    assert node.FUNCTION == "EXECUTE_NORMALIZED"
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_TYPES == (Input.STRING, Input.JSON, Input.JSON)
-    assert node.RETURN_NAMES == (
+    assert node.RETURN_TYPES == [Input.STRING, Input.JSON, Input.JSON]
+    assert node.RETURN_NAMES == [
         "prompt",
         "validation_report",
         "visual_inventory",
-    )
-    assert node.OUTPUT_IS_LIST == (False, False, False)
+    ]
+    assert node.OUTPUT_IS_LIST == [False, False, False]
     assert len(node.OUTPUT_TOOLTIPS) == 3
     assert h3_module.NODE_CLASS_MAPPINGS == {"LF_H3PromptMaker": node}
     assert h3_module.NODE_DISPLAY_NAME_MAPPINGS == {
@@ -180,11 +177,11 @@ def test_public_schema_mapping_and_output_contract() -> None:
 def test_cache_identity_refreshes_discovered_models_only() -> None:
     node = h3_module.LF_H3PromptMaker
 
-    assert math.isnan(node.IS_CHANGED())
-    assert math.isnan(node.IS_CHANGED(model="  "))
-    assert math.isnan(node.IS_CHANGED(model=[""]))
-    assert node.IS_CHANGED(model="explicit-model") is None
-    assert node.IS_CHANGED(model=["explicit-model"]) is None
+    assert math.isnan(node.fingerprint_inputs())
+    assert math.isnan(node.fingerprint_inputs(model="  "))
+    assert math.isnan(node.fingerprint_inputs(model=[""]))
+    assert node.fingerprint_inputs(model="explicit-model") is None
+    assert node.fingerprint_inputs(model=["explicit-model"]) is None
 
 
 @pytest.mark.parametrize(
@@ -222,7 +219,7 @@ def test_scalar_controls_reject_multiple_values_before_transport(
     )
 
     with pytest.raises(ValueError) as raised:
-        h3_module.LF_H3PromptMaker().on_exec(**kwargs)
+        run_node(h3_module.LF_H3PromptMaker, **kwargs)
 
     assert str(raised.value) == (
         f"Input validation stage failed: {name} must contain exactly one value"
@@ -286,8 +283,8 @@ non_diegetic_music:
 N/A"""
 
 
-def test_short_intent_and_one_image_go_directly_to_writer_and_reviewer(monkeypatch):
-    calls, events = _install_transport(monkeypatch, [_REFERENCE_TEXT, _REFERENCE_TEXT])
+def test_short_intent_and_one_image_go_directly_to_writer_and_reviewer(monkeypatch, heard):
+    calls = _install_transport(monkeypatch, [_REFERENCE_TEXT, _REFERENCE_TEXT])
     image = torch.zeros((1, 2, 3, 3))
     intent = "Walking from behind in a medieval town"
     result = _execute(mode="auto", image=image, intent=intent)
@@ -312,11 +309,11 @@ def test_short_intent_and_one_image_go_directly_to_writer_and_reviewer(monkeypat
         "pictures": [{"picture": 1, "facts": []}],
         "method": "direct_vision", "inventoryPerformed": False,
     }
-    assert events[-1] == ("h3promptmaker", result["ui"]["lf_output"][0], "node-7")
+    assert heard[-1] == ("lf-h3promptmaker", {**result["ui"]["lf_output"][0], "node": "node-7"})
 
 
 def test_auto_without_images_uses_base_sections(monkeypatch):
-    calls, _ = _install_transport(monkeypatch, [_BASE_TEXT, _BASE_TEXT])
+    calls = _install_transport(monkeypatch, [_BASE_TEXT, _BASE_TEXT])
     result = _execute(mode="auto")
     assert result["result"][1]["mode"] == "t2va"
     assert len(calls) == 2
@@ -328,7 +325,7 @@ def test_independent_sockets_and_legacy_lists_preserve_every_image_in_order(monk
     b = torch.ones((2, 4, 5, 4))
     c = torch.full((1, 2, 3, 3), 0.5)
     text = _REFERENCE_TEXT.replace("from <Picture 1>.", "from <Picture 1>, <Picture 2>, <Picture 3>, and <Picture 4>.")
-    calls, _ = _install_transport(monkeypatch, [text, text])
+    calls = _install_transport(monkeypatch, [text, text])
     result = _execute(mode="auto", image=[a], image_2=[b], image_4=[[c]])
     for call in calls:
         assert [tuple(item.shape) for item in call["images"]] == [
@@ -341,7 +338,7 @@ def test_independent_sockets_and_legacy_lists_preserve_every_image_in_order(monk
 
 @pytest.mark.parametrize("mode,count", [("i2va", 1), ("fl2va", 2), ("l2va", 1)])
 def test_saved_explicit_frame_modes_keep_meaning(monkeypatch, mode, count):
-    calls, _ = _install_transport(monkeypatch, [_BASE_TEXT])
+    calls = _install_transport(monkeypatch, [_BASE_TEXT])
     result = _execute(mode=mode, image=[torch.zeros((1, 2, 3, 3))] * count, review=False)
     assert result["result"][1]["mode"] == mode
     assert len(calls) == 1
@@ -355,8 +352,8 @@ def test_saved_explicit_frame_modes_keep_meaning(monkeypatch, mode, count):
     _REFERENCE_TEXT.replace("[Shot 1] Seen", "[Shot 1] At 00:01.000, Seen"),
     "  ```text\nAn unfenced answer was requested, but do not postprocess it.\n```  ",
 ])
-def test_review_off_returns_exact_prose_without_format_gates_or_repairs(monkeypatch, text):
-    calls, events = _install_transport(monkeypatch, [text])
+def test_review_off_returns_exact_prose_without_format_gates_or_repairs(monkeypatch, heard, text):
+    calls = _install_transport(monkeypatch, [text])
     result = _execute(mode="auto", image=torch.zeros((1, 2, 3, 3)), review=False)
     assert len(calls) == 1
     assert result["result"][0] == text
@@ -364,13 +361,13 @@ def test_review_off_returns_exact_prose_without_format_gates_or_repairs(monkeypa
     assert result["result"][1]["authoring"] == {"method": "prose", "stages": ["writer"]}
     assert result["result"][1]["review"]["status"] == "skipped"
     assert result["result"][1]["valid"] is None
-    assert [event[1]["stage"] for event in events] == ["writer", "complete"]
+    assert [payload["stage"] for _event, payload in heard] == ["writer", "complete"]
 
 
 def test_reviewer_receives_plain_draft_and_returns_exact_replacement(monkeypatch):
     draft = "The character walks through town."
     reviewed = "  From behind, follow the character through the medieval town.\n"
-    calls, _ = _install_transport(monkeypatch, [draft, reviewed])
+    calls = _install_transport(monkeypatch, [draft, reviewed])
     result = _execute()
     assert len(calls) == 2
     assert f"Draft prompt:\n{draft}" in calls[1]["prompt"]
@@ -381,14 +378,14 @@ def test_reviewer_receives_plain_draft_and_returns_exact_replacement(monkeypatch
 
 def test_reviewer_format_deviations_do_not_trigger_a_third_call(monkeypatch):
     reviewed = _REFERENCE_TEXT.replace("non_diegetic_music:", "Music:")
-    calls, _ = _install_transport(monkeypatch, [_REFERENCE_TEXT, reviewed])
+    calls = _install_transport(monkeypatch, [_REFERENCE_TEXT, reviewed])
     result = _execute(mode="auto", image=torch.zeros((1, 2, 3, 3)))
     assert len(calls) == 2
     assert result["result"][0] == reviewed
 
 
 def test_unreviewed_valid_prompt_needs_only_one_call(monkeypatch):
-    calls, _ = _install_transport(monkeypatch, [_BASE_TEXT])
+    calls = _install_transport(monkeypatch, [_BASE_TEXT])
     result = _execute(review=False)
     assert len(calls) == 1
     assert result["result"][1]["review"]["status"] == "skipped"
@@ -396,7 +393,7 @@ def test_unreviewed_valid_prompt_needs_only_one_call(monkeypatch):
 
 @pytest.mark.parametrize("review", [None, 0, 1, "false"])
 def test_review_requires_a_boolean(monkeypatch, review):
-    calls, _ = _install_transport(monkeypatch, [])
+    calls = _install_transport(monkeypatch, [])
     with pytest.raises(ValueError, match="review must be a boolean"):
         _execute(review=review)
     assert not calls
@@ -404,7 +401,7 @@ def test_review_requires_a_boolean(monkeypatch, review):
 
 @pytest.mark.parametrize("reasoning,expected", [("vision", "on"), ("off", "off"), ("auto", "auto"), ("on", "on")])
 def test_image_writer_and_review_use_requested_reasoning(monkeypatch, reasoning, expected):
-    calls, _ = _install_transport(monkeypatch, [_REFERENCE_TEXT, _REFERENCE_TEXT])
+    calls = _install_transport(monkeypatch, [_REFERENCE_TEXT, _REFERENCE_TEXT])
     _execute(mode="auto", image=torch.zeros((1, 2, 3, 3)), reasoning=reasoning)
     assert [call["reasoning"] for call in calls] == [expected, expected]
 
@@ -412,7 +409,7 @@ def test_image_writer_and_review_use_requested_reasoning(monkeypatch, reasoning,
 def test_blank_native_model_resolves_once_and_reuses_exact_instance(monkeypatch):
     resolved = []
     monkeypatch.setattr(h3_module, "resolve_loaded_lm_studio_llm", lambda *args: resolved.append(args) or "loaded-instance")
-    calls, _ = _install_transport(monkeypatch, [_BASE_TEXT, _BASE_TEXT])
+    calls = _install_transport(monkeypatch, [_BASE_TEXT, _BASE_TEXT])
     _execute(model="")
     assert len(resolved) == 1
     assert [call["model"] for call in calls] == ["loaded-instance", "loaded-instance"]
@@ -449,3 +446,46 @@ def test_headless_output_and_list_wrapped_controls(monkeypatch):
     )
     assert result["ui"]["lf_output"][0]["status"] == "complete"
     assert result["result"][1]["valid"] is None
+
+
+def test_the_whole_run_that_is_sent_shown_and_handed_on(monkeypatch, heard):
+    calls = _install_transport(monkeypatch, ["draft", "final"])
+    image = torch.zeros((1, 2, 3, 3))
+
+    result = _execute(mode=" AUTO ", image=image, intent="  A walk.  ", duration_seconds=8, temperature="0.3",
+                      reasoning=" Vision ", instructions="Short.", node_id="9")
+
+    def call(prompt, reviewing):
+        system = h3_module.build_authoring_system("ref2va", 8.0, 1, review=reviewing, instructions="Short.")
+        return dict(prompt=prompt, url="http://localhost.test/api/v1/chat", system_message=system, images=[image],
+                    model="test-model", temperature=0.3, max_tokens=32768, reasoning="on", timeout=600)
+
+    assert calls == [
+        call(h3_module.build_authoring_user("A walk.", "ref2va", 8.0, 1), False),
+        call(h3_module.build_authoring_user("A walk.", "ref2va", 8.0, 1, draft="draft"), True),
+    ]
+    report = {"valid": None, "validation": "not_performed", "mode": "ref2va", "referenceImageCount": 1,
+              "review": {"enabled": True, "status": "completed"},
+              "authoring": {"method": "prose", "stages": ["writer", "review"]}}
+    inventory = {"pictures": [{"picture": 1, "facts": []}], "method": "direct_vision", "inventoryPerformed": False}
+    shown = {"status": "complete", "stage": "complete", "value": "final", "validation_report": report,
+             "visual_inventory": inventory}
+    assert result == {"ui": {"lf_output": [shown]}, "result": ("final", report, inventory)}
+    assert heard == [
+        ("lf-h3promptmaker", {"status": "running", "stage": "writer", "node": "9",
+                              "value": "Writing the scene from your idea and references..."}),
+        ("lf-h3promptmaker", {"status": "running", "stage": "review", "node": "9",
+                              "value": "Reviewing the prompt against your idea and references..."}),
+        ("lf-h3promptmaker", {**shown, "node": "9"}),
+    ]
+
+
+def test_a_blank_model_is_looked_up_and_said_so_first(monkeypatch, heard):
+    _install_transport(monkeypatch, ["prose"])
+    monkeypatch.setattr(h3_module, "resolve_loaded_lm_studio_llm", lambda *_args: "loaded")
+
+    _execute(model=" ", review=False, node_id="9")
+
+    assert heard[0] == ("lf-h3promptmaker", {"status": "running", "stage": "model", "node": "9",
+                                             "value": "Resolving the loaded local model..."})
+    assert [payload["stage"] for _event, payload in heard] == ["model", "writer", "complete"]

@@ -31,6 +31,15 @@ def ui_widget(kind: str, default: Any = None, *, optional: bool = True) -> io.In
     return io.Custom(kind).Input("ui_widget", optional=optional, extra_dict={"default": {} if default is None else default})
 # endregion
 
+# region advanced
+def advanced(given: io.Input) -> io.Input:
+    """``given`` among the settings the page folds away. ComfyUI's own word for it, ``advanced=True``, came in 0.10, and
+    0.3.48, the oldest version the pack loads in, refuses it."""
+
+    given.extra_dict = {**given.extra_dict, "advanced": True}
+    return given
+# endregion
+
 # region choice_output
 def choice_output(name: str, choices: list, **words: Any) -> io.Output:
     """An output that gives one of ``choices``, the very list a dropdown of the same kind offers.

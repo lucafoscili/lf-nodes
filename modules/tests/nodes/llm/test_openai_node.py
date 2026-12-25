@@ -1,30 +1,19 @@
 # region Test OpenAI API Node
-# Set up common mocks before any imports
-import sys
-import os
-from pathlib import Path
-
-LF_ROOT = Path(__file__).resolve().parents[4]
-if str(LF_ROOT) not in sys.path:
-    sys.path.insert(0, str(LF_ROOT))
-TESTS_ROOT = Path(__file__).resolve().parents[2]
-if str(TESTS_ROOT) not in sys.path:
-    sys.path.insert(0, str(TESTS_ROOT))
-
-from modules.tests.common_mocks import scoped_common_mocks  # type: ignore
-
-import asyncio
 import json
 import os
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-# Import the actual node implementation with its optional Comfy dependencies
-# mocked, then restore sys.modules before pytest collects another module.
-with scoped_common_mocks(torch_enabled=True):
-    from modules.nodes.llm.openai_api import LF_OpenAIAPI, NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
+import pytest
+import torch
+
+from modules.nodes.llm.openai_api import LF_OpenAIAPI, NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
+from modules.tests.common_mocks import mock_async_response, mock_openai_response, mock_prompt_server
+from modules.tests.nodes.llm.fake_proxy import FakeSession, logged, no_secrets
+from modules.tests.run_node import run_node
+from modules.tests.page import heard  # noqa: F401  (fixture)
 from modules.utils.constants import Input
-from modules.tests.common_mocks import mock_async_response, mock_openai_response, mock_prompt_server  # type: ignore
+from modules.utils.helpers.api import build_openai_multimodal_content
 
 
 class TestOpenAINode(unittest.TestCase):
@@ -32,7 +21,6 @@ class TestOpenAINode(unittest.TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
-        self.node = LF_OpenAIAPI()
         self.test_node_id = "test_node_123"
 
     def test_input_types_structure(self):
@@ -56,7 +44,7 @@ class TestOpenAINode(unittest.TestCase):
 
         # Check hidden inputs
         self.assertIn("hidden", inputs)
-        self.assertIn("node_id", inputs["hidden"])
+        self.assertIn("unique_id", inputs["hidden"])
 
     def test_input_types_validation(self):
         """Test INPUT_TYPES parameter validation."""
@@ -78,10 +66,10 @@ class TestOpenAINode(unittest.TestCase):
     def test_class_attributes(self):
         """Test class attributes are properly set."""
         self.assertEqual(LF_OpenAIAPI.CATEGORY, "✨ LF Nodes/LLM")
-        self.assertEqual(LF_OpenAIAPI.FUNCTION, "on_exec")
+        self.assertEqual(LF_OpenAIAPI.FUNCTION, "EXECUTE_NORMALIZED_ASYNC")
         self.assertEqual(len(LF_OpenAIAPI.OUTPUT_TOOLTIPS), 5)
-        self.assertEqual(LF_OpenAIAPI.RETURN_NAMES, ("text", "clean", "raw_json", "json", "image"))
-        self.assertEqual(LF_OpenAIAPI.RETURN_TYPES, (Input.STRING, Input.STRING, Input.JSON, Input.JSON, Input.IMAGE))
+        self.assertEqual(LF_OpenAIAPI.RETURN_NAMES, ["text", "clean", "raw_json", "json", "image"])
+        self.assertEqual(LF_OpenAIAPI.RETURN_TYPES, [Input.STRING, Input.STRING, Input.JSON, Input.JSON, Input.IMAGE])
 
     def test_node_mappings(self):
         """Test node class and display name mappings."""
@@ -91,6 +79,7 @@ class TestOpenAINode(unittest.TestCase):
         self.assertIn("LF_OpenAIAPI", NODE_DISPLAY_NAME_MAPPINGS)
         self.assertEqual(NODE_DISPLAY_NAME_MAPPINGS["LF_OpenAIAPI"], "OpenAI API (Chat)")
 
+    @patch.dict(os.environ, {"OPENAI_PROXY_URL": "http://test-proxy.com"})
     @patch('modules.nodes.llm.openai_api.create_ui_logger')
     def test_on_exec_empty_prompt_raises_error(self, mock_logger):
         """Test on_exec raises error for empty prompt."""
@@ -98,12 +87,12 @@ class TestOpenAINode(unittest.TestCase):
         mock_logger.return_value = mock_logger_instance
 
         with self.assertRaises(ValueError) as context:
-            asyncio.run(self.node.on_exec(prompt="", node_id=self.test_node_id))
+            run_node(LF_OpenAIAPI, prompt="", node_id=self.test_node_id)
 
         self.assertIn("Prompt must not be empty", str(context.exception))
         mock_logger_instance.log.assert_called_with("Prompt must not be empty.")
 
-    @patch('modules.nodes.llm.openai_api.PromptServer')
+    @patch('modules.nodes.llm._proxy.PromptServer')
     @patch('modules.nodes.llm.openai_api.create_ui_logger')
     def test_on_exec_no_proxy_url_raises_error(self, mock_logger, mock_ps_class):
         """Test on_exec raises error when no proxy URL is configured."""
@@ -115,7 +104,7 @@ class TestOpenAINode(unittest.TestCase):
             mock_ps_class.instance = None
 
             with self.assertRaises(ValueError) as context:
-                asyncio.run(self.node.on_exec(prompt="Test prompt", node_id=self.test_node_id))
+                run_node(LF_OpenAIAPI, prompt="Test prompt", node_id=self.test_node_id)
 
             self.assertIn("No proxy URL configured", str(context.exception))
             mock_logger_instance.log.assert_called_with("No proxy URL configured. Set OPENAI_PROXY_URL environment variable or ensure PromptServer is running.")
@@ -150,14 +139,12 @@ class TestOpenAINode(unittest.TestCase):
 
         # Mock proxy URL
         with patch.dict(os.environ, {"OPENAI_PROXY_URL": "http://test-proxy.com"}):
-            result = asyncio.run(self.node.on_exec(
-                prompt="Hello",
+            result = run_node(LF_OpenAIAPI, prompt="Hello",
                 model="gpt-4",
                 system_message="You are helpful",
                 temperature=0.5,
                 max_tokens=100,
-                node_id=self.test_node_id
-            ))
+                node_id=self.test_node_id)
 
         # Verify result structure
         self.assertEqual(len(result), 5)
@@ -202,7 +189,7 @@ class TestOpenAINode(unittest.TestCase):
         mock_session.post.return_value.__aenter__.return_value = mock_response
 
         with patch.dict(os.environ, {"OPENAI_PROXY_URL": "http://test-proxy.com"}):
-            result = asyncio.run(self.node.on_exec(prompt="Test", node_id=self.test_node_id))
+            result = run_node(LF_OpenAIAPI, prompt="Test", node_id=self.test_node_id)
 
         # Every branch must honor the node's five declared outputs.
         self.assertEqual(len(result), 5)
@@ -233,9 +220,9 @@ class TestOpenAINode(unittest.TestCase):
         mock_session.post.return_value.__aenter__.return_value = mock_response
 
         with patch.dict(os.environ, {"OPENAI_PROXY_URL": "http://test-proxy.com"}):
-            with patch('modules.nodes.llm.openai_api.read_secret') as mock_read_secret:
+            with patch('modules.nodes.llm._proxy.read_secret') as mock_read_secret:
                 mock_read_secret.return_value = "test_secret"
-                asyncio.run(self.node.on_exec(prompt="Test", node_id=self.test_node_id))
+                run_node(LF_OpenAIAPI, prompt="Test", node_id=self.test_node_id)
 
         # Verify headers include secret
         call_args = mock_session.post.call_args
@@ -259,7 +246,7 @@ class TestOpenAINode(unittest.TestCase):
         mock_session.post.return_value.__aenter__.return_value = mock_response
 
         with patch.dict(os.environ, {"OPENAI_PROXY_URL": "http://test-proxy.com"}):
-            asyncio.run(self.node.on_exec(prompt="Test", node_id=self.test_node_id))
+            run_node(LF_OpenAIAPI, prompt="Test", node_id=self.test_node_id)
 
         # Verify default values
         call_args = mock_session.post.call_args
@@ -286,14 +273,14 @@ class TestOpenAINode(unittest.TestCase):
         mock_session.post.return_value.__aenter__.return_value = mock_response
 
         with patch.dict(os.environ, {"OPENAI_PROXY_URL": "http://test-proxy.com"}):
-            asyncio.run(self.node.on_exec(prompt="Test", timeout=120, node_id=self.test_node_id))
+            run_node(LF_OpenAIAPI, prompt="Test", timeout=120, node_id=self.test_node_id)
 
         # Verify timeout is passed to aiohttp
         call_args = mock_session.post.call_args
         self.assertEqual(call_args[1]['timeout'], 120)
 
     @patch('aiohttp.ClientSession')
-    @patch('modules.nodes.llm.openai_api.PromptServer')
+    @patch('modules.nodes.llm._proxy.PromptServer')
     @patch('modules.nodes.llm.openai_api.create_ui_logger')
     def test_on_exec_promptserver_proxy_url(self, mock_logger, mock_ps_class, mock_session_class):
         """Test proxy URL construction from PromptServer."""
@@ -315,7 +302,7 @@ class TestOpenAINode(unittest.TestCase):
 
         # Clear OPENAI_PROXY_URL to test PromptServer fallback
         with patch.dict(os.environ, {}, clear=True):
-            asyncio.run(self.node.on_exec(prompt="Test", node_id=self.test_node_id))
+            run_node(LF_OpenAIAPI, prompt="Test", node_id=self.test_node_id)
 
         # Verify correct proxy URL was used
         call_args = mock_session.post.call_args
@@ -323,7 +310,7 @@ class TestOpenAINode(unittest.TestCase):
         self.assertEqual(call_args[0][0], expected_url)
 
     @patch('aiohttp.ClientSession')
-    @patch('modules.nodes.llm.openai_api.PromptServer')
+    @patch('modules.nodes.llm._proxy.PromptServer')
     @patch('modules.nodes.llm.openai_api.create_ui_logger')
     def test_on_exec_dev_env_proxy_url(self, mock_logger, mock_ps_class, mock_session_class):
         """Test proxy URL construction in dev environment."""
@@ -343,12 +330,53 @@ class TestOpenAINode(unittest.TestCase):
         with patch.dict(os.environ, {"DEV_ENV": "1"}):
             mock_ps_class.instance = None  # No PromptServer instance
 
-            asyncio.run(self.node.on_exec(prompt="Test", node_id=self.test_node_id))
+            run_node(LF_OpenAIAPI, prompt="Test", node_id=self.test_node_id)
 
         # Verify dev proxy URL was used
         call_args = mock_session.post.call_args
         expected_url = "http://localhost:8080/lf-nodes/proxy/openai"
         self.assertEqual(call_args[0][0], expected_url)
+
+
+def test_openai_gives_and_sends_text_and_picture(monkeypatch, heard):
+    no_secrets(monkeypatch)
+    monkeypatch.setenv("OPENAI_PROXY_URL", "http://test-proxy.com")
+    monkeypatch.setenv("OPENAI_PROXY_SECRET", "openai-secret")
+    data = {"choices": [{"message": {"content": '```json\n{"name": "è"}\n```'}}]}
+    session = FakeSession(data)
+    image = torch.zeros((1, 2, 2, 3))
+
+    result = run_node(LF_OpenAIAPI, node_id="9", prompt="Hello", image=image, temperature="0.5", max_tokens=12.9,
+                          timeout=None, _test_session=session)
+
+    assert session.sent == [("http://test-proxy.com", {
+        "headers": {"Content-Type": "application/json", "X-LF-Proxy-Secret": "openai-secret"},
+        "json": {"model": "gpt-4", "messages": [
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": build_openai_multimodal_content(image, "Hello")}],
+            "temperature": 0.5, "max_tokens": 12},
+        "timeout": 60,
+    })]
+    answered = {**data, "lf_http_status": 200}
+    assert result[:4] == ('```json\n{"name": "è"}\n```', '{"name": "è"}',
+                          json.dumps(answered, ensure_ascii=False), '{"name": "è"}')
+    assert result[4] is image
+    assert heard == logged("lf-openaiapi", "9", "Sending request...", "Request completed successfully.")
+
+
+@pytest.mark.parametrize("data, answered", [
+    ({"error": "busy"}, {"error": "busy", "lf_http_status": 503}),
+    (["busy"], {"response": ["busy"], "lf_http_status": 503}),
+])
+def test_openai_hands_on_an_error_status_as_an_empty_answer(monkeypatch, heard, data, answered):
+    """It neither raises nor says so in its log."""
+
+    monkeypatch.setenv("OPENAI_PROXY_URL", "http://test-proxy.com")
+
+    result = run_node(LF_OpenAIAPI, prompt="Hello", _test_session=FakeSession(data, 503))
+
+    assert result == ("", "", json.dumps(answered), "", None)
+    assert heard == logged("lf-openaiapi", "1", "Sending request...", "Request completed successfully.")
 
 
 if __name__ == '__main__':

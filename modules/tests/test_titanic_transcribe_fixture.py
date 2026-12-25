@@ -9,6 +9,7 @@ import hashlib
 import pytest
 
 from modules.nodes.speech import speech_transcribe
+from modules.tests.run_node import run_node
 from modules.tests.titanic_specimen import MANIFEST, ROOT, assert_named_values, case as manifest_case, generator
 from modules.tests.titanic_specimen import open_fixtures, single, widgets
 from modules.utils.helpers.speech import models
@@ -39,10 +40,9 @@ def test_specimen_settings_produce_the_case_expectations(monkeypatch):
         return [TRANSCRIBE.LINE] + ["the second line"] * (len(heard) - 1), {"seconds": 0.1}
 
     monkeypatch.setattr(models, "transcribe_many", whisper)
-    monkeypatch.setattr(speech_transcribe, "safe_send_sync", lambda *_args: None)
     controls = single(widgets(721))
     controls["dir"] = str(ROOT / controls["dir"])  # the binding Titanic makes at run time
-    outputs = {"721": speech_transcribe.LF_SpeechTranscribe().on_exec(**controls)}
+    outputs = {"721": run_node(speech_transcribe.LF_SpeechTranscribe, **controls)}
     receipt = outputs["721"]["result"][1]
     assert [each["file"] for each in receipt["recordings"]] == list(TRANSCRIBE.RECORDINGS)
     assert all(2 < each["seconds"] < 4 and each["prosody"]["voiced_fraction"] > 0.3 for each in receipt["recordings"])

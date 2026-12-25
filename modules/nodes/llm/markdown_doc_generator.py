@@ -1,112 +1,54 @@
-import json
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, HEADERS, Input, INT_MAX, get_doc_generator_system
-from ...utils.helpers.api import handle_response
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.allowed_url import endpoint_request
+from ._chat import chat_request, max_tokens_input, seed_input, send_chat, temperature_input, url_input
+from ...utils.constants import HEADERS, Input, get_doc_generator_system
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_MarkdownDocGenerator
-class LF_MarkdownDocGenerator:
+class LF_MarkdownDocGenerator(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "prompt": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "The source file to document."
-                }),
-                "temperature": (Input.FLOAT, {
-                    "max": 1.901,
-                    "min": 0.1,
-                    "step": 0.1,
-                    "round": 0.1,
-                    "default": 0.5,
-                    "tooltip": "Controls the randomness of the generated text. Higher values make the output more random."
-                }),
-                "max_tokens": (Input.INTEGER, {
-                    "max": 8000,
-                    "min": 20,
-                    "step": 10,
-                    "default": 2000,
-                    "tooltip": "Limits the length of the generated text. Adjusting this value can help control the verbosity of the output."
-                }),
-                "seed": (Input.INTEGER, {
-                    "default": 42,
-                    "min": 0,
-                    "max": INT_MAX,
-                    "tooltip": "Determines the starting point for generating random numbers. Setting a specific seed ensures reproducibility of results."
-                }),
-                "url": (Input.STRING, {
-                    "default": "http://localhost:5001/v1/chat/completions",
-                    "tooltip": "URL of the local endpoint for the LLM."
-                }),
-            },
-            "optional": {
-                "extra_context": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "Additional context to guide the LLM (out of scope constants and helpers definitions)."
-                }),
-                "ui_widget" : (Input.LF_CODE, {
-                    "default": ""
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, False, True)
-    OUTPUT_TOOLTIPS = (
-        "Request payload for the markdown generation.",
-        "Response from the markdown generation API.",
-        "Generated markdown content.",
-        "Generated markdown content as a list."
-    )
-    RETURN_NAMES = ("request_json", "response_json", "markdown", "markdown_list")
-    RETURN_TYPES = (Input.JSON, Input.JSON, Input.STRING, Input.STRING)
-
-    def on_exec(self, **kwargs: dict):
-        temperature: float = normalize_list_to_value(kwargs.get("temperature"))
-        max_tokens: int = normalize_list_to_value(kwargs.get("max_tokens"))
-        prompt: str = normalize_list_to_value(kwargs.get("prompt"))
-        seed: int = normalize_list_to_value(kwargs.get("seed"))
-        url: str = normalize_list_to_value(kwargs.get("url"))
-        extra_context: str = normalize_list_to_value(kwargs.get("extra_context", ""))
-
-        request = {
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "seed": seed,
-            "messages": [
-              {
-                "role": "system",
-                "content": get_doc_generator_system(extra_context)
-              },
-              {
-                "role": "user",
-                "content": prompt
-              },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_MarkdownDocGenerator", "Markdown doc. generator", CATEGORY,
+            inputs=[
+                io.String.Input("prompt", default="", multiline=True, tooltip="The source file to document."),
+                temperature_input(0.5),
+                max_tokens_input(2000),
+                seed_input(),
+                url_input("URL of the local endpoint for the LLM."),
+                io.String.Input("extra_context", optional=True, default="", multiline=True,
+                                tooltip="Additional context to guide the LLM (out of scope constants and helpers "
+                                        "definitions)."),
+                ui_widget(Input.LF_CODE, ""),
             ],
-        }
+            outputs=[
+                JSON.Output(display_name="request_json", tooltip="Request payload for the markdown generation."),
+                JSON.Output(display_name="response_json", tooltip="Response from the markdown generation API."),
+                io.String.Output(display_name="markdown", tooltip="Generated markdown content."),
+                io.String.Output(display_name="markdown_list", tooltip="Generated markdown content as a list.",
+                                 is_output_list=True),
+            ],
+        )
 
-        response = endpoint_request("post", url, headers=HEADERS, data=json.dumps(request))
-        response_data = response.json()
-        status_code, _, message = handle_response(response, method="POST")
+    @classmethod
+    def execute(cls, prompt, temperature, max_tokens, seed, url, extra_context="", **_) -> io.NodeOutput:
+        request = chat_request(
+            normalize_list_to_value(temperature),
+            normalize_list_to_value(max_tokens),
+            normalize_list_to_value(seed),
+            get_doc_generator_system(normalize_list_to_value(extra_context)),
+            normalize_list_to_value(prompt),
+        )
 
-        if status_code != 200:
-            message = f"Oops! Documentation generation failed with status code {status_code}."
+        response_data, message = send_chat(
+            normalize_list_to_value(url), request, "Documentation generation", headers=HEADERS,
+        )
 
-        safe_send_sync("markdowndocgenerator", {
-            "value": message,
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": message})
 
-        return (request, response_data, message, [message])
+        return io.NodeOutput(request, response_data, message, [message])
 # endregion
 
 # region Mappings

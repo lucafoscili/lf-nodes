@@ -7,6 +7,8 @@ import pytest
 import requests
 import torch
 
+from modules.tests.run_node import run_node
+from modules.tests.page import heard  # noqa: F401  (fixture)
 from modules.utils.constants import Input
 
 
@@ -110,21 +112,15 @@ def _capture_transport(
     data=None,
     *,
     status_code: int = 200,
-) -> tuple[list[dict], list[tuple]]:
+) -> list[dict]:
     calls: list[dict] = []
-    events: list[tuple] = []
 
     def post(url, **kwargs):
         calls.append({"url": url, **kwargs})
         return Response(_success() if data is None else data, status_code)
 
     monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(
-        chat_module,
-        "safe_send_sync",
-        lambda *args: events.append(args),
-    )
-    return calls, events
+    return calls
 
 
 def test_published_schema_mapping_and_output_contract() -> None:
@@ -139,7 +135,8 @@ def test_published_schema_mapping_and_output_contract() -> None:
                 {
                     "default": (
                         "http://127.0.0.1:1234/v1/chat/completions"
-                    )
+                    ),
+                    "multiline": False,
                 },
             ),
         },
@@ -149,7 +146,7 @@ def test_published_schema_mapping_and_output_contract() -> None:
                 {"default": "", "multiline": True},
             ),
             "image": (Input.IMAGE, {}),
-            "model": (Input.STRING, {"default": ""}),
+            "model": (Input.STRING, {"default": "", "multiline": False}),
             "temperature": (
                 Input.FLOAT,
                 {
@@ -161,8 +158,8 @@ def test_published_schema_mapping_and_output_contract() -> None:
             ),
             "max_tokens": (Input.INTEGER, {"default": 4096, "min": 1}),
             "reasoning": (
-                ["auto", "off", "on"],
-                {"default": "auto"},
+                Input.COMBO,
+                {"default": "auto", "multiselect": False, "options": ["auto", "off", "on"]},
             ),
             "timeout": (Input.INTEGER, {"default": 120, "min": 1}),
             "ui_widget": (Input.LF_CODE, {"default": ""}),
@@ -178,15 +175,15 @@ def test_published_schema_mapping_and_output_contract() -> None:
         "ui_widget",
         "reasoning",
     ]
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {"unique_id": ("UNIQUE_ID",)}
     assert node.CATEGORY == "✨ LF Nodes/LLM"
-    assert node.FUNCTION == "on_exec"
+    assert node.FUNCTION == "EXECUTE_NORMALIZED"
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_TYPES == (Input.STRING, Input.JSON)
-    assert node.RETURN_NAMES == ("text", "response_json")
-    assert node.OUTPUT_IS_LIST == (False, False)
+    assert node.RETURN_TYPES == [Input.STRING, Input.JSON]
+    assert node.RETURN_NAMES == ["text", "response_json"]
+    assert node.OUTPUT_IS_LIST == [False, False]
     assert len(node.OUTPUT_TOOLTIPS) == 2
-    assert not hasattr(node, "OUTPUT_NODE")
+    assert node.OUTPUT_NODE is False
     assert chat_module.NODE_CLASS_MAPPINGS == {
         "LF_LocalChatCompletions": node,
     }
@@ -196,7 +193,7 @@ def test_published_schema_mapping_and_output_contract() -> None:
 
 
 def test_headless_transport_helper_is_exported_without_publishing_node_ui(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, heard,
 ) -> None:
     response_data = _success("Headless answer.")
     calls: list[dict] = []
@@ -206,14 +203,6 @@ def test_headless_transport_helper_is_exported_without_publishing_node_ui(
         return Response(response_data)
 
     monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(
-        chat_module,
-        "safe_send_sync",
-        lambda *_args: pytest.fail(
-            "The transport helper must not publish Comfy UI state."
-        ),
-    )
-
     assert (
         api_module.request_local_chat_completion
         is transport_module.request_local_chat_completion
@@ -225,16 +214,19 @@ def test_headless_transport_helper_is_exported_without_publishing_node_ui(
 
     assert result == ("Headless answer.", response_data)
     assert len(calls) == 1
+    assert heard == [], "the transport helper must not publish Comfy UI state"
 
 
 def test_text_only_request_normalizes_list_wrapped_scalars_and_persists_output(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     answer = "  exact generated prompt\n"
     response_data = _success(answer)
-    calls, events = _capture_transport(monkeypatch, response_data)
+    calls = _capture_transport(monkeypatch, response_data)
 
-    result = chat_module.LF_LocalChatCompletions().on_exec(
+    result = run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt=["  Keep this input exact.  "],
         url=["  http://localhost.test/v1/chat/completions  "],
         system_message=[""],
@@ -269,8 +261,8 @@ def test_text_only_request_normalizes_list_wrapped_scalars_and_persists_output(
         }
     ]
     payload = {"value": answer}
-    assert events == [
-        ("localchatcompletions", payload, [["node-7"]]),
+    assert heard == [
+        ("lf-localchatcompletions", {**payload, "node": "node-7"}),
     ]
     assert result == {
         "ui": {"lf_output": [payload]},
@@ -289,9 +281,10 @@ def test_one_reference_image_is_sent_before_the_exact_prompt(
         return ["only-frame"]
 
     monkeypatch.setattr(multimodal_module, "tensor_to_base64", encode)
-    calls, _ = _capture_transport(monkeypatch)
+    calls = _capture_transport(monkeypatch)
 
-    chat_module.LF_LocalChatCompletions().on_exec(
+    run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Describe the reference.",
         url="http://localhost.test/v1/chat/completions",
         image=image,
@@ -326,9 +319,10 @@ def test_every_nested_heterogeneous_reference_is_sent_in_source_order(
         return [f"frame-{index}" for index in range(len(images))]
 
     monkeypatch.setattr(multimodal_module, "tensor_to_base64", encode)
-    calls, _ = _capture_transport(monkeypatch)
+    calls = _capture_transport(monkeypatch)
 
-    result = chat_module.LF_LocalChatCompletions().on_exec(
+    result = run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt=["Use all references."],
         url=["http://localhost.test/v1/chat/completions"],
         image=[[first_batch], [third]],
@@ -363,9 +357,10 @@ def test_every_nested_heterogeneous_reference_is_sent_in_source_order(
 def test_nonempty_system_message_and_model_are_included_verbatim(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls, _ = _capture_transport(monkeypatch)
+    calls = _capture_transport(monkeypatch)
 
-    chat_module.LF_LocalChatCompletions().on_exec(
+    run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Write it.",
         url="http://localhost.test/v1/chat/completions",
         system_message="  Follow the supplied format exactly.  ",
@@ -388,6 +383,7 @@ def test_nonempty_system_message_and_model_are_included_verbatim(
 
 def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     image = torch.stack(
         (
@@ -402,7 +398,7 @@ def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
     )
     answer = "  exact native answer\n"
     response_data = _native_success(answer)
-    calls, events = _capture_transport(monkeypatch, response_data)
+    calls = _capture_transport(monkeypatch, response_data)
     monkeypatch.setattr(
         requests,
         "get",
@@ -411,7 +407,8 @@ def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
         ),
     )
 
-    result = chat_module.LF_LocalChatCompletions().on_exec(
+    result = run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Describe the reference.",
         url="http://localhost.test/proxy/api/v1/chat/",
         system_message="Use the schema.",
@@ -459,7 +456,7 @@ def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
         }
     ]
     payload = {"value": answer}
-    assert events == [("localchatcompletions", payload, "native-node")]
+    assert heard == [("lf-localchatcompletions", {**payload, "node": "native-node"})]
     assert result == {
         "ui": {"lf_output": [payload]},
         "result": (answer, response_data),
@@ -471,9 +468,9 @@ def test_lm_studio_native_request_uses_supported_vision_and_reasoning_contract(
 
 def test_blank_native_model_resolves_the_sole_loaded_llm_instance(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     operations: list[dict] = []
-    events: list[tuple] = []
 
     def get(url, **kwargs):
         operations.append({"method": "GET", "url": url, **kwargs})
@@ -485,13 +482,8 @@ def test_blank_native_model_resolves_the_sole_loaded_llm_instance(
 
     monkeypatch.setattr(requests, "get", get)
     monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(
-        chat_module,
-        "safe_send_sync",
-        lambda *args: events.append(args),
-    )
-
-    result = chat_module.LF_LocalChatCompletions().on_exec(
+    result = run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Prompt",
         url="http://localhost.test/proxy/api/v1/chat/?token=test",
         model="  ",
@@ -527,8 +519,8 @@ def test_blank_native_model_resolves_the_sole_loaded_llm_instance(
         },
     ]
     payload = {"value": "A generated prompt."}
-    assert events == [
-        ("localchatcompletions", payload, "auto-model-node")
+    assert heard == [
+        ("lf-localchatcompletions", {**payload, "node": "auto-model-node"})
     ]
     assert result == {
         "ui": {"lf_output": [payload]},
@@ -564,7 +556,8 @@ def test_blank_native_model_requires_exactly_one_loaded_llm(
     )
 
     with pytest.raises(ValueError, match=message):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/api/v1/chat",
             model="",
@@ -607,7 +600,8 @@ def test_blank_native_model_rejects_malformed_model_lookup(
     )
 
     with pytest.raises(ValueError, match=message):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/api/v1/chat",
             model="",
@@ -634,7 +628,8 @@ def test_blank_native_model_surfaces_model_lookup_http_error(
     )
 
     with pytest.raises(ValueError) as raised:
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/api/v1/chat",
             model="",
@@ -665,7 +660,8 @@ def test_blank_native_model_surfaces_model_lookup_transport_error(
     )
 
     with pytest.raises(ValueError, match="model lookup failed"):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/api/v1/chat",
             model="",
@@ -675,9 +671,10 @@ def test_blank_native_model_surfaces_model_lookup_transport_error(
 def test_lm_studio_native_auto_omits_reasoning_override_and_empty_system(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls, _ = _capture_transport(monkeypatch, _native_success())
+    calls = _capture_transport(monkeypatch, _native_success())
 
-    chat_module.LF_LocalChatCompletions().on_exec(
+    run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Prompt",
         url="http://localhost.test/api/v1/chat",
         model="local-model",
@@ -730,7 +727,8 @@ def test_native_only_controls_fail_before_transport(
     monkeypatch.setattr(requests, "post", unexpected_post)
 
     with pytest.raises((TypeError, ValueError), match=message):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             **kwargs,
         )
@@ -738,35 +736,39 @@ def test_native_only_controls_fail_before_transport(
 
 def test_native_response_without_final_message_is_rejected(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     response_data = {
         "output": [{"type": "reasoning", "content": "No answer yet."}],
         "stats": {"reasoning_output_tokens": 10},
     }
-    _, events = _capture_transport(monkeypatch, response_data)
+    _capture_transport(monkeypatch, response_data)
 
     with pytest.raises(ValueError, match="no answer text"):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/api/v1/chat",
             model="local-model",
             reasoning="off",
         )
 
-    assert events == []
+    assert heard == []
 
 
 def test_native_reasoning_rejection_surfaces_provider_error_without_retry(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
-    calls, events = _capture_transport(
+    calls = _capture_transport(
         monkeypatch,
         {"error": {"message": "Reasoning option off is unsupported."}},
         status_code=400,
     )
 
     with pytest.raises(ValueError, match="Reasoning option off is unsupported"):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/api/v1/chat",
             model="local-model",
@@ -775,7 +777,7 @@ def test_native_reasoning_rejection_surfaces_provider_error_without_retry(
 
     assert len(calls) == 1
     assert calls[0]["json"]["reasoning"] == "off"
-    assert events == []
+    assert heard == []
 
 
 def test_relative_endpoint_uses_the_resolver_and_proxy_transport_boundary(
@@ -805,9 +807,10 @@ def test_relative_endpoint_uses_the_resolver_and_proxy_transport_boundary(
         "local_proxy_request_options",
         options,
     )
-    calls, _ = _capture_transport(monkeypatch)
+    calls = _capture_transport(monkeypatch)
 
-    result = chat_module.LF_LocalChatCompletions().on_exec(
+    result = run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Prompt",
         url="/lf-nodes/proxy/local",
     )
@@ -858,7 +861,7 @@ def test_invalid_input_fails_before_transport(
     monkeypatch.setattr(requests, "post", unexpected_post)
 
     with pytest.raises(ValueError, match=message):
-        chat_module.LF_LocalChatCompletions().on_exec(**kwargs)
+        run_node(chat_module.LF_LocalChatCompletions, **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -941,7 +944,7 @@ def test_numeric_inputs_are_validated_before_transport(
     }
 
     with pytest.raises(ValueError) as raised:
-        chat_module.LF_LocalChatCompletions().on_exec(**kwargs)
+        run_node(chat_module.LF_LocalChatCompletions, **kwargs)
 
     assert str(raised.value) == message
 
@@ -949,9 +952,10 @@ def test_numeric_inputs_are_validated_before_transport(
 def test_numeric_inputs_accept_published_boundaries_and_exact_integers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls, _ = _capture_transport(monkeypatch)
+    calls = _capture_transport(monkeypatch)
 
-    chat_module.LF_LocalChatCompletions().on_exec(
+    run_node(
+        chat_module.LF_LocalChatCompletions,
         prompt="Prompt",
         url="http://localhost.test/v1/chat/completions",
         temperature=2,
@@ -968,15 +972,17 @@ def test_numeric_inputs_accept_published_boundaries_and_exact_integers(
 def test_http_errors_fail_without_publishing_success(
     monkeypatch: pytest.MonkeyPatch,
     status_code: int,
+    heard,
 ) -> None:
-    calls, events = _capture_transport(
+    calls = _capture_transport(
         monkeypatch,
         {"error": "provider detail"},
         status_code=status_code,
     )
 
     with pytest.raises(ValueError) as raised:
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
@@ -986,21 +992,23 @@ def test_http_errors_fail_without_publishing_success(
         f"{status_code}. Provider said: provider detail"
     )
     assert len(calls) == 1
-    assert events == []
+    assert heard == []
 
 
 def test_openai_error_envelope_is_bounded_and_surfaced(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     provider_message = "No models loaded. " + ("x" * 600)
-    _, events = _capture_transport(
+    _capture_transport(
         monkeypatch,
         {"error": {"message": provider_message}},
         status_code=400,
     )
 
     with pytest.raises(ValueError) as raised:
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
@@ -1014,20 +1022,22 @@ def test_openai_error_envelope_is_bounded_and_surfaced(
     assert len(message.removeprefix(
         "Local chat-completions request failed with HTTP status 400. Provider said: "
     )) == transport_module._MAX_UPSTREAM_ERROR_CHARS
-    assert events == []
+    assert heard == []
 
 
 def test_non_json_http_error_keeps_stable_status_message(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
-    _, events = _capture_transport(
+    _capture_transport(
         monkeypatch,
         ValueError("not json"),
         status_code=502,
     )
 
     with pytest.raises(ValueError) as raised:
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
@@ -1035,38 +1045,42 @@ def test_non_json_http_error_keeps_stable_status_message(
     assert str(raised.value) == (
         "Local chat-completions request failed with HTTP status 502."
     )
-    assert events == []
+    assert heard == []
 
 
 def test_non_json_response_fails_without_publishing_success(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
-    _, events = _capture_transport(
+    _capture_transport(
         monkeypatch,
         ValueError("not json"),
     )
 
     with pytest.raises(ValueError, match="not valid JSON"):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
 
-    assert events == []
+    assert heard == []
 
 
 def test_non_object_json_response_fails_without_publishing_success(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
-    _, events = _capture_transport(monkeypatch, ["not", "an", "object"])
+    _capture_transport(monkeypatch, ["not", "an", "object"])
 
     with pytest.raises(ValueError, match="must be a JSON object"):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
 
-    assert events == []
+    assert heard == []
 
 
 @pytest.mark.parametrize(
@@ -1100,40 +1114,36 @@ def test_missing_answer_text_fails_without_publishing_success(
     monkeypatch: pytest.MonkeyPatch,
     data: dict,
     message: str,
+    heard,
 ) -> None:
-    _, events = _capture_transport(monkeypatch, data)
+    _capture_transport(monkeypatch, data)
 
     with pytest.raises(ValueError, match=message):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
 
-    assert events == []
+    assert heard == []
 
 
 def test_transport_error_is_stable_and_does_not_publish_success(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
-    events: list[tuple] = []
-
     def fail(*_args, **_kwargs):
         raise requests.ConnectionError("provider-specific detail")
 
     monkeypatch.setattr(requests, "post", fail)
-    monkeypatch.setattr(
-        chat_module,
-        "safe_send_sync",
-        lambda *args: events.append(args),
-    )
-
     with pytest.raises(
         ValueError,
         match="whether the local model server is running",
     ):
-        chat_module.LF_LocalChatCompletions().on_exec(
+        run_node(
+            chat_module.LF_LocalChatCompletions,
             prompt="Prompt",
             url="http://localhost.test/v1/chat/completions",
         )
 
-    assert events == []
+    assert heard == []

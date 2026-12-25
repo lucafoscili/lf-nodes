@@ -1,12 +1,15 @@
 """Text to speech in a cloned or designed voice (OmniVoice): a reference recording and its transcript give the voice
 to clone; without one, a few attributes describe the voice to design."""
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ._inputs import REVISION_TOOLTIP, pinned_model
+from ...utils.constants import Input
 from ...utils.helpers.speech import models
-from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.speech.audio import mono, seconds, to_audio
 from ...utils.helpers.ui import cache_generated_audio
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 RECEIPT_SCHEMA = "lf.voice_clone_speech.receipt.v1"
 # The decoding's schedule, at the model's own default: (default, lowest, highest, step, tooltip). Its sampling
@@ -18,57 +21,49 @@ DECODING = {
 }
 
 
-class LF_VoiceCloneSpeech:
+class LF_VoiceCloneSpeech(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        speakers = list(models.SPEAKERS)
-        return {
-            "required": {
-                "text": (Input.STRING, {"multiline": True, "default": "",
-                                        "tooltip": "What the voice says."}),
-                "model": (speakers, {"default": speakers[0], "tooltip": "The text-to-speech model."}),
-                "revision": (Input.STRING, {"default": models.SPEAKERS[speakers[0]],
-                                            "tooltip": "The model repository's commit, fetched once into the Hugging Face cache."}),
-                "language": (Input.STRING, {"default": "English",
-                                            "tooltip": "The text's language (a name or a code); empty lets the model guess."}),
-                "seed": (Input.INTEGER, {"default": 0, "min": 0, "max": 2**32 - 1}),
-                "num_step": (Input.INTEGER, {"default": 32, "min": 4, "max": 128,
-                                             "tooltip": "Iterative decoding steps."}),
-                "guidance_scale": (Input.FLOAT, {"default": 2.0, "min": 0.0, "max": 10.0, "step": 0.1,
-                                                 "tooltip": "Classifier-free guidance toward the text and the voice."}),
-                "speed": (Input.FLOAT, {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.05,
-                                        "tooltip": "Speaking rate; 0 lets the model estimate it from the text."}),
-            },
-            "optional": {
-                "reference_audio": (Input.AUDIO, {"tooltip": "One recording of the voice to clone (a few seconds)."}),
-                "reference_text": (Input.STRING, {"multiline": True, "default": "",
-                                                  "tooltip": "Exactly what the reference recording says."}),
-                "voice_design": (Input.STRING, {"default": "",
-                                                "tooltip": "Without a reference: comma-separated attributes of the voice "
-                                                           "to design (male, elderly, high pitch, american accent...)."}),
-                **{name: (Input.FLOAT, {"default": default, "min": low, "max": high, "step": step, "tooltip": tip})
-                   for name, (default, low, high, step, tip) in DECODING.items()},
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_VoiceCloneSpeech", "Voice clone speech", CATEGORY,
+            inputs=[
+                io.String.Input("text", multiline=True, default="", tooltip="What the voice says."),
+                *pinned_model("model", "revision", models.SPEAKERS, "The text-to-speech model.", REVISION_TOOLTIP),
+                io.String.Input("language", default="English",
+                                tooltip="The text's language (a name or a code); empty lets the model guess."),
+                io.Int.Input("seed", default=0, min=0, max=2**32 - 1),
+                io.Int.Input("num_step", default=32, min=4, max=128, tooltip="Iterative decoding steps."),
+                io.Float.Input("guidance_scale", default=2.0, min=0.0, max=10.0, step=0.1,
+                               tooltip="Classifier-free guidance toward the text and the voice."),
+                io.Float.Input("speed", default=0.0, min=0.0, max=3.0, step=0.05,
+                               tooltip="Speaking rate; 0 lets the model estimate it from the text."),
+                io.Audio.Input("reference_audio", optional=True,
+                               tooltip="One recording of the voice to clone (a few seconds)."),
+                io.String.Input("reference_text", optional=True, multiline=True, default="",
+                                tooltip="Exactly what the reference recording says."),
+                io.String.Input("voice_design", optional=True, default="",
+                                tooltip="Without a reference: comma-separated attributes of the voice to design (male, "
+                                        "elderly, high pitch, american accent...)."),
+                *(io.Float.Input(name, optional=True, default=default, min=low, max=high, step=step, tooltip=tip)
+                  for name, (default, low, high, step, tip) in DECODING.items()),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Audio.Output(display_name="audio", tooltip="The speech, mono at the model's rate."),
+                JSON.Output(display_name="receipt",
+                            tooltip="What made it: model and revision, the mode (clone or design), the seed and "
+                                    "settings, lengths and timings."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = (Input.AUDIO, Input.JSON)
-    RETURN_NAMES = ("audio", "receipt")
-    OUTPUT_TOOLTIPS = (
-        "The speech, mono at the model's rate.",
-        "What made it: model and revision, the mode (clone or design), the seed and settings, lengths and timings.",
-    )
-
-    def on_exec(self, text, model, revision, language, seed, num_step, guidance_scale, speed,
-                reference_audio=None, reference_text="", voice_design="", **kwargs):
+    @classmethod
+    def execute(cls, text, model, revision, language, seed, num_step, guidance_scale, speed,
+                reference_audio=None, reference_text="", voice_design="", **others) -> io.NodeOutput:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("text is empty: there is nothing to say.")
         decoding = {}
         for name, (default, low, high, _, _) in DECODING.items():
-            value = float(default if kwargs.get(name) is None else kwargs[name])
+            value = float(default if others.get(name) is None else others[name])
             if not low <= value <= high:
                 raise ValueError(f"{name} must be from {low} to {high}, not {value}.")
             decoding[name] = value
@@ -98,8 +93,7 @@ class LF_VoiceCloneSpeech:
             "seconds": seconds(audio["waveform"], rate), **timings,
         }
         payload = {"audio": [cache_generated_audio(audio, label=text.strip())], "receipt": receipt}
-        safe_send_sync("voiceclonespeech", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (audio, receipt)}
+        return io.NodeOutput(audio, receipt, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_VoiceCloneSpeech": LF_VoiceCloneSpeech}

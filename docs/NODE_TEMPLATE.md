@@ -137,6 +137,7 @@ own. `compare HEAD` says nothing and `check` says that the node keeps its word.
 | `"forceInput": True`, `"lazy": True`, `"image_upload": True` | `force_input=True`, `lazy=True`, `upload=io.UploadType.image` |
 | `(Input.JSON, {"default": {}})`, any type of ours | `JSON.Input("data", extra_dict={"default": {}})` (`modules/utils/node.py`), `io.Custom(Input.TAGGER).Input("tagger")` |
 | an option the new call has no word for (`"lf_id_kind"`, or `"forceInput"` on a type of ours) | `extra_dict={"lf_id_kind": "scene", "forceInput": True}` |
+| `"advanced": True` | `advanced(io.Int.Input(...))` (`modules/utils/node.py`): a word newer than ComfyUI 0.3.48, the oldest the pack loads in, stops the node there |
 | `ANY` | `io.AnyType` |
 | `RETURN_TYPES`, `RETURN_NAMES`, `OUTPUT_TOOLTIPS`, `OUTPUT_IS_LIST` | `io.Image.Output(display_name=..., tooltip=..., is_output_list=...)`, one for each |
 | a list of choices standing as a type in `RETURN_TYPES` | `choice_output("combo", cls.initial_list, tooltip=...)`, given that very list |

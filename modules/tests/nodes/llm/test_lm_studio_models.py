@@ -7,9 +7,11 @@ import pytest
 import requests
 
 from modules.utils.constants import Input
+from modules.tests.run_node import run_node
 
 
-nodes = importlib.import_module("modules.nodes.llm.lm_studio_models")
+load = importlib.import_module("modules.nodes.llm.lms_load_model")
+unload = importlib.import_module("modules.nodes.llm.lms_unload_model")
 api = importlib.import_module("modules.utils.helpers.api.lm_studio_lifecycle")
 auth = importlib.import_module("modules.utils.helpers.api.lm_studio_auth")
 URL = "http://localhost.test:1234/api/v1/chat"
@@ -57,17 +59,13 @@ def transport(monkeypatch):
 
 
 def test_public_schema_native_widgets_scalar_outputs_and_cache():
-    assert nodes.NODE_CLASS_MAPPINGS == {
-        "LF_LMSLoadModel": nodes.LF_LMSLoadModel,
-        "LF_LMSUnloadModel": nodes.LF_LMSUnloadModel,
-    }
-    assert nodes.NODE_DISPLAY_NAME_MAPPINGS == {
-        "LF_LMSLoadModel": "LMS Load Model",
-        "LF_LMSUnloadModel": "LMS Unload Model",
-    }
+    assert load.NODE_CLASS_MAPPINGS == {"LF_LMSLoadModel": load.LF_LMSLoadModel}
+    assert unload.NODE_CLASS_MAPPINGS == {"LF_LMSUnloadModel": unload.LF_LMSUnloadModel}
+    assert load.NODE_DISPLAY_NAME_MAPPINGS == {"LF_LMSLoadModel": "LMS Load Model"}
+    assert unload.NODE_DISPLAY_NAME_MAPPINGS == {"LF_LMSUnloadModel": "LMS Unload Model"}
     for node, required, output in (
-        (nodes.LF_LMSLoadModel, ["model", "url"], "instance_id"),
-        (nodes.LF_LMSUnloadModel, ["prompt", "instance_id", "url"], "prompt"),
+        (load.LF_LMSLoadModel, ["model", "url"], "instance_id"),
+        (unload.LF_LMSUnloadModel, ["prompt", "instance_id", "url"], "prompt"),
     ):
         schema = node.INPUT_TYPES()
         assert list(schema["required"]) == required
@@ -76,14 +74,14 @@ def test_public_schema_native_widgets_scalar_outputs_and_cache():
         assert schema["required"]["url"][1]["default"] == "http://127.0.0.1:1234/api/v1/chat"
         assert schema["optional"]["timeout"] == (Input.INTEGER, {"default": 120, "min": 1})
         assert node.INPUT_IS_LIST is True
-        assert node.RETURN_TYPES == (Input.STRING,)
-        assert node.RETURN_NAMES == (output,)
-        assert node.OUTPUT_IS_LIST == (False,)
+        assert node.RETURN_TYPES == [Input.STRING]
+        assert node.RETURN_NAMES == [output]
+        assert node.OUTPUT_IS_LIST == [False]
         assert len(node.OUTPUT_TOOLTIPS) == 1
         assert not getattr(node, "OUTPUT_NODE", False)
-        assert math.isnan(node.IS_CHANGED())
-        assert node.IS_CHANGED() != node.IS_CHANGED()
-    assert nodes.LF_LMSUnloadModel.INPUT_TYPES()["required"]["prompt"][1]["forceInput"]
+        assert math.isnan(node.fingerprint_inputs())
+        assert node.fingerprint_inputs() != node.fingerprint_inputs()
+    assert unload.LF_LMSUnloadModel.INPUT_TYPES()["required"]["prompt"][1]["forceInput"]
 
 
 def test_load_requests_exact_downloaded_key_and_returns_instance(transport):
@@ -92,7 +90,7 @@ def test_load_requests_exact_downloaded_key_and_returns_instance(transport):
         Response(inventory()),
         Response({"type": "llm", "status": "loaded", "instance_id": "my-instance-2"}),
     ])
-    assert nodes.LF_LMSLoadModel().on_exec(["my/model"], [URL], [90]) == ("my-instance-2",)
+    assert run_node(load.LF_LMSLoadModel, model=["my/model"], url=[URL], timeout=[90]) == ("my-instance-2",)
     assert calls == [
         ("GET", MODELS, {"timeout": 90, "headers": {"Content-Type": "application/json"}, "allow_redirects": False}),
         ("POST", MODELS + "/load", {"timeout": 90, "headers": {"Content-Type": "application/json"}, "allow_redirects": False, "json": {"model": "my/model"}}),
@@ -102,7 +100,7 @@ def test_load_requests_exact_downloaded_key_and_returns_instance(transport):
 def test_load_reuses_only_exact_models_sole_instance(transport):
     calls, replies = transport
     replies.append(Response(inventory("my-instance")))
-    assert nodes.LF_LMSLoadModel().on_exec("my/model", URL) == ("my-instance",)
+    assert run_node(load.LF_LMSLoadModel, model="my/model", url=URL) == ("my-instance",)
     assert len(calls) == 1
 
 
@@ -123,7 +121,7 @@ def test_unload_passes_prompt_only_after_exact_instance_confirmation(transport):
     calls, replies = transport
     replies.extend([Response(inventory("my-instance")), Response({"instance_id": "my-instance"})])
     prompt = "  Exact generated prompt.\n"
-    assert nodes.LF_LMSUnloadModel().on_exec([prompt], ["my-instance"], [URL]) == (prompt,)
+    assert run_node(unload.LF_LMSUnloadModel, prompt=[prompt], instance_id=["my-instance"], url=[URL]) == (prompt,)
     assert len(calls) == 2
     assert calls[1][1] == MODELS + "/unload"
     assert calls[1][2]["json"] == {"instance_id": "my-instance"}
@@ -132,7 +130,7 @@ def test_unload_passes_prompt_only_after_exact_instance_confirmation(transport):
 def test_unload_already_absent_instance_is_idempotent(transport):
     calls, replies = transport
     replies.append(Response(inventory()))
-    assert nodes.LF_LMSUnloadModel().on_exec("prompt", "my-instance", URL) == ("prompt",)
+    assert run_node(unload.LF_LMSUnloadModel, prompt="prompt", instance_id="my-instance", url=URL) == ("prompt",)
     assert len(calls) == 1
 
 
@@ -147,7 +145,7 @@ def test_unload_errors_block_prompt_output(transport, response, match):
     calls, replies = transport
     replies.extend([Response(inventory("my-instance")), response])
     with pytest.raises(ValueError, match=match):
-        nodes.LF_LMSUnloadModel().on_exec("prompt", "my-instance", URL)
+        run_node(unload.LF_LMSUnloadModel, prompt="prompt", instance_id="my-instance", url=URL)
     assert len(calls) == 2
 
 
@@ -177,7 +175,7 @@ def test_unload_validates_all_scalar_inputs_before_http(transport, name, value):
     kwargs = {"prompt": ["one"], "instance_id": ["my-instance"], "url": [URL], "timeout": [120]}
     kwargs[name] = value
     with pytest.raises(ValueError):
-        nodes.LF_LMSUnloadModel().on_exec(**kwargs)
+        run_node(unload.LF_LMSUnloadModel, **kwargs)
     assert calls == []
 
 
@@ -210,11 +208,9 @@ def test_repeated_queued_runs_recheck_residency_and_reload_after_unload(transpor
             Response(inventory("mine")),
             Response({"instance_id": "mine"}),
         ])
-    loader = nodes.LF_LMSLoadModel()
-    unloader = nodes.LF_LMSUnloadModel()
     for _ in range(2):
-        instance_id, = loader.on_exec("my/model", URL)
-        assert unloader.on_exec("done", instance_id, URL) == ("done",)
+        instance_id, = run_node(load.LF_LMSLoadModel, model="my/model", url=URL)
+        assert run_node(unload.LF_LMSUnloadModel, prompt="done", instance_id=instance_id, url=URL) == ("done",)
     assert [url for method, url, _ in calls if method == "POST"] == [
         MODELS + "/load", MODELS + "/unload", MODELS + "/load", MODELS + "/unload",
     ]

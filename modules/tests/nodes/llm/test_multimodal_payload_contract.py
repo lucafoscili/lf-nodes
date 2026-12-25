@@ -7,6 +7,9 @@ import json
 import pytest
 import torch
 
+from modules.tests.run_node import run_node
+
+
 
 multimodal_module = importlib.import_module(
     "modules.utils.helpers.api.build_multimodal_content"
@@ -24,7 +27,7 @@ class _Response:
         return {"choices": [{"message": {"content": "ok"}}]}
 
 
-def _capture_request(monkeypatch: pytest.MonkeyPatch, node_module) -> list[dict]:
+def _capture_request(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     calls: list[dict] = []
 
     def post(url, *, headers, data, allow_redirects):
@@ -33,7 +36,6 @@ def _capture_request(monkeypatch: pytest.MonkeyPatch, node_module) -> list[dict]
         return _Response()
 
     monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(node_module, "safe_send_sync", lambda *_args, **_kwargs: None)
     return calls
 
 
@@ -131,9 +133,10 @@ def test_image_classifier_payload_keeps_first_image_from_nested_batch(
 
     monkeypatch.setattr(multimodal_module, "tensor_to_base64", encode)
     monkeypatch.setattr(classifier_module, "resolve_api_url", lambda url: url)
-    calls = _capture_request(monkeypatch, classifier_module)
+    calls = _capture_request(monkeypatch)
 
-    result = classifier_module.LF_ImageClassifier().on_exec(
+    result = run_node(
+        classifier_module.LF_ImageClassifier,
         image=[batch],
         temperature=[0.2],
         max_tokens=[64],
@@ -141,7 +144,7 @@ def test_image_classifier_payload_keeps_first_image_from_nested_batch(
         seed=[7],
         url=["http://localhost.test/v1/chat/completions"],
         character_bio=[""],
-        node_id=["classifier-node"],
+        node_id="classifier-node",
     )
 
     assert len(encoded) == 1
@@ -172,9 +175,10 @@ def test_character_impersonator_payload_keeps_first_image_from_nested_batch(
         return "first-frame"
 
     monkeypatch.setattr(multimodal_module, "tensor_to_base64", encode)
-    calls = _capture_request(monkeypatch, impersonator_module)
+    calls = _capture_request(monkeypatch)
 
-    result = impersonator_module.LF_CharacterImpersonator().on_exec(
+    result = run_node(
+        impersonator_module.LF_CharacterImpersonator,
         image=[batch],
         temperature=[0.2],
         max_tokens=[64],
@@ -182,7 +186,7 @@ def test_character_impersonator_payload_keeps_first_image_from_nested_batch(
         seed=[7],
         character_bio=["A fictional character."],
         url=["http://localhost.test/v1/chat/completions"],
-        node_id=["impersonator-node"],
+        node_id="impersonator-node",
     )
 
     assert len(encoded) == 1

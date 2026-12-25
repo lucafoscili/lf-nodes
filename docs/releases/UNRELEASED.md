@@ -31,6 +31,9 @@ Changes after [LF Nodes 5.5.0](5.5.0.md).
 - Checkpoint, Diffusion model and VAE selector run once for an unchanged graph
   sent over the API without their widget's value, as they do from the page. They
   ran again each time.
+- LLM <-> Character and Markdown doc. generator stop with the reason when their
+  request fails. They handed on "Whoops! Request failed with status code 404
+  ..." as their answer, which could go on to be a picture's prompt.
 - Set value in JSON works on a copy. It wrote into the document it was handed,
   so another node reading the same document saw the change.
 - Settings of older files: a workflow saved before ComfyUI wrote widget names

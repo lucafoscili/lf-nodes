@@ -2,51 +2,51 @@
 the word error rate of what Whisper hears against the text it should say; and how the recording moves, its pitch and
 loudness ranges (its prosody, in the receipt)."""
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ._inputs import heard_language, pinned_model, recognizer
+from ...utils.constants import Input
 from ...utils.helpers.speech import models, prosody
 from ...utils.helpers.speech.audio import mono, seconds
 from ...utils.helpers.speech.text import word_error_rate
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 RECEIPT_SCHEMA = "lf.speech_match.receipt.v1"
 
 
-class LF_SpeechMatch:
+class LF_SpeechMatch(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        encoders, recognizers = list(models.SPEAKER_ENCODERS), list(models.RECOGNIZERS)
-        return {
-            "required": {
-                "audio": (Input.AUDIO, {"tooltip": "The recording to measure."}),
-                "reference_audio": (Input.AUDIO, {"tooltip": "A recording of the voice it should be."}),
-                "expected_text": (Input.STRING, {"multiline": True, "default": "",
-                                                 "tooltip": "What the recording should say."}),
-                "language": (Input.STRING, {"default": "english",
-                                            "tooltip": "The language Whisper transcribes; empty lets it detect one."}),
-                "speaker_model": (encoders, {"default": encoders[0], "tooltip": "The speaker embedding model."}),
-                "speaker_revision": (Input.STRING, {"default": models.SPEAKER_ENCODERS[encoders[0]]}),
-                "asr_model": (recognizers, {"default": recognizers[0], "tooltip": "The speech recognition model."}),
-                "asr_revision": (Input.STRING, {"default": models.RECOGNIZERS[recognizers[0]]}),
-            },
-            "optional": {"ui_widget": (Input.LF_TREE, {"default": {}})},
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SpeechMatch", "Speech match", CATEGORY,
+            inputs=[
+                io.Audio.Input("audio", tooltip="The recording to measure."),
+                io.Audio.Input("reference_audio", tooltip="A recording of the voice it should be."),
+                io.String.Input("expected_text", multiline=True, default="", tooltip="What the recording should say."),
+                heard_language(),
+                *pinned_model("speaker_model", "speaker_revision", models.SPEAKER_ENCODERS,
+                              "The speaker embedding model."),
+                *recognizer(),
+                ui_widget(Input.LF_TREE),
+            ],
+            outputs=[
+                io.Float.Output(display_name="speaker_similarity",
+                                tooltip="Cosine of the two recordings' speaker embeddings: 1 is the same voice."),
+                io.String.Output(display_name="transcript", tooltip="What the speech recognition model heard."),
+                io.Float.Output(display_name="word_error_rate",
+                                tooltip="Word edits from the expected text to the transcript, per expected word: 0 is "
+                                        "every word said."),
+                JSON.Output(display_name="receipt",
+                            tooltip="Both measures with the models, revisions, lengths and timings that made them, and "
+                                    "the recording's prosody: its pitch median, range and spread, its loudness range "
+                                    "and its voiced share."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = (Input.FLOAT, Input.STRING, Input.FLOAT, Input.JSON)
-    RETURN_NAMES = ("speaker_similarity", "transcript", "word_error_rate", "receipt")
-    OUTPUT_TOOLTIPS = (
-        "Cosine of the two recordings' speaker embeddings: 1 is the same voice.",
-        "What the speech recognition model heard.",
-        "Word edits from the expected text to the transcript, per expected word: 0 is every word said.",
-        "Both measures with the models, revisions, lengths and timings that made them, and the recording's prosody: "
-        "its pitch median, range and spread, its loudness range and its voiced share.",
-    )
-
-    def on_exec(self, audio, reference_audio, expected_text, language, speaker_model, speaker_revision, asr_model,
-                asr_revision, **kwargs):
+    @classmethod
+    def execute(cls, audio, reference_audio, expected_text, language, speaker_model, speaker_revision, asr_model,
+                asr_revision, **_) -> io.NodeOutput:
         if not isinstance(expected_text, str) or not expected_text.strip():
             raise ValueError("expected_text is empty: there is no text to measure the recording against.")
         prosody.require()
@@ -70,8 +70,7 @@ class LF_SpeechMatch:
         }
         payload = {"receipt": receipt, "dataset": {"nodes": [{"id": str(index), "value": line}
                                                              for index, line in enumerate(_lines(receipt))]}}
-        safe_send_sync("speechmatch", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (similarity, transcript, error_rate, receipt)}
+        return io.NodeOutput(similarity, transcript, error_rate, receipt, ui=show(cls, payload))
 
 
 def _lines(receipt: dict) -> list[str]:

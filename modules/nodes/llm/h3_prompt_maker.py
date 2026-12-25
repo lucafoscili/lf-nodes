@@ -7,19 +7,22 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ._lm_studio import LM_STUDIO_CHAT_URL
+from ...utils.constants import Input
 from ...utils.helpers.api import (
     request_local_chat_completion,
     resolve_loaded_lm_studio_llm,
 )
-from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.logic import normalize_input_image
 from ...utils.helpers.llm.h3_prompt import (
     H3_PROMPT_MODES,
     build_authoring_system,
     build_authoring_user,
 )
+from ...utils.node import JSON, advanced, lf_schema, show, tell, ui_widget
 
 
 _T = TypeVar("_T")
@@ -66,16 +69,8 @@ def _run_stage(stage: str, operation: Callable[[], _T]) -> _T:
         raise ValueError(f"{stage} stage failed: {error}") from error
 
 
-def _publish_progress(node_id: Any, stage: str) -> None:
-    safe_send_sync(
-        "h3promptmaker",
-        {
-            "status": "running",
-            "stage": stage,
-            "value": _PROGRESS_MESSAGES[stage],
-        },
-        node_id,
-    )
+def _publish_progress(node: type[io.ComfyNode], stage: str) -> None:
+    tell(node, {"status": "running", "stage": stage, "value": _PROGRESS_MESSAGES[stage]})
 
 
 def _validated_inputs(kwargs: dict[str, Any]) -> tuple[
@@ -205,148 +200,104 @@ def _reasoning_modes(profile: str) -> tuple[str, str]:
 
 
 # region LF_H3PromptMaker
-class LF_H3PromptMaker:
+class LF_H3PromptMaker(io.ComfyNode):
     """Turn a short idea and ordered references into a reviewed H3 prompt."""
 
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "intent": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "multiline": True,
-                        "tooltip": (
-                            "A short idea is enough, e.g. walking from behind in a "
-                            "medieval town. Add reference roles or constraints only "
-                            "when you want to override the automatic choices."
-                        ),
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_H3PromptMaker", "MiniMax H3 prompt maker", CATEGORY,
+            is_input_list=True,
+            inputs=[
+                io.String.Input(
+                    "intent", default="", multiline=True,
+                    tooltip=(
+                        "A short idea is enough, e.g. walking from behind in a "
+                        "medieval town. Add reference roles or constraints only "
+                        "when you want to override the automatic choices."
+                    ),
                 ),
-                "mode": (
-                    _MODES,
-                    {
-                        "default": "auto",
-                        "advanced": True,
-                        "tooltip": (
-                            "Auto uses text generation without images and reusable "
-                            "references with images. Choose i2va/fl2va/l2va only "
-                            "for fixed first/last frames."
-                        ),
-                    },
+                advanced(io.Combo.Input(
+                    "mode", options=_MODES, default="auto",
+                    tooltip=(
+                        "Auto uses text generation without images and reusable "
+                        "references with images. Choose i2va/fl2va/l2va only "
+                        "for fixed first/last frames."
+                    ),
+                )),
+                io.Float.Input(
+                    "duration_seconds", default=6.0, min=0.001, max=5_999.999, step=0.001,
+                    tooltip="Exact target video duration in seconds.",
                 ),
-                "duration_seconds": (
-                    Input.FLOAT,
-                    {
-                        "default": 6.0,
-                        "min": 0.001,
-                        "max": 5_999.999,
-                        "step": 0.001,
-                        "tooltip": "Exact target video duration in seconds.",
-                    },
+                advanced(io.String.Input(
+                    "url", default=LM_STUDIO_CHAT_URL,
+                    tooltip=(
+                        "LM Studio native /api/v1/chat endpoint. This route "
+                        "supports blank-model discovery, vision, and the "
+                        "pipeline reasoning profiles."
+                    ),
+                )),
+                io.Image.Input(
+                    "image", optional=True,
+                    tooltip=(
+                        "Picture 1 (or an ordered image list). Connect more "
+                        "references below; different sizes are preserved."
+                    ),
                 ),
-                "url": (
-                    Input.STRING,
-                    {
-                        "default": "http://127.0.0.1:1234/api/v1/chat",
-                        "advanced": True,
-                        "tooltip": (
-                            "LM Studio native /api/v1/chat endpoint. This route "
-                            "supports blank-model discovery, vision, and the "
-                            "pipeline reasoning profiles."
-                        ),
-                    },
+                advanced(io.String.Input(
+                    "model", optional=True, default="",
+                    tooltip=(
+                        "Optional model identifier. A blank native LM Studio "
+                        "request uses its sole loaded LLM instance."
+                    ),
+                )),
+                advanced(io.Float.Input(
+                    "temperature", optional=True, default=0.2, min=0.0, max=1.0, step=0.1,
+                    tooltip="Response randomness shared by every stage.",
+                )),
+                advanced(io.Combo.Input(
+                    "reasoning", optional=True, options=_REASONING_PROFILES, default="vision",
+                    tooltip=(
+                        "Vision reasons while inspecting or reviewing pixels; other "
+                        "profiles apply to every stage."
+                    ),
+                )),
+                ui_widget(Input.LF_CODE, ""),
+                io.Boolean.Input(
+                    "review", optional=True, default=True,
+                    tooltip=(
+                        "Review the completed prompt against your idea and "
+                        "images. Off returns the writer's prose directly."
+                    ),
                 ),
-            },
-            "optional": {
-                "image": (
-                    Input.IMAGE,
-                    {
-                        "tooltip": (
-                            "Picture 1 (or an ordered image list). Connect more "
-                            "references below; different sizes are preserved."
-                        ),
-                    },
-                ),
-                "model": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "advanced": True,
-                        "tooltip": (
-                            "Optional model identifier. A blank native LM Studio "
-                            "request uses its sole loaded LLM instance."
-                        ),
-                    },
-                ),
-                "temperature": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.2,
-                        "advanced": True,
-                        "min": 0.0,
-                        "max": 1.0,
-                        "step": 0.1,
-                        "tooltip": "Response randomness shared by every stage.",
-                    },
-                ),
-                "reasoning": (
-                    _REASONING_PROFILES,
-                    {
-                        "default": "vision",
-                        "advanced": True,
-                        "tooltip": (
-                            "Vision reasons while inspecting or reviewing pixels; other "
-                            "profiles apply to every stage."
-                        ),
-                    },
-                ),
-                "ui_widget": (Input.LF_CODE, {"default": ""}),
-                "review": (
-                    Input.BOOLEAN,
-                    {
-                        "default": True,
-                        "tooltip": (
-                            "Review the completed prompt against your idea and "
-                            "images. Off returns the writer's prose directly."
-                        ),
-                    },
-                ),
-                **{
-                    f"image_{index}": (
-                        Input.IMAGE,
-                        {"tooltip": "Next ordered Picture reference; no shared size required."},
-                    )
+                *(
+                    io.Image.Input(f"image_{index}", optional=True,
+                                   tooltip="Next ordered Picture reference; no shared size required.")
                     for index in range(2, 10)
-                },
-                "instructions": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "multiline": True,
-                        "advanced": True,
-                        "tooltip": "Optional authoring direction alongside the H3 writing guidance.",
-                    },
                 ),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    RETURN_TYPES = (Input.STRING, Input.JSON, Input.JSON)
-    RETURN_NAMES = ("prompt", "validation_report", "visual_inventory")
-    OUTPUT_IS_LIST = (False, False, False)
-    OUTPUT_TOOLTIPS = (
-        "Prompt prose returned by the writer or optional reviewer, without schema compilation.",
-        "Authoring status on the legacy report socket; no format validation is performed.",
-        "Ordered reference receipt; images are read directly without an intermediate facts ledger.",
-    )
+                advanced(io.String.Input(
+                    "instructions", optional=True, default="", multiline=True,
+                    tooltip="Optional authoring direction alongside the H3 writing guidance.",
+                )),
+            ],
+            outputs=[
+                io.String.Output(
+                    display_name="prompt",
+                    tooltip="Prompt prose returned by the writer or optional reviewer, without schema compilation.",
+                ),
+                JSON.Output(
+                    display_name="validation_report",
+                    tooltip="Authoring status on the legacy report socket; no format validation is performed.",
+                ),
+                JSON.Output(
+                    display_name="visual_inventory",
+                    tooltip="Ordered reference receipt; images are read directly without an intermediate facts ledger.",
+                ),
+            ],
+        )
 
     @classmethod
-    def IS_CHANGED(cls, **kwargs: Any):
+    def fingerprint_inputs(cls, **kwargs: Any):
         """Do not cache results whose model identity is discovered at runtime."""
 
         model = kwargs.get("model", "")
@@ -361,8 +312,8 @@ class LF_H3PromptMaker:
             return float("NaN")
         return None
 
-    def on_exec(self, **kwargs: Any):
-        node_id = kwargs.get("node_id")
+    @classmethod
+    def execute(cls, **kwargs: Any) -> io.NodeOutput:
         (
             intent, mode, duration_seconds, url, model, temperature,
             reasoning, images, review,
@@ -375,7 +326,7 @@ class LF_H3PromptMaker:
         stage_reasoning = vision_reasoning if images else text_reasoning
 
         if not model and _uses_lm_studio_native_chat(url):
-            _publish_progress(node_id, "model")
+            _publish_progress(cls, "model")
             model = _run_stage(
                 "Model resolution",
                 lambda: resolve_loaded_lm_studio_llm(url, _TIMEOUT_SECONDS),
@@ -384,7 +335,7 @@ class LF_H3PromptMaker:
         calls: list[str] = []
 
         def request(stage: str, prompt: str, *, reviewing: bool = False) -> str:
-            _publish_progress(node_id, stage)
+            _publish_progress(cls, stage)
             system = build_authoring_system(
                 mode, duration_seconds, reference_image_count,
                 review=reviewing, instructions=instructions,
@@ -441,11 +392,7 @@ class LF_H3PromptMaker:
             "validation_report": validation_report,
             "visual_inventory": visual_inventory,
         }
-        safe_send_sync("h3promptmaker", final_payload, node_id)
-        return {
-            "ui": {"lf_output": [final_payload]},
-            "result": (prompt, validation_report, visual_inventory),
-        }
+        return io.NodeOutput(prompt, validation_report, visual_inventory, ui=show(cls, final_payload))
 
 
 # endregion

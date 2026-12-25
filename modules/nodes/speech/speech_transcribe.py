@@ -6,11 +6,15 @@ import os
 from contextlib import nullcontext
 from pathlib import Path
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import ProgressSteps, allowed_files, allowed_path, safe_send_sync
+from ._inputs import heard_language, recognizer
+from ...utils.constants import Input
+from ...utils.helpers.comfy import ProgressSteps, allowed_files, allowed_path
 from ...utils.helpers.speech import models, prosody
 from ...utils.helpers.speech.audio import read_file
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 RECEIPT_SCHEMA = "lf.speech_transcribe.receipt.v1"
 EXTENSIONS = (".wav", ".flac", ".ogg")
@@ -29,36 +33,30 @@ def recordings_in(directory: str, subdir: bool) -> tuple[Path, list[Path]]:
     return root, found
 
 
-class LF_SpeechTranscribe:
+class LF_SpeechTranscribe(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        recognizers = list(models.RECOGNIZERS)
-        return {
-            "required": {
-                "dir": (Input.STRING, {"default": "", "tooltip": "The folder of recordings: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
-                "subdir": (Input.BOOLEAN, {"default": False, "tooltip": "Also the recordings in its subfolders."}),
-                "language": (Input.STRING, {"default": "english",
-                                            "tooltip": "The language Whisper transcribes; empty lets it detect one."}),
-                "with_prosody": (Input.BOOLEAN, {"default": True,
-                                                 "tooltip": "Also read each recording's pitch and loudness."}),
-                "asr_model": (recognizers, {"default": recognizers[0], "tooltip": "The speech recognition model."}),
-                "asr_revision": (Input.STRING, {"default": models.RECOGNIZERS[recognizers[0]]}),
-            },
-            "optional": {"ui_widget": (Input.LF_TREE, {"default": {}})},
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SpeechTranscribe", "Speech transcribe", CATEGORY,
+            inputs=[
+                io.String.Input("dir", default="", tooltip="The folder of recordings: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."),
+                io.Boolean.Input("subdir", default=False, tooltip="Also the recordings in its subfolders."),
+                heard_language(),
+                io.Boolean.Input("with_prosody", default=True, tooltip="Also read each recording's pitch and loudness."),
+                *recognizer(),
+                ui_widget(Input.LF_TREE),
+            ],
+            outputs=[
+                io.String.Output(display_name="transcripts",
+                                 tooltip="Each recording's transcript, one line each, in the folder's name order."),
+                JSON.Output(display_name="receipt",
+                            tooltip="Each recording's file (relative to the folder), length, transcript and prosody, "
+                                    "with the model, revision and timings that made them."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = (Input.STRING, Input.JSON)
-    RETURN_NAMES = ("transcripts", "receipt")
-    OUTPUT_TOOLTIPS = (
-        "Each recording's transcript, one line each, in the folder's name order.",
-        "Each recording's file (relative to the folder), length, transcript and prosody, with the model, revision and "
-        "timings that made them.",
-    )
-
-    def on_exec(self, dir, subdir, language, with_prosody, asr_model, asr_revision, **kwargs):
+    @classmethod
+    def execute(cls, dir, subdir, language, with_prosody, asr_model, asr_revision, **_) -> io.NodeOutput:
         if with_prosody:
             prosody.require()
         asr_revision = models.revision_of(models.RECOGNIZERS, asr_model, asr_revision)
@@ -87,9 +85,7 @@ class LF_SpeechTranscribe:
                    "asr_seconds": timing["seconds"], "recordings": recordings}
         payload = {"receipt": receipt, "dataset": {"nodes": [
             {"id": str(index), "value": f"{each['file']}: {each['transcript']}"} for index, each in enumerate(recordings)]}}
-        safe_send_sync("speechtranscribe", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]},
-                "result": ("\n".join(each["transcript"] for each in recordings), receipt)}
+        return io.NodeOutput("\n".join(each["transcript"] for each in recordings), receipt, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_SpeechTranscribe": LF_SpeechTranscribe}

@@ -15,7 +15,9 @@ import torch
 import folder_paths
 
 from modules.nodes.speech import speech_match, speech_transcribe, voice_clone_speech, voice_convert
+from modules.tests.page import heard  # noqa: F401  (fixture)
 from modules.tests.path_roots import open_root
+from modules.tests.run_node import run_node
 from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils.helpers.ui import generated_preview
 from modules.utils.helpers.speech import models, prosody
@@ -26,6 +28,19 @@ from modules.utils.helpers.speech.text import word_error_rate, words
 def preview_root(monkeypatch, tmp_path):
     monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
     open_root(monkeypatch, tmp_path)  # the recordings a test writes are in a folder lf_nodes_roots.txt lists
+
+
+def positional(node, names):
+    """``node`` run with its first inputs given in the order of ``names``."""
+    return lambda *values, **others: run_node(node, **dict(zip(names.split(), values)), **others)
+
+
+clone = positional(voice_clone_speech.LF_VoiceCloneSpeech,
+                   "text model revision language seed num_step guidance_scale speed")
+convert_voice = positional(voice_convert.LF_VoiceConvert, "source_audio target_audio model revision")
+match = positional(speech_match.LF_SpeechMatch,
+                   "audio reference_audio expected_text language speaker_model speaker_revision asr_model asr_revision")
+hear = positional(speech_transcribe.LF_SpeechTranscribe, "dir subdir language with_prosody asr_model asr_revision")
 
 
 def tone(seconds=1.0, rate=16000, channels=1, batch=1):
@@ -40,16 +55,16 @@ def test_schemas_are_published_api():
         "text", "model", "revision", "language", "seed", "num_step", "guidance_scale", "speed"]
     assert list(clone.INPUT_TYPES()["optional"]) == [
         "reference_audio", "reference_text", "voice_design", "t_shift", "ui_widget"]
-    assert (clone.RETURN_TYPES, clone.RETURN_NAMES) == (("AUDIO", "JSON"), ("audio", "receipt"))
+    assert (clone.RETURN_TYPES, clone.RETURN_NAMES) == (["AUDIO", "JSON"], ["audio", "receipt"])
     convert = voice_convert.LF_VoiceConvert
     assert list(convert.INPUT_TYPES()["required"]) == ["source_audio", "target_audio", "model", "revision"]
     assert list(convert.INPUT_TYPES()["optional"]) == ["ui_widget"]
-    assert (convert.RETURN_TYPES, convert.RETURN_NAMES) == (("AUDIO", "JSON"), ("audio", "receipt"))
+    assert (convert.RETURN_TYPES, convert.RETURN_NAMES) == (["AUDIO", "JSON"], ["audio", "receipt"])
     match = speech_match.LF_SpeechMatch
     assert list(match.INPUT_TYPES()["required"]) == [
         "audio", "reference_audio", "expected_text", "language", "speaker_model", "speaker_revision", "asr_model",
         "asr_revision"]
-    assert match.RETURN_NAMES == ("speaker_similarity", "transcript", "word_error_rate", "receipt")
+    assert match.RETURN_NAMES == ["speaker_similarity", "transcript", "word_error_rate", "receipt"]
     assert list(match.INPUT_TYPES()["optional"]) == ["ui_widget"]
     for node in (clone, convert, match):
         assert not getattr(node, "INPUT_IS_LIST", False)
@@ -69,9 +84,8 @@ def spoken(monkeypatch):
 
 
 def test_clone_reads_the_reference_and_its_transcript(spoken):
-    node = voice_clone_speech.LF_VoiceCloneSpeech()
-    out = node.on_exec("Say this.", "k2-fsa/OmniVoice", "abc123", "English", 7, 32, 2.0, 0.0,
-                       reference_audio=tone(2.0, channels=2), reference_text="What the clip says.", node_id="5")
+    out = clone("Say this.", "k2-fsa/OmniVoice", "abc123", "English", 7, 32, 2.0, 0.0,
+                reference_audio=tone(2.0, channels=2), reference_text="What the clip says.", node_id="5")
     audio, receipt = out["result"]
     preview = out["ui"]["lf_output"][0]["audio"]
     assert len(preview) == 1 and preview[0]["type"] == "input" and preview[0]["label"] == "Say this."
@@ -86,16 +100,14 @@ def test_clone_reads_the_reference_and_its_transcript(spoken):
 
 
 def test_clone_decodes_on_the_shift_asked_and_says_so(spoken):
-    node = voice_clone_speech.LF_VoiceCloneSpeech()
-    _, receipt = node.on_exec("Say this.", "k2-fsa/OmniVoice", "abc123", "English", 7, 32, 2.0, 0.0,
-                              reference_audio=tone(), reference_text="Clip.", t_shift=0.5)["result"]
+    _, receipt = clone("Say this.", "k2-fsa/OmniVoice", "abc123", "English", 7, 32, 2.0, 0.0,
+                       reference_audio=tone(), reference_text="Clip.", t_shift=0.5)["result"]
     assert spoken[0][1]["t_shift"] == receipt["t_shift"] == 0.5
 
 
 def test_design_needs_no_reference(spoken):
-    node = voice_clone_speech.LF_VoiceCloneSpeech()
-    _, receipt = node.on_exec("Say this.", "k2-fsa/OmniVoice", "abc123", "", 0, 16, 1.5, 1.1,
-                              voice_design="female, low pitch")["result"]
+    _, receipt = clone("Say this.", "k2-fsa/OmniVoice", "abc123", "", 0, 16, 1.5, 1.1,
+                       voice_design="female, low pitch")["result"]
     assert receipt["mode"] == "design" and receipt["voice_design"] == "female, low pitch"
     assert receipt["language"] is None and spoken[0][1]["reference"] is None
 
@@ -115,7 +127,7 @@ def test_clone_refuses_what_it_cannot_honour(spoken, change, message):
                   num_step=32, guidance_scale=2.0, speed=0.0, reference_audio=tone(), reference_text="Clip.")
     inputs.update(change)
     with pytest.raises(ValueError, match=message):
-        voice_clone_speech.LF_VoiceCloneSpeech().on_exec(**inputs)
+        run_node(voice_clone_speech.LF_VoiceCloneSpeech, **inputs)
     assert not spoken
 
 
@@ -128,7 +140,7 @@ def test_convert_keeps_the_source_and_reads_the_target(monkeypatch):
                                                   "target_seconds_read": 3.0, "watermark": "perth-implicit"}
 
     monkeypatch.setattr(models, "chatterbox_convert", convert)
-    out = voice_convert.LF_VoiceConvert().on_exec(tone(1.0), tone(3.0, rate=22050), "ResembleAI/chatterbox", "def456")
+    out = convert_voice(tone(1.0), tone(3.0, rate=22050), "ResembleAI/chatterbox", "def456")
     audio, receipt = out["result"]
     assert out["ui"]["lf_output"][0]["audio"][0]["type"] == "input"
     assert seen == dict(source=(16000,), target=(66150,), rates=(16000, 22050), revision="def456")
@@ -140,7 +152,7 @@ def test_convert_keeps_the_source_and_reads_the_target(monkeypatch):
 def test_match_measures_voice_and_words(monkeypatch):
     monkeypatch.setattr(models, "speaker_similarity", lambda *args, **kwargs: (0.8123, {"seconds": 0.4}))
     monkeypatch.setattr(models, "transcribe", lambda *args, **kwargs: ("Anna, you're late.", {"seconds": 0.9}))
-    out = speech_match.LF_SpeechMatch().on_exec(
+    out = match(
         tone(), tone(2.0), "Anna, you are late!", "english", "microsoft/wavlm-base-plus-sv", "r1",
         "openai/whisper-large-v3-turbo", "r2")
     similarity, transcript, error_rate, receipt = out["result"]
@@ -251,15 +263,15 @@ def test_match_without_librosa_refuses_before_any_model_runs(monkeypatch):
     monkeypatch.setattr(models, "transcribe", lambda *args, **kwargs: ran.append("asr"))
     monkeypatch.setitem(sys.modules, "librosa", None)  # its import fails, as where it is not installed
     with pytest.raises(RuntimeError, match="librosa"):
-        speech_match.LF_SpeechMatch().on_exec(tone(), tone(), "Say this.", "english", "microsoft/wavlm-base-plus-sv",
-                                              "r1", "openai/whisper-large-v3-turbo", "r2")
+        match(tone(), tone(), "Say this.", "english", "microsoft/wavlm-base-plus-sv", "r1",
+              "openai/whisper-large-v3-turbo", "r2")
     assert ran == [], "no model loads for a measure it cannot finish"
 
 
 def test_match_refuses_an_empty_text():
     with pytest.raises(ValueError, match="no text"):
-        speech_match.LF_SpeechMatch().on_exec(tone(), tone(), " ", "english", "microsoft/wavlm-base-plus-sv", "r1",
-                                              "openai/whisper-large-v3-turbo", "r2")
+        match(tone(), tone(), " ", "english", "microsoft/wavlm-base-plus-sv", "r1",
+              "openai/whisper-large-v3-turbo", "r2")
 
 
 def test_words_and_error_rate():
@@ -356,7 +368,7 @@ def test_transcribe_reads_a_folder_with_one_model_load(monkeypatch, tmp_path):
     transcribe = speech_transcribe.LF_SpeechTranscribe
     assert list(transcribe.INPUT_TYPES()["required"]) == [
         "dir", "subdir", "language", "with_prosody", "asr_model", "asr_revision"]
-    assert transcribe.RETURN_NAMES == ("transcripts", "receipt")
+    assert transcribe.RETURN_NAMES == ["transcripts", "receipt"]
     assert len(transcribe.RETURN_TYPES) == len(transcribe.OUTPUT_TOOLTIPS)
     write_tone(tmp_path / "b.wav", 1.0, 220)
     write_tone(tmp_path / "a.wav", 0.5, 330)
@@ -370,39 +382,37 @@ def test_transcribe_reads_a_folder_with_one_model_load(monkeypatch, tmp_path):
         return [f"line {index}" for index, _ in enumerate(recordings)], {"seconds": 1.5}
 
     monkeypatch.setattr(models, "transcribe_many", many)
-    out = transcribe().on_exec(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
+    out = hear(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
     text, receipt = out["result"]
     assert len(loads) == 1 and loads[0]["revision"] == "r2" and loads[0]["language"] == "english"
     assert [each["file"] for each in receipt["recordings"]] == ["a.wav", "b.wav"], "name order, its folder alone"
     assert text.splitlines() == ["line 0", "line 1"] and receipt["recordings"][1]["seconds"] == 1.0
     assert receipt["recordings"][1]["prosody"]["pitch_median_hz"] == pytest.approx(220, abs=3)
-    deep = transcribe().on_exec(str(tmp_path), True, "", False, "openai/whisper-large-v3-turbo", "r2")
+    deep = hear(str(tmp_path), True, "", False, "openai/whisper-large-v3-turbo", "r2")
     assert [each["file"] for each in deep["result"][1]["recordings"]] == ["a.wav", "b.wav", "deeper/c.wav"]
     assert deep["result"][1]["recordings"][0]["prosody"] is None and deep["result"][1]["language"] is None
 
 
 def test_transcribe_refuses_a_folder_it_cannot_read(tmp_path):
-    node = speech_transcribe.LF_SpeechTranscribe()
     with pytest.raises(ValueError, match="needs a revision"):
-        node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", " ")
+        hear(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", " ")
     with pytest.raises(ValueError, match="is not a folder"):
-        node.on_exec("relative/folder", False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+        hear("relative/folder", False, "english", False, "openai/whisper-large-v3-turbo", "r2")
     with pytest.raises(ValueError, match="holds no recording"):
-        node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+        hear(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
 
 
 def test_transcribe_reads_only_inside_the_roots_and_a_relative_dir_from_input(monkeypatch, tmp_path,
                                                                             tmp_path_factory):
     outside = tmp_path_factory.mktemp("outside")
     write_tone(outside / "a.wav", 0.5, 220)
-    node = speech_transcribe.LF_SpeechTranscribe()
     monkeypatch.setattr(models, "transcribe_many", lambda recordings, **_: (["line" for _ in recordings], {"seconds": 1}))
     with pytest.raises(PathOutsideRoots, match=r"^dir: .*lf_nodes_roots"):
-        node.on_exec(str(outside), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+        hear(str(outside), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
     monkeypatch.setattr(folder_paths, "get_input_directory", lambda: str(tmp_path / "input"))
     (tmp_path / "input" / "takes").mkdir(parents=True)
     write_tone(tmp_path / "input" / "takes" / "a.wav", 0.5, 220)
-    receipt = node.on_exec("takes", False, "english", False, "openai/whisper-large-v3-turbo", "r2")["result"][1]
+    receipt = hear("takes", False, "english", False, "openai/whisper-large-v3-turbo", "r2")["result"][1]
     assert receipt["dir"] == str((tmp_path / "input" / "takes").resolve()) and len(receipt["recordings"]) == 1
 
 
@@ -457,11 +467,10 @@ def test_transcribe_steps_its_progress_bar_per_recording(monkeypatch, tmp_path, 
         return heard, {"seconds": 0.1}
 
     monkeypatch.setattr(models, "transcribe_many", many)
-    node = speech_transcribe.LF_SpeechTranscribe()
-    node.on_exec(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
+    hear(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
     assert [(bar.total, bar.steps) for bar in comfy_run.bars] == [(6, 6)], "heard and read, three each"
     assert seen == [0, 1, 2], "each recording is stepped once heard, before the next is read"
-    node.on_exec(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
+    hear(str(tmp_path), False, "english", False, "openai/whisper-large-v3-turbo", "r2")
     assert [(bar.total, bar.steps) for bar in comfy_run.bars][1:] == [(3, 3)], "heard alone"
 
 
@@ -499,8 +508,7 @@ def test_transcribe_stops_when_comfy_is_interrupted(monkeypatch, tmp_path, comfy
     monkeypatch.setattr(prosody, "readings", Readings)
     comfy_run.stop_after = stop_after
     with pytest.raises(Interrupted):
-        speech_transcribe.LF_SpeechTranscribe().on_exec(str(tmp_path), False, "english", True,
-                                                        "openai/whisper-large-v3-turbo", "r2")
+        hear(str(tmp_path), False, "english", True, "openai/whisper-large-v3-turbo", "r2")
     assert (len(heard), len(read)) == (heard_count, read_count)
     assert pools[0].stopped, "its workers stopped with the run"
 
@@ -629,3 +637,101 @@ def test_a_common_rate_resamples_through_torchaudio_unchanged(rates):
 
     wave = torch.randn(rates[0], generator=torch.Generator().manual_seed(5))
     assert torch.equal(resampled(wave, *rates), torchaudio.functional.resample(wave, *rates))
+
+
+# What each node gives, shows and sends the page, whole, with the models and the prosody stood in for.
+
+def shown(event, out, node_id="9"):
+    """The node's history, and the same payload as the one thing the page heard."""
+    payload, = out["ui"]["lf_output"]
+    assert out["ui"] == {"lf_output": [payload]}
+    return payload, [(event, {**payload, "node": node_id})]
+
+
+def test_clone_gives_and_shows_its_whole_receipt(spoken, heard):
+    out = clone(" Say this. ", "k2-fsa/OmniVoice", " abc123 ", " English ", 7.0, "32", 2, 1.25,
+                voice_design=" female ", t_shift=None, node_id="9")
+
+    audio, receipt = out["result"]
+    assert receipt == {
+        "schema": "lf.voice_clone_speech.receipt.v1", "model": "k2-fsa/OmniVoice", "revision": "abc123",
+        "mode": "design", "text": "Say this.", "language": "English", "seed": 7, "num_step": 32, "guidance_scale": 2.0,
+        "speed": 1.25, "t_shift": 0.1, "reference_seconds": None, "voice_design": "female", "sample_rate": 24000,
+        "seconds": 0.1, "load_seconds": 1.0, "run_seconds": 0.5,
+    }
+    assert spoken == [("Say this.", dict(revision="abc123", language="English", seed=7, num_step=32, guidance_scale=2.0,
+                                         speed=1.25, reference=None, reference_text="", design="female", t_shift=0.1))]
+    payload, events = shown("lf-voiceclonespeech", out)
+    assert payload == {"audio": [generated_preview.cache_generated_audio(audio, label="Say this.")], "receipt": receipt}
+    assert heard == events
+
+
+def test_convert_gives_and_shows_its_whole_receipt(monkeypatch, heard):
+    details = {"load_seconds": 2.0, "watermark": "perth-implicit"}
+    monkeypatch.setattr(models, "chatterbox_convert", lambda *_args, **_kwargs: (torch.full((4800,), 0.02), 24000, details))
+
+    out = convert_voice(tone(1.0), tone(3.0), "ResembleAI/chatterbox", "def456", node_id="9")
+
+    audio, receipt = out["result"]
+    assert audio["sample_rate"] == 24000 and torch.equal(audio["waveform"], torch.full((1, 1, 4800), 0.02))
+    assert receipt == {
+        "schema": "lf.voice_convert.receipt.v1", "model": "ResembleAI/chatterbox", "revision": "def456",
+        "sample_rate": 24000, "source_seconds": 1.0, "target_seconds": 3.0, "seconds": 0.2, **details,
+    }
+    payload, events = shown("lf-voiceconvert", out)
+    label = "Converted, 0.2 s"
+    assert payload == {"audio": [generated_preview.cache_generated_audio(audio, label=label)], "receipt": receipt}
+    assert heard == events
+
+
+def test_match_gives_and_shows_its_whole_receipt(monkeypatch, heard):
+    asked = []
+    monkeypatch.setattr(models, "speaker_similarity",
+                        lambda *_args, **options: asked.append(options) or (0.5, {"seconds": 0.4}))
+    monkeypatch.setattr(models, "transcribe",
+                        lambda *_args, **options: asked.append(options) or ("say this", {"seconds": 0.9}))
+    reading = {"pitch_median_hz": 220.0, "pitch_range_semitones": 1.5, "pitch_spread_semitones": None,
+               "energy_range_db": 3.0, "voiced_fraction": 0.75}
+    monkeypatch.setattr(prosody, "require", lambda: None)
+    monkeypatch.setattr(prosody, "prosody", lambda *_args: reading)
+
+    out = match(tone(1.0), tone(2.0), " Say this. ", "  ", "microsoft/wavlm-base-plus-sv", "r1",
+                "openai/whisper-large-v3-turbo", "r2", node_id="9")
+
+    receipt = {
+        "schema": "lf.speech_match.receipt.v1", "speaker_similarity": 0.5, "transcript": "say this",
+        "expected_text": "Say this.", "word_error_rate": 0.0, "speaker_model": "microsoft/wavlm-base-plus-sv",
+        "speaker_revision": "r1", "asr_model": "openai/whisper-large-v3-turbo", "asr_revision": "r2", "language": None,
+        "seconds": 1.0, "reference_seconds": 2.0, "speaker_seconds": 0.4, "asr_seconds": 0.9, "prosody": reading,
+    }
+    assert out["result"] == (0.5, "say this", 0.0, receipt)
+    assert asked == [{"repo": "microsoft/wavlm-base-plus-sv", "revision": "r1"},
+                     {"repo": "openai/whisper-large-v3-turbo", "revision": "r2", "language": ""}]
+    lines = ["Speaker similarity: 0.5000", "Word error rate: 0.000", "Heard: say this", "Pitch median: 220 Hz",
+             "Pitch range: 1.5 semitones", "Pitch spread: none (too little voice)", "Loudness range: 3 dB",
+             "Voiced share: 0.75"]
+    payload, events = shown("lf-speechmatch", out)
+    assert payload == {"receipt": receipt, "dataset": {"nodes": [
+        {"id": str(index), "value": line} for index, line in enumerate(lines)]}}
+    assert heard == events
+
+
+def test_transcribe_gives_and_shows_its_whole_receipt(monkeypatch, heard, tmp_path):
+    write_tone(tmp_path / "a.wav", 0.5, 220)
+    write_tone(tmp_path / "b.wav", 1.0, 220)
+    monkeypatch.setattr(models, "transcribe_many",
+                        lambda recordings, **_: (["one", "two"][:len(list(recordings))], {"seconds": 1.5}))
+
+    out = hear(str(tmp_path), False, " english ", False, "openai/whisper-large-v3-turbo", "r2", node_id="9")
+
+    receipt = {
+        "schema": "lf.speech_transcribe.receipt.v1", "dir": str(tmp_path.resolve()),
+        "asr_model": "openai/whisper-large-v3-turbo", "asr_revision": "r2", "language": "english", "asr_seconds": 1.5,
+        "recordings": [{"file": "a.wav", "seconds": 0.5, "transcript": "one", "prosody": None},
+                       {"file": "b.wav", "seconds": 1.0, "transcript": "two", "prosody": None}],
+    }
+    assert out["result"] == ("one\ntwo", receipt)
+    payload, events = shown("lf-speechtranscribe", out)
+    assert payload == {"receipt": receipt, "dataset": {"nodes": [
+        {"id": "0", "value": "a.wav: one"}, {"id": "1", "value": "b.wav: two"}]}}
+    assert heard == events

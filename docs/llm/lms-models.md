@@ -45,7 +45,7 @@ can occur after a server-side operation completes; retry checks the inventory.
 An externally shared instance is also released when selected through this graph;
 use these nodes when this workflow owns that model's residency.
 
-Implementation: `modules/nodes/llm/lm_studio_models.py`; transport:
+Implementation: `modules/nodes/llm/lms_load_model.py` and `lms_unload_model.py`; transport:
 `modules/utils/helpers/api/lm_studio_lifecycle.py`; focused checks:
 
 ```powershell

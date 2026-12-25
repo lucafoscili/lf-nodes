@@ -1,134 +1,74 @@
 import aiohttp
-import os
 
 from typing import Any
 
-from server import PromptServer
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import API_ROUTE_PREFIX, FUNCTION, Input
-from ...utils.helpers.api import create_ui_logger, read_secret
+from ._proxy import proxy_headers, proxy_url, stamped
+from ...utils.constants import Input
+from ...utils.helpers.api import create_ui_logger
 from ...utils.helpers.conversion.base64_to_tensor import base64_to_tensor
 from ...utils.helpers.logic import normalize_output_image
+from ...utils.node import lf_schema, ui_widget
+
+_STYLE_PRESETS = [
+    "", "enhance", "anime", "photographic", "digital-art", "comic-book", "fantasy-art", "line-art", "analog-film",
+    "neon-punk", "isometric", "low-poly", "origami", "modeling-compound", "cinematic", "3d-model", "pixel-art",
+    "tile-texture",
+]
 
 # region LF_StabilityAPI
-class LF_StabilityAPI:
+class LF_StabilityAPI(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "prompt": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "Text prompt to generate image from."
-                }),
-            },
-            "optional": {
-                "model": (Input.STRING, {
-                    "default": "stable-diffusion-xl-1024-v1-0",
-                    "tooltip": "Stability AI model to use for generation."
-                }),
-                "negative_prompt": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "Negative prompt to avoid in generation."
-                }),
-                "width": (Input.INTEGER, {
-                    "default": 512,
-                    "min": 64,
-                    "max": 2048,
-                    "step": 64,
-                    "tooltip": "Width of generated image."
-                }),
-                "height": (Input.INTEGER, {
-                    "default": 512,
-                    "min": 64,
-                    "max": 2048,
-                    "step": 64,
-                    "tooltip": "Height of generated image."
-                }),
-                "steps": (Input.INTEGER, {
-                    "default": 20,
-                    "min": 10,
-                    "max": 150,
-                    "step": 1,
-                    "tooltip": "Number of diffusion steps."
-                }),
-                "cfg_scale": (Input.FLOAT, {
-                    "default": 7.0,
-                    "min": 0.0,
-                    "max": 35.0,
-                    "step": 0.1,
-                    "tooltip": "Classifier-free guidance scale."
-                }),
-                "samples": (Input.INTEGER, {
-                    "default": 1,
-                    "min": 1,
-                    "max": 10,
-                    "step": 1,
-                    "tooltip": "Number of images to generate."
-                }),
-                "style_preset": (["", "enhance", "anime", "photographic", "digital-art", "comic-book", "fantasy-art", "line-art", "analog-film", "neon-punk", "isometric", "low-poly", "origami", "modeling-compound", "cinematic", "3d-model", "pixel-art", "tile-texture"], {
-                    "tooltip": "Style preset to use for generation."
-                }),
-                "timeout": (Input.INTEGER, {
-                    "default": 120,
-                    "tooltip": "Request timeout in seconds."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": "",
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_StabilityAPI", "Stability AI (Image Gen)", CATEGORY,
+            inputs=[
+                io.String.Input("prompt", default="", multiline=True,
+                                tooltip="Text prompt to generate image from."),
+                io.String.Input("model", optional=True, default="stable-diffusion-xl-1024-v1-0",
+                                tooltip="Stability AI model to use for generation."),
+                io.String.Input("negative_prompt", optional=True, default="", multiline=True,
+                                tooltip="Negative prompt to avoid in generation."),
+                io.Int.Input("width", optional=True, default=512, min=64, max=2048, step=64,
+                             tooltip="Width of generated image."),
+                io.Int.Input("height", optional=True, default=512, min=64, max=2048, step=64,
+                             tooltip="Height of generated image."),
+                io.Int.Input("steps", optional=True, default=20, min=10, max=150, step=1,
+                             tooltip="Number of diffusion steps."),
+                io.Float.Input("cfg_scale", optional=True, default=7.0, min=0.0, max=35.0, step=0.1,
+                               tooltip="Classifier-free guidance scale."),
+                io.Int.Input("samples", optional=True, default=1, min=1, max=10, step=1,
+                             tooltip="Number of images to generate."),
+                io.Combo.Input("style_preset", optional=True, options=_STYLE_PRESETS,
+                               tooltip="Style preset to use for generation."),
+                io.Int.Input("timeout", optional=True, default=120, tooltip="Request timeout in seconds."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.Image.Output(display_name="images", tooltip="Generated images from Stability AI."),
+                io.Image.Output(display_name="image_list", tooltip="Individual generated images in response order.",
+                                is_output_list=True),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Generated images from Stability AI.",
-        "Individual generated images in response order.",
-    )
-    OUTPUT_IS_LIST = (False, True)
-    RETURN_NAMES = ("images", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-
-    async def on_exec(self, **kwargs: dict) -> tuple:
-        prompt: str = kwargs.get("prompt", "")
-        model: str = kwargs.get("model") or "stable-diffusion-v1-6"
-        negative_prompt: str = kwargs.get("negative_prompt", "")
-        width: int = int(kwargs.get("width", 512))
-        height: int = int(kwargs.get("height", 512))
-        steps: int = int(kwargs.get("steps", 20))
-        cfg_scale: float = float(kwargs.get("cfg_scale", 7.0))
-        samples: int = int(kwargs.get("samples", 1))
-        style_preset: str = kwargs.get("style_preset", "")
-        logger = create_ui_logger("stabilityapi", kwargs.get("node_id"))
+    @classmethod
+    async def execute(cls, prompt="", model=None, negative_prompt="", width=512, height=512, steps=20, cfg_scale=7.0,
+                      samples=1, style_preset="", timeout=120, _test_session=None, **_) -> io.NodeOutput:
+        model = model or "stable-diffusion-v1-6"
+        width = int(width)
+        height = int(height)
+        steps = int(steps)
+        cfg_scale = float(cfg_scale)
+        samples = int(samples)
+        logger = create_ui_logger("stabilityapi", cls.hidden.unique_id)
 
         logger.log("Sending generation request...")
 
-        proxy_url = os.environ.get("STABILITY_PROXY_URL")
-        if not proxy_url:
-            try:
-                ps_inst = getattr(PromptServer, 'instance', None)
-                host = getattr(ps_inst, 'address', None)
-                port = getattr(ps_inst, 'port', None)
-                if host and port:
-                    if host in ("0.0.0.0", "::"):
-                        host = "localhost"
-                    proxy_url = f"http://{host}:{port}{API_ROUTE_PREFIX}/proxy/stability"
-                elif os.environ.get("DEV_ENV") == "1":
-                    proxy_url = f"http://localhost:8080{API_ROUTE_PREFIX}/proxy/stability"
-            except Exception:
-                if os.environ.get("DEV_ENV") == "1":
-                    proxy_url = f"http://localhost:8080{API_ROUTE_PREFIX}/proxy/stability"
+        url = proxy_url("stability", logger)
 
-        if not proxy_url:
-            logger.log("No proxy URL configured. Set STABILITY_PROXY_URL environment variable or ensure PromptServer is running.")
-            raise ValueError("No proxy URL configured. Set STABILITY_PROXY_URL environment variable or ensure PromptServer is running.")
-
-        timeout_sec: int = int(kwargs.get("timeout", 120) or 120)
+        timeout_sec = int(timeout or 120)
 
         if not prompt:
             logger.log("Prompt must not be empty.")
@@ -151,15 +91,11 @@ class LF_StabilityAPI:
         if style_preset:
             payload["style_preset"] = style_preset
 
-        headers = {"Content-Type": "application/json"}
-        proxy_secret = read_secret("LF_PROXY_SECRET") or read_secret("STABILITY_PROXY_SECRET")
-        if proxy_secret:
-            headers["X-LF-Proxy-Secret"] = proxy_secret
+        headers = proxy_headers("stability")
 
-        injected_session = kwargs.get("_test_session")
-        session_cm = injected_session if injected_session is not None else aiohttp.ClientSession()
+        session_cm = _test_session if _test_session is not None else aiohttp.ClientSession()
         async with session_cm as session:
-            async with session.post(proxy_url, headers=headers, json=payload, timeout=timeout_sec) as resp:
+            async with session.post(url, headers=headers, json=payload, timeout=timeout_sec) as resp:
                 text_status = await resp.text()
                 try:
                     data = await resp.json()
@@ -171,10 +107,7 @@ class LF_StabilityAPI:
             logger.log(f"Error from Stability API: {resp.status} {text_status}")
             raise ValueError(f"Stability API error: {resp.status} - {text_status}")
 
-        if isinstance(data, dict):
-            data.setdefault("lf_http_status", resp.status)
-        else:
-            data = {"response": data, "lf_http_status": resp.status}
+        data = stamped(data, resp.status)
 
         # Parse generated images from response
         generated_images = []
@@ -196,7 +129,7 @@ class LF_StabilityAPI:
         logger.log(f"Successfully generated {len(generated_images)} image(s).")
 
         batch_groups, image_list = normalize_output_image(generated_images)
-        return (batch_groups[0], image_list)
+        return io.NodeOutput(batch_groups[0], image_list)
 # endregion
 
 # region Mappings
