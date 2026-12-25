@@ -1,25 +1,24 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
+from ...utils.node import ui_widget
 
 # region LF_UsageStatistics
-class LF_UsageStatistics:
+class LF_UsageStatistics(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {},
-            "optional": {
-                "ui_widget": (Input.LF_TAB_BAR_CHART, {
-                    "default": {}
-                })
-            },
-        }
-    
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = ()
+    def define_schema(cls) -> io.Schema:
+        return io.Schema(
+            node_id="LF_UsageStatistics",
+            display_name="Usage statistics",
+            category=CATEGORY,
+            inputs=[ui_widget(Input.LF_TAB_BAR_CHART)],
+            outputs=[],
+        )
 
-    def on_exec(self, **kwargs: dict):
-        return ()
+    @classmethod
+    def execute(cls, **_) -> io.NodeOutput:
+        return io.NodeOutput()
 # endregion
 
 # region Mappings

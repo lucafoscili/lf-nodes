@@ -1,56 +1,42 @@
 import numpy as np
-import torch
+
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import BLUE_CHANNEL_ID, FUNCTION, GREEN_CHANNEL_ID, Input, INTENSITY_ID, RED_CHANNEL_ID
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import BLUE_CHANNEL_ID, GREEN_CHANNEL_ID, Input, INTENSITY_ID, RED_CHANNEL_ID
 from ...utils.helpers.conversion import tensor_to_numpy
 from ...utils.helpers.logic import normalize_input_image, normalize_output_image
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_ColorAnalysis
-class LF_ColorAnalysis:
+class LF_ColorAnalysis(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "source_image": (Input.IMAGE, {
-                    "tooltip": "Source image from which to extract the color style."
-                }),
-                "target_image": (Input.IMAGE, {
-                    "tooltip": "Target image to be adjusted to match the source color pattern."
-                }),
-            },
-            "optional": {
-                "preset": (Input.COMBO, {
-                    "default": "balanced",
-                    "options": ["balanced", "skin_priority", "highlight_safe", "full_matching", "simple"],
-                    "tooltip": "balanced: Moderate skin protection and highlight reduction for mixed lighting.\nskin_priority: Strong skin tone protection with moderate highlight reduction.\nhighlight_safe: Minimal highlight influence with balanced skin protection.\nfull_matching: Standard histogram matching without selective weighting.\nsimple: Same as full_matching, original behavior."
-                }),
-                "ui_widget": (Input.LF_TAB_BAR_CHART, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ColorAnalysis", "Color Analysis", CATEGORY,
+            inputs=[
+                io.Image.Input("source_image", tooltip="Source image from which to extract the color style."),
+                io.Image.Input("target_image", tooltip="Target image to be adjusted to match the source color pattern."),
+                io.Combo.Input("preset", optional=True, default="balanced",
+                               options=["balanced", "skin_priority", "highlight_safe", "full_matching", "simple"],
+                               tooltip="balanced: Moderate skin protection and highlight reduction for mixed lighting.\nskin_priority: Strong skin tone protection with moderate highlight reduction.\nhighlight_safe: Minimal highlight influence with balanced skin protection.\nfull_matching: Standard histogram matching without selective weighting.\nsimple: Same as full_matching, original behavior."),
+                ui_widget(Input.LF_TAB_BAR_CHART),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Image tensor adjusted to match the source color pattern."),
+                io.Image.Output(display_name="image_list",
+                                tooltip="List of image tensors adjusted to match the source color pattern.",
+                                is_output_list=True),
+                JSON.Output(display_name="dataset", tooltip="JSON object with mapping information."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True, False)
-    OUTPUT_TOOLTIPS = (
-        "Image tensor adjusted to match the source color pattern.",
-        "List of image tensors adjusted to match the source color pattern.",
-        "JSON object with mapping information."
-    )
-    OUTPUT_NODE = True
-    RETURN_NAMES = ("image", "image_list", "dataset")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
-        source_image: list[torch.Tensor] = normalize_input_image(kwargs.get("source_image", []))
-        target_image: list[torch.Tensor] = normalize_input_image(kwargs.get("target_image", []))
-        preset: str = str(kwargs.get("preset", "balanced") or "balanced").lower()
+    @classmethod
+    def execute(cls, source_image, target_image, preset="balanced", **_) -> io.NodeOutput:
+        source_image = normalize_input_image(source_image)
+        target_image = normalize_input_image(target_image)
+        preset = str(preset or "balanced").lower()
 
         # Set parameters based on preset
         if preset == "balanced":
@@ -104,9 +90,9 @@ class LF_ColorAnalysis:
             }
 
             mapping_json: dict = {
-                "red_channel": self.generate_mapping(target_histograms[RED_CHANNEL_ID], source_histograms[RED_CHANNEL_ID], skin_protection, highlight_reduction),
-                "green_channel": self.generate_mapping(target_histograms[GREEN_CHANNEL_ID], source_histograms[GREEN_CHANNEL_ID], skin_protection, highlight_reduction),
-                "blue_channel": self.generate_mapping(target_histograms[BLUE_CHANNEL_ID], source_histograms[BLUE_CHANNEL_ID], skin_protection, highlight_reduction),
+                "red_channel": cls.generate_mapping(target_histograms[RED_CHANNEL_ID], source_histograms[RED_CHANNEL_ID], skin_protection, highlight_reduction),
+                "green_channel": cls.generate_mapping(target_histograms[GREEN_CHANNEL_ID], source_histograms[GREEN_CHANNEL_ID], skin_protection, highlight_reduction),
+                "blue_channel": cls.generate_mapping(target_histograms[BLUE_CHANNEL_ID], source_histograms[BLUE_CHANNEL_ID], skin_protection, highlight_reduction),
             }
 
             nodes: list[dict] = []
@@ -134,17 +120,15 @@ class LF_ColorAnalysis:
 
             mapping_datasets[f"Image #{idx + 1}"] = dataset
 
-        safe_send_sync("coloranalysis", {
-            "datasets": mapping_datasets
-        }, kwargs.get("node_id"))
+        tell(cls, {"datasets": mapping_datasets})
 
         image_batch, image_list = normalize_output_image(target_image)
 
         # Handle empty input case
         if not image_batch:
-            return None, [], {}
+            return io.NodeOutput(None, [], {})
 
-        return (image_batch[0], image_list, mapping_datasets)
+        return io.NodeOutput(image_batch[0], image_list, mapping_datasets)
 
     @staticmethod
     def generate_mapping(target_hist, source_hist, skin_protection=0.7, highlight_reduction=0.3):

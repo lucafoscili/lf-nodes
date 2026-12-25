@@ -3,6 +3,7 @@ import pytest
 
 from modules.nodes.analytics.plot_chart import (LF_PlotChart, chart_series, histogram_edges, plot_chart, resolve_path,
                                                widget_datasets)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.ui import generated_preview
 
 
@@ -67,9 +68,9 @@ def test_each_kind_draws_at_the_asked_size(kind):
 
 
 def test_node_returns_image_list_and_numbers():
-    out = LF_PlotChart().on_exec(data=[REPORT], kind=["line"], paths=["face=frames.*.regions.face.mean"],
-                                 title=[""], x_label=[""], y_label=[""], width=[320], height=[200], bins=[10],
-                                 log_y=[False], node_id=["1"])
+    out = run_node(LF_PlotChart, data=[REPORT], kind=["line"], paths=["face=frames.*.regions.face.mean"],
+                   title=[""], x_label=[""], y_label=[""], width=[320], height=[200], bins=[10],
+                   log_y=[False], node_id="1")
     image, image_list, numbers = out["result"]
     assert image.shape == (1, 200, 320, 3) and len(image_list) == 1
     assert numbers["schema"] == "lf.plot-chart.v1"
@@ -118,8 +119,8 @@ def test_a_bar_chart_names_its_bars_by_a_numeric_x():
 
 
 def test_the_node_reads_names_on_a_bar_chart():
-    out = LF_PlotChart().on_exec(data=[COUNTS], kind=["bar"], paths=[NAMED], title=[""], x_label=[""],
-                                 y_label=[""], width=[320], height=[200], bins=[10], log_y=[False], node_id=["1"])
+    out = run_node(LF_PlotChart, data=[COUNTS], kind=["bar"], paths=[NAMED], title=[""], x_label=[""],
+                   y_label=[""], width=[320], height=[200], bins=[10], log_y=[False], node_id="1")
     assert out["result"][2]["series"][0]["labels"] == ["apples", "pears", "plums"]
 
 
@@ -170,6 +171,6 @@ def test_bars_on_names_draw_one_bar_each():
 
 
 def test_the_node_sends_its_charts_to_the_widget():
-    out = LF_PlotChart().on_exec(data=[COUNTS], kind=["bar"], paths=[NAMED], title=[""], x_label=[""],
-                                 y_label=[""], width=[320], height=[200], bins=[10], log_y=[False], node_id=["1"])
+    out = run_node(LF_PlotChart, data=[COUNTS], kind=["bar"], paths=[NAMED], title=[""], x_label=[""],
+                   y_label=[""], width=[320], height=[200], bins=[10], log_y=[False], node_id="1")
     assert list(out["ui"]["lf_output"][0]["datasets"]) == ["Chart"]

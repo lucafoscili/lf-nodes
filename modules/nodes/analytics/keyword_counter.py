@@ -1,45 +1,33 @@
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_KeywordCounter
-class LF_KeywordCounter:
+class LF_KeywordCounter(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "prompt": (Input.STRING, {
-                    "tooltip": "Prompt containing keywords to count."
-                }),
-                "separator": (Input.STRING, {
-                    "default": ", ",
-                    "tooltip": "Character(s) used to separate keywords in the prompt."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_COUNT_BAR_CHART, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_KeywordCounter", "Keyword counter", CATEGORY,
+            inputs=[
+                io.String.Input("prompt", tooltip="Prompt containing keywords to count."),
+                io.String.Input("separator", default=", ",
+                                tooltip="Character(s) used to separate keywords in the prompt."),
+                ui_widget(Input.LF_COUNT_BAR_CHART),
+            ],
+            outputs=[
+                JSON.Output(display_name="chart_dataset", tooltip="Chart dataset for visualization."),
+                JSON.Output(display_name="chip_dataset", tooltip="Chip dataset for visualization."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Chart dataset for visualization.",
-        "Chip dataset for visualization."
-    )
-    RETURN_NAMES = ("chart_dataset", "chip_dataset")
-    RETURN_TYPES = (Input.JSON, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
-        prompt: str = normalize_list_to_value(kwargs.get("prompt"))
-        separator: str = normalize_list_to_value(kwargs.get("separator"))
+    @classmethod
+    def execute(cls, prompt, separator, **_) -> io.NodeOutput:
+        prompt = normalize_list_to_value(prompt)
+        separator = normalize_list_to_value(separator)
 
         keywords: list[str] = prompt.split(separator)
         keyword_count: dict = {}
@@ -80,14 +68,14 @@ class LF_KeywordCounter:
             }
             chip_nodes.append(node)
 
-        safe_send_sync("keywordcounter", {
+        tell(cls, {
             "datasets": {
                 "chart": chart_dataset,
                 "chip": chip_dataset,
             }
-        }, kwargs.get("node_id"))
+        })
 
-        return (chart_dataset, chip_dataset)
+        return io.NodeOutput(chart_dataset, chip_dataset)
 # endregion
 
 # region Mappings

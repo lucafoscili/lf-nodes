@@ -3,6 +3,8 @@ import pytest
 import torch
 
 from modules.nodes.analytics.image_diff import LF_ImageDiff, image_diff
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.tone.boxes import parse_boxes
 from modules.utils.helpers.ui import generated_preview
 
@@ -91,19 +93,10 @@ def test_parse_boxes_names_and_refuses_bad_text():
         parse_boxes("a=0,0,1,1;a=0,0,2,2")
 
 
-def test_node_returns_heat_list_report_and_compare_payload():
-    sent = []
-    node = LF_ImageDiff()
-    import modules.nodes.analytics.image_diff as module
-
-    original = module.safe_send_sync
-    module.safe_send_sync = lambda event, payload, node_id: sent.append((event, payload))
-    try:
-        out = node.on_exec(image_a=[_flat()], image_b=[_patched()], threshold=[2.0], heat_max=[0.0], box=[""],
-                           labels=[""], node_id=["7"])
-    finally:
-        module.safe_send_sync = original
+def test_node_returns_heat_list_report_and_compare_payload(heard):
+    out = run_node(LF_ImageDiff, image_a=[_flat()], image_b=[_patched()], threshold=[2.0], heat_max=[0.0], box=[""],
+                   labels=[""], node_id="7")
     heat, heat_list, report = out["result"]
     assert heat.shape == (1, 16, 20, 3) and len(heat_list) == 1
     assert report["schema"] == "lf.image-diff.v1"
-    assert sent and sent[0][0] == "imagediff" and sent[0][1]["dataset"]["nodes"]
+    assert heard and heard[0][0] == "lf-imagediff" and heard[0][1]["dataset"]["nodes"]

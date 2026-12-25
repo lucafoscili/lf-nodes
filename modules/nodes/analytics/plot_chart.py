@@ -1,18 +1,20 @@
 """A chart drawn from any JSON report: series picked by dotted paths, drawn as a line, scatter, histogram or bars."""
 from __future__ import annotations
 
-import io
 import math
 import re
+from io import BytesIO
 
 import numpy as np
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value, normalize_output_image
 from ...utils.helpers.ui import axis_labels, create_chart_dataset
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 SCHEMA = "lf.plot-chart.v1"
 KINDS = ["line", "scatter", "histogram", "bar"]
@@ -230,7 +232,7 @@ def plot_chart(series: list[dict], *, kind: str = "line", title: str = "", x_lab
     if len(series) > 1:
         axes.legend(fontsize=8)
     figure.tight_layout()
-    buffer = io.BytesIO()
+    buffer = BytesIO()
     figure.savefig(buffer, format="png", dpi=dpi)
     buffer.seek(0)
     with Image.open(buffer) as picture:
@@ -244,43 +246,39 @@ def plot_chart(series: list[dict], *, kind: str = "line", title: str = "", x_lab
     return torch.from_numpy(array)[None], numbers
 
 
-class LF_PlotChart:
+class LF_PlotChart(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "data": (Input.JSON, {"tooltip": "Any JSON report, or a chart document {\"series\": [{\"name\", \"values\", \"x\"?, \"labels\"?}]}."}),
-                "kind": (KINDS, {"default": "line", "tooltip": "Line or scatter (y over x or its index), histogram of the values, or bars."}),
-                "paths": (Input.STRING, {"default": "", "multiline": True, "tooltip": "One series per line: name = path, or name = x_path, y_path (on bars, x may hold names: one bar each). A path is dotted keys and indices, '*' for every item. Empty reads a chart document."}),
-                "title": (Input.STRING, {"default": "", "tooltip": "Chart title."}),
-                "x_label": (Input.STRING, {"default": "", "tooltip": "X axis label."}),
-                "y_label": (Input.STRING, {"default": "", "tooltip": "Y axis label."}),
-                "width": (Input.INTEGER, {"default": 960, "min": 160, "max": 4096, "step": 8, "tooltip": "Image width in pixels."}),
-                "height": (Input.INTEGER, {"default": 540, "min": 120, "max": 4096, "step": 8, "tooltip": "Image height in pixels."}),
-                "bins": (Input.INTEGER, {"default": 40, "min": 2, "max": 1000, "tooltip": "Histogram bins."}),
-                "log_y": (Input.BOOLEAN, {"default": False, "tooltip": "Logarithmic Y axis."}),
-            },
-            "optional": {"ui_widget": (Input.LF_TAB_BAR_CHART, {"default": {}})},
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_PlotChart", "Plot chart", CATEGORY,
+            description=("Draw a chart from a JSON report: pick series by dotted paths and draw them as a line, scatter, "
+                         "histogram or bars, with each series' count, range, mean, median and 5th/95th percentiles."),
+            inputs=[
+                JSON.Input("data", tooltip="Any JSON report, or a chart document {\"series\": [{\"name\", \"values\", \"x\"?, \"labels\"?}]}."),
+                io.Combo.Input("kind", options=KINDS, default="line", tooltip="Line or scatter (y over x or its index), histogram of the values, or bars."),
+                io.String.Input("paths", default="", multiline=True, tooltip="One series per line: name = path, or name = x_path, y_path (on bars, x may hold names: one bar each). A path is dotted keys and indices, '*' for every item. Empty reads a chart document."),
+                io.String.Input("title", default="", tooltip="Chart title."),
+                io.String.Input("x_label", default="", tooltip="X axis label."),
+                io.String.Input("y_label", default="", tooltip="Y axis label."),
+                io.Int.Input("width", default=960, min=160, max=4096, step=8, tooltip="Image width in pixels."),
+                io.Int.Input("height", default=540, min=120, max=4096, step=8, tooltip="Image height in pixels."),
+                io.Int.Input("bins", default=40, min=2, max=1000, tooltip="Histogram bins."),
+                io.Boolean.Input("log_y", default=False, tooltip="Logarithmic Y axis."),
+                ui_widget(Input.LF_TAB_BAR_CHART),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="The chart as an RGB image."),
+                io.Image.Output(display_name="image_list", tooltip="The chart as a one-item image list.",
+                                is_output_list=True),
+                JSON.Output(display_name="numbers", tooltip="lf.plot-chart.v1: each series' count, min, max, mean, median, p5 and p95."),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = ("Draw a chart from a JSON report: pick series by dotted paths and draw them as a line, scatter, "
-                   "histogram or bars, with each series' count, range, mean, median and 5th/95th percentiles.")
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "The chart as an RGB image.",
-        "The chart as a one-item image list.",
-        "lf.plot-chart.v1: each series' count, min, max, mean, median, p5 and p95.",
-    )
-    RETURN_NAMES = ("image", "image_list", "numbers")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON)
-
-    def on_exec(self, data=None, kind="line", paths="", title="", x_label="", y_label="", width=960, height=540,
-                bins=40, log_y=False, **kwargs):
+    @classmethod
+    def execute(cls, data=None, kind="line", paths="", title="", x_label="", y_label="", width=960, height=540,
+                bins=40, log_y=False, **_) -> io.NodeOutput:
         document = normalize_list_to_value(data)
         if document is None:
             raise ValueError("data must hold a JSON report.")
@@ -293,9 +291,8 @@ class LF_PlotChart:
             width=int(normalize_list_to_value(width)), height=int(normalize_list_to_value(height)),
             bins=bins, log_y=bool(normalize_list_to_value(log_y)))
         payload = {"datasets": widget_datasets(series, kind=kind, bins=bins, x_label=x_label)}
-        safe_send_sync("plotchart", payload, normalize_list_to_value(kwargs.get("node_id")))
         batch_groups, image_list = normalize_output_image([image])
-        return {"ui": {"lf_output": [payload]}, "result": (batch_groups[0], image_list, numbers)}
+        return io.NodeOutput(batch_groups[0], image_list, numbers, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_PlotChart": LF_PlotChart}

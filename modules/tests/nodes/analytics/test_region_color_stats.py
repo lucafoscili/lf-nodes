@@ -9,6 +9,8 @@ import pytest
 import torch
 
 from modules.nodes.analytics import region_color_stats as node_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch.region_color_stats import (
     ciede2000, luminance_banding, luminance_row_profile, srgb_to_lab,
 )
@@ -43,9 +45,8 @@ def _metadata(masks):
 
 
 def _measure(a, b, masks, metadata=None, **kwargs):
-    return node_module.LF_RegionColorStats().on_exec(
-        image_a=a, image_b=b, masks=masks,
-        metadata=_metadata(masks) if metadata is None else metadata, **kwargs)
+    return run_node(node_module.LF_RegionColorStats, image_a=a, image_b=b, masks=masks,
+                    metadata=_metadata(masks) if metadata is None else metadata, **kwargs)
 
 
 def _split_masks(height=16, width=24):
@@ -229,7 +230,7 @@ def test_three_mask_sets_are_rejected_and_missing_inputs_are_named():
     with pytest.raises(ValueError, match="one shared set or exactly two"):
         _measure(a, a, masks.flatten(0, 1), _metadata(masks))
     with pytest.raises(ValueError, match="image_a requires exactly one image"):
-        node_module.LF_RegionColorStats().on_exec()
+        run_node(node_module.LF_RegionColorStats)
 
 
 def test_two_separate_metadata_documents_preserve_a_b_pairing():
@@ -257,17 +258,15 @@ def test_ciede_sampling_is_bounded_coordinate_matched_and_deterministic():
     assert row["ciede2000"]["p10"] == 0 and row["ciede2000"]["p90"] > 0
 
 
-def test_headless_event_history_preview_persistence_and_rgba(preview_root, monkeypatch):
-    sent = []
-    monkeypatch.setattr(node_module, "safe_send_sync", lambda *args: sent.append(args))
+def test_headless_event_history_preview_persistence_and_rgba(preview_root, heard):
     a = torch.full((1, 8, 8, 4), 0.25)
     b = torch.full((1, 8, 8, 3), 0.5)
     masks = torch.zeros(1, 8, 8)
     masks[:, 1:7, 1:7] = 1
-    response = _measure([a], [b], [masks], [_metadata(masks)], node_id=["node-7"])
+    response = _measure([a], [b], [masks], [_metadata(masks)], node_id="node-7")
     stats, overlay, _ = response["result"]
     payload = response["ui"]["lf_output"][0]
-    assert sent == [("regioncolorstats", payload, ["node-7"])]
+    assert heard == [("lf-regioncolorstats", {**payload, "node": "node-7"})]
     assert payload["stats"] == stats
     region_node = payload['dataset']['nodes'][1]
     assert 'region_0 | DE00 ' in region_node['value']
@@ -301,11 +300,11 @@ def test_public_schema_is_exact_single_pair_and_optional_compare():
     schema = cls.INPUT_TYPES()
     assert set(schema["required"]) == {"image_a", "image_b", "masks", "metadata"}
     assert schema["optional"]["ui_widget"][0] == "LF_COMPARE"
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {"unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert cls.INPUT_IS_LIST is True
-    assert cls.RETURN_TYPES == ("JSON", "IMAGE", "IMAGE")
-    assert cls.RETURN_NAMES == ("stats", "overlay", "overlay_list")
-    assert cls.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(cls.RETURN_TYPES) == ("JSON", "IMAGE", "IMAGE")
+    assert tuple(cls.RETURN_NAMES) == ("stats", "overlay", "overlay_list")
+    assert tuple(cls.OUTPUT_IS_LIST) == (False, False, True)
 
 
 def test_row_profile_skips_rows_at_the_image_border():

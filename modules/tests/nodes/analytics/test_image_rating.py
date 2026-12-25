@@ -1,12 +1,20 @@
-"""Image rating on synthetic images and a tagger that answers by their brightness: windows, scores, limits, failures."""
+"""The two nodes that read a tagger, each with a stand-in for it.
+
+Image rating, on synthetic images and a tagger that answers by their brightness: windows, scores, limits, failures.
+Caption image (WD14), on a tagger that answers what the test says: what the node gives and sends.
+"""
+import copy
+import sys
 import types
 
 import numpy as np
 import pytest
 import torch
 
-from modules.nodes.analytics import image_rating as node
+from modules.nodes.analytics.caption_image_wd14 import LF_CaptionImageWD14
 from modules.nodes.analytics.image_rating import LF_ImageRating, image_rating
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.tagging import wd14_onnx
 from modules.utils.helpers.tagging.image_rating import rating_windows, split_names
 
@@ -202,24 +210,138 @@ def test_the_onnx_tagger_answers_with_every_probability_of_each_image():
 def test_the_published_contract():
     inputs = LF_ImageRating.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "tagger", "limit", "ratings", "tags", "depth"]
-    assert list(inputs["optional"]) == ["tags_depth", "labels", "ui_widget"] and inputs["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert list(inputs["optional"]) == ["tags_depth", "labels", "ui_widget"]
+    assert inputs["hidden"] == {"unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert [kind for kind, _ in inputs["required"].values()] == ["IMAGE", "TAGGER", "FLOAT", "STRING", "STRING", "INT"]
     assert LF_ImageRating.INPUT_IS_LIST is True and LF_ImageRating.OUTPUT_NODE is True
-    assert LF_ImageRating.RETURN_TYPES == ("JSON", "BOOLEAN", "BOOLEAN", "FLOAT")
-    assert LF_ImageRating.RETURN_NAMES == ("report", "within", "within_list", "score_list")
-    assert LF_ImageRating.OUTPUT_IS_LIST == (False, False, True, True)
+    assert tuple(LF_ImageRating.RETURN_TYPES) == ("JSON", "BOOLEAN", "BOOLEAN", "FLOAT")
+    assert tuple(LF_ImageRating.RETURN_NAMES) == ("report", "within", "within_list", "score_list")
+    assert tuple(LF_ImageRating.OUTPUT_IS_LIST) == (False, False, True, True)
 
 
-def test_the_node_answers_in_order_and_charts_what_it_sent(monkeypatch):
-    sent = []
-    monkeypatch.setattr(node, "safe_send_sync", lambda *said: sent.append(said))
-    result = LF_ImageRating().on_exec(image=[_image(0.1), _image(0.9, 128, 300), _image(0.2)], tagger=[Tagger()],
-                                      limit=[0.5], ratings=["strong, severe"], tags=[""], depth=[1], labels=["a,b,c"],
-                                      node_id=["7"])
+def test_the_node_answers_in_order_and_charts_what_it_sent(heard):
+    result = run_node(LF_ImageRating, image=[_image(0.1), _image(0.9, 128, 300), _image(0.2)], tagger=[Tagger()],
+                      limit=[0.5], ratings=["strong, severe"], tags=[""], depth=[1], labels=["a,b,c"],
+                      node_id="7")
     report, within, verdicts, scores = result["result"]
     assert within is False and verdicts == [True, False, True] and scores == pytest.approx([0.1, 0.9, 0.2], abs=0.01)
     assert [row["size"] for row in report["images"]] == [[256, 256], [300, 128], [256, 256]]
-    (event, payload, node_id), = sent
-    assert event == "imagerating" and node_id == "7" and result["ui"]["lf_output"] == [payload]
+    payload, = result["ui"]["lf_output"]
+    assert heard == [("lf-imagerating", {**payload, "node": "7"})]
     assert list(payload["datasets"]) == ["Score", "Ratings"]
+# endregion
+
+
+# region every value
+def test_the_node_gives_and_sends_every_value(heard):
+    given = run_node(LF_ImageRating, image=[_image(0.0), _image(1.0)], tagger=[Tagger()], limit=[0.5],
+                     ratings=["strong, severe"], tags=[""], depth=[1], labels=[""], node_id="7")
+
+    def row(index, score, rating, ratings):
+        return {"image": index, "label": str(index), "size": [256, 256], "score": score, "within": score < 0.5,
+                "from": "strong + severe", "window": [0, 0, 256, 256], "rating": rating, "ratings": ratings,
+                "windows_read": 1, "windows": 1}
+
+    report = {"schema": "lf.image-rating.v1", "model": "test/tagger", "limit": 0.5, "ratings": ["strong", "severe"],
+              "tags": [], "depth": 1, "tags_depth": 0, "within": False, "images": [
+                  row(0, 0.0, "mild", {"mild": 1.0, "strong": 0.0, "severe": 0.0}),
+                  row(1, 1.0, "strong", {"mild": 0.0, "strong": 0.5, "severe": 0.5})]}
+
+    def chart(*series):
+        ids = [f"s{index}" for index in range(len(series))]
+        return {"columns": [{"id": "x", "title": "Image"}]
+                + [{"id": column, "shape": "number", "title": title} for column, (title, _) in zip(ids, series)],
+                "nodes": [{"id": str(row), "cells": {"x": {"value": str(row)}, **{
+                    column: {"value": values[row]} for column, (_, values) in zip(ids, series)}}} for row in (0, 1)],
+                "chart": {"axis": "x", "series": ids, "types": ["bar"] * len(series)}}
+
+    payload = {"datasets": {
+        "Score": chart(("Score", [0.0, 1.0]), ("Limit", [0.5, 0.5])),
+        "Ratings": chart(("mild", [1.0, 0.0]), ("strong", [0.0, 0.5]), ("severe", [0.0, 0.5])),
+    }}
+    assert given == {"ui": {"lf_output": [payload]}, "result": (report, False, [True, False], [0.0, 1.0])}
+    assert heard == [("lf-imagerating", {**payload, "node": "7"})]
+# endregion
+
+
+# region Caption image (WD14)
+class Captioner:
+    """Answers each image in turn with the tags it was given, and keeps the shapes it was asked about."""
+
+    def __init__(self, *answers):
+        self.answers, self.asked = list(answers), []
+
+    def tag(self, image):
+        self.asked.append(tuple(image.shape))
+        return self.answers[len(self.asked) - 1]
+
+
+@pytest.fixture
+def sent_as_it_was(monkeypatch):
+    """Each event the page is sent, as ``(event, a copy taken then, the payload itself)``."""
+
+    events = []
+    server = types.SimpleNamespace(client_id=None, send_sync=lambda event, payload: events.append(
+        (event, copy.deepcopy(payload), payload)))
+    monkeypatch.setattr(sys.modules["server"].PromptServer, "instance", server)
+    return events
+
+
+def _chart(title, rows):
+    return {"columns": [{"id": "Axis_0", "title": "Tag"}, {"id": "Series_0", "shape": "number", "title": title}],
+            "nodes": [{"cells": {"Axis_0": {"value": tag}, "Series_0": {"value": value}}, "id": tag}
+                      for tag, value in rows]}
+
+
+def _chips(label, rows):
+    return {"nodes": [{"id": tag, "title": label.format(value), "value": tag} for tag, value in rows]}
+
+
+def test_one_image_is_captioned_and_charted_by_confidence(sent_as_it_was):
+    tags = [("cat", 0.98765), ("red hat", 0.5)]
+    tagger = Captioner(tags)
+    given = run_node(LF_CaptionImageWD14, tagger=tagger, image=_image(), show_probabilities=True, prefix="a",
+                     suffix="z", node_id="7")
+    caption = "a, cat (0.99), red hat (0.50), z"
+    chart = _chart("Confidence", [("cat", 0.988), ("red hat", 0.5)])
+    chips = _chips("Confidence: {:.2f}", [("cat", 0.988), ("red hat", 0.5)])
+    assert tagger.asked == [(1, 256, 256, 3)]
+    assert given == (caption, [caption], tags, [tags], chart, chips)
+    assert given[2] is tags
+    (event, then, payload), = sent_as_it_was
+    assert event == "lf-captionimagewd14" and payload["node"] == "7"
+    # The event goes out before the chart has its number column; the page's copy is the outputs themselves.
+    assert then["datasets"]["chart"] == {"columns": chart["columns"][:1], "nodes": chart["nodes"]}
+    assert payload["datasets"]["chart"] is given[4] and payload["datasets"]["chip"] is given[5]
+    assert payload == {"datasets": {"chart": chart, "chip": chips}, "node": "7"}
+
+
+def test_a_batch_gives_lists_on_every_socket_and_counts_its_tags(sent_as_it_was):
+    first, second, third = [("cat", 0.9), ("dog", 0.4)], [("cat", 0.8)], []
+    tagger = Captioner(first, second, third)
+    given = run_node(LF_CaptionImageWD14, tagger=[tagger], image=[torch.cat([_image(), _image()]), _image()],
+                     show_probabilities=[False], prefix=["p"], suffix=[""], node_id="7")
+    captions = ["p, cat, dog", "p, cat", "p"]
+    assert given == (captions, captions, [first, second, third], [first, second, third],
+                     _chart("Count", [("cat", 2), ("dog", 1)]), _chips("Count: {}", [("cat", 2), ("dog", 1)]))
+    assert given[0] is given[1] and given[2] is given[3]
+    (_, then, payload), = sent_as_it_was
+    confidences = [("cat", 0.9), ("dog", 0.4), ("cat", 0.8)]
+    assert then["datasets"]["chip"] == _chips("Confidence: {:.2f}", confidences)
+    assert payload["datasets"]["chip"] is given[5] and payload["datasets"]["chart"] is given[4]
+
+
+@pytest.mark.parametrize("settings, caption", [
+    ({}, ""), ({"prefix": "p"}, "p"), ({"suffix": "s"}, "s"), ({"prefix": "p", "suffix": "s"}, "p, s"),
+    ({"show_probabilities": True}, ""),
+])
+def test_an_image_without_tags_is_captioned_by_its_prefix_and_suffix(heard, settings, caption):
+    given = run_node(LF_CaptionImageWD14, tagger=Captioner([]), image=_image(), **settings)
+    assert given[:4] == (caption, [caption], [], [[]])
+
+
+@pytest.mark.parametrize("tagger", [None, object()])
+def test_a_tagger_that_cannot_tag_is_refused(tagger):
+    with pytest.raises(ValueError, match="not a valid WD14 tagger"):
+        run_node(LF_CaptionImageWD14, tagger=tagger, image=_image())
 # endregion

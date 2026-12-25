@@ -3,6 +3,7 @@ import pytest
 import torch
 
 from modules.nodes.analytics.region_measure import LF_RegionMeasure, region_measure
+from modules.tests.run_node import run_node
 from modules.utils.helpers.ui import generated_preview
 
 
@@ -68,7 +69,7 @@ def test_masks_must_be_one_or_one_per_frame():
 
 
 def test_node_returns_report_and_overlays():
-    out = LF_RegionMeasure().on_exec(image=[_frame(0.5)], boxes=["a=0,0,4,4"], labels=[""], node_id=["3"])
+    out = run_node(LF_RegionMeasure, image=[_frame(0.5)], boxes=["a=0,0,4,4"], labels=[""], node_id="3")
     report, overlay, overlay_list = out["result"]
     assert report["schema"] == "lf.region-measure.v1"
     assert overlay.shape == (1, 12, 16, 3) and len(overlay_list) == 1
@@ -78,8 +79,8 @@ def test_node_returns_report_and_overlays():
 def test_node_charts_each_measure_across_frames_a_series_per_region():
     left = _frame(0.2)
     left[:, :, 8:, :] = 0.6
-    out = LF_RegionMeasure().on_exec(image=[left, _frame(0.4)], boxes=["left=0,0,8,12\nright=8,0,16,12"],
-                                     labels=["a,b"], node_id=["3"])
+    out = run_node(LF_RegionMeasure, image=[left, _frame(0.4)], boxes=["left=0,0,8,12\nright=8,0,16,12"],
+                   labels=["a,b"], node_id="3")
     datasets = out["ui"]["lf_output"][0]["datasets"]
     assert list(datasets)[:2] == ["Luma mean", "Luma median"] and "Pixels" in datasets
     mean = datasets["Luma mean"]
@@ -97,6 +98,6 @@ def test_each_box_reads_its_black_level_and_the_widget_charts_it():
     report, _ = region_measure([left], boxes="left=0,0,8,12")
     region = report["frames"][0]["regions"]["left"]
     assert region["p1"] < 0.6 * 0.1 < region["mean"]
-    datasets = LF_RegionMeasure().on_exec(image=[left], boxes=["left=0,0,8,12"], labels=[""],
-                                          node_id=["3"])["ui"]["lf_output"][0]["datasets"]
+    datasets = run_node(LF_RegionMeasure, image=[left], boxes=["left=0,0,8,12"], labels=[""],
+                        node_id="3")["ui"]["lf_output"][0]["datasets"]
     assert datasets["Black (p1)"]["nodes"][0]["cells"]["s0"]["value"] == pytest.approx(region["p1"])

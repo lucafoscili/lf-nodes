@@ -4,15 +4,17 @@ from __future__ import annotations
 import numpy as np
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
 from ...utils.helpers.tone.boxes import box_mask, check_box, mask_set, parse_boxes, parse_labels
 from ...utils.helpers.tone.common import as_rgb
 from ...utils.helpers.tone.region_reads import tone_profile
 from ...utils.helpers.torch.image_composite import render_label_chip
 from ...utils.helpers.ui import create_chart_dataset
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 SCHEMA = "lf.region-measure.v1"
 # Outline colours, one per box in order.
@@ -94,45 +96,38 @@ def measure_datasets(report: dict) -> dict:
             for key, title in _MEASURES}
 
 
-class LF_RegionMeasure:
+class LF_RegionMeasure(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {"tooltip": "Frames to measure, in order; sizes may differ."}),
-                "boxes": (Input.STRING, {"default": "", "multiline": True, "tooltip": "Named regions, name=x0,y0,x1,y1 in pixels (end exclusive), one per line or separated by ';'. Empty reads each whole frame."}),
-                "labels": (Input.STRING, {"default": "", "tooltip": "Optional frame names, comma separated, one per frame."}),
-            },
-            "optional": {
-                "mask": (Input.MASK, {"tooltip": "Optional mask, one shared or one per frame; it narrows every box."}),
-                "ui_widget": (Input.LF_TAB_BAR_CHART, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_RegionMeasure", "Region measure", CATEGORY,
+            description=("Measure named boxes across frames: per frame and region its pixel count, luma mean, median, "
+                         "deciles, black level (p1, the darkest 1%), shade, sheen, detail and saturation (Tone profile's "
+                         "numbers), with RGB mean and median."),
+            inputs=[
+                io.Image.Input("image", tooltip="Frames to measure, in order; sizes may differ."),
+                io.String.Input("boxes", default="", multiline=True, tooltip="Named regions, name=x0,y0,x1,y1 in pixels (end exclusive), one per line or separated by ';'. Empty reads each whole frame."),
+                io.String.Input("labels", default="", tooltip="Optional frame names, comma separated, one per frame."),
+                io.Mask.Input("mask", optional=True, tooltip="Optional mask, one shared or one per frame; it narrows every box."),
+                ui_widget(Input.LF_TAB_BAR_CHART),
+            ],
+            outputs=[
+                JSON.Output(display_name="report", tooltip="lf.region-measure.v1: per frame, each region's numbers in display values 0 to 1."),
+                io.Image.Output(display_name="overlay", tooltip="Frames with their boxes outlined, as a batch (the first stack-compatible size)."),
+                io.Image.Output(display_name="overlay_list", tooltip="Frames with their boxes outlined, one per frame, in order.",
+                                is_output_list=True),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = ("Measure named boxes across frames: per frame and region its pixel count, luma mean, median, "
-                   "deciles, black level (p1, the darkest 1%), shade, sheen, detail and saturation (Tone profile's "
-                   "numbers), with RGB mean and median.")
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, False, True)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "lf.region-measure.v1: per frame, each region's numbers in display values 0 to 1.",
-        "Frames with their boxes outlined, as a batch (the first stack-compatible size).",
-        "Frames with their boxes outlined, one per frame, in order.",
-    )
-    RETURN_NAMES = ("report", "overlay", "overlay_list")
-    RETURN_TYPES = (Input.JSON, Input.IMAGE, Input.IMAGE)
-
-    def on_exec(self, image=None, boxes="", labels="", mask=None, **kwargs):
+    @classmethod
+    def execute(cls, image=None, boxes="", labels="", mask=None, **_) -> io.NodeOutput:
         report, overlays = region_measure(image, boxes=normalize_list_to_value(boxes) or "",
                                           labels=normalize_list_to_value(labels) or "", mask=mask)
         payload = {"datasets": measure_datasets(report)}
-        safe_send_sync("regionmeasure", payload, normalize_list_to_value(kwargs.get("node_id")))
         batch_groups, overlay_list = normalize_output_image(overlays)
-        return {"ui": {"lf_output": [payload]}, "result": (report, batch_groups[0], overlay_list)}
+        return io.NodeOutput(report, batch_groups[0], overlay_list, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_RegionMeasure": LF_RegionMeasure}

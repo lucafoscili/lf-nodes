@@ -4,13 +4,15 @@ from __future__ import annotations
 import numpy as np
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value, normalize_output_image
 from ...utils.helpers.tone.boxes import box_mask, check_box, mask_set, parse_boxes, parse_labels
 from ...utils.helpers.tone.common import as_rgb, luma
 from ...utils.helpers.ui import create_cached_compare_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 SCHEMA = "lf.image-diff.v1"
 LEVELS = 255.0
@@ -108,42 +110,36 @@ def image_diff(image_a, image_b, *, threshold: float = 2.0, heat_max: float = 0.
     return report, heats
 
 
-class LF_ImageDiff:
+class LF_ImageDiff(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image_a": (Input.IMAGE, {"tooltip": "Reference images: one per B, or one for every B."}),
-                "image_b": (Input.IMAGE, {"tooltip": "Compared images, each registered with its A and of its size."}),
-                "threshold": (Input.FLOAT, {"default": 2.0, "min": 0.0, "max": 255.0, "step": 0.5, "tooltip": "A pixel counts as changed above this many 8-bit levels."}),
-                "heat_max": (Input.FLOAT, {"default": 0.0, "min": 0.0, "max": 255.0, "step": 0.5, "tooltip": "Levels at the top of the heat ramp; 0 uses the largest difference over all pairs, so every pair shares one scale."}),
-                "box": (Input.STRING, {"default": "", "tooltip": "Optional region, x0,y0,x1,y1 in pixels (end exclusive); empty reads the whole image."}),
-                "labels": (Input.STRING, {"default": "", "tooltip": "Optional pair names, comma separated, one per pair."}),
-            },
-            "optional": {
-                "mask": (Input.MASK, {"tooltip": "Optional region mask, one shared or one per pair; it narrows the box."}),
-                "ui_widget": (Input.LF_COMPARE, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ImageDiff", "Image diff", CATEGORY,
+            description=("Compare registered images pair by pair: a heat picture of where they differ over the reference "
+                         "in grey, and the numbers (mean, median, p95, p99, max, changed share and box, luma shift)."),
+            inputs=[
+                io.Image.Input("image_a", tooltip="Reference images: one per B, or one for every B."),
+                io.Image.Input("image_b", tooltip="Compared images, each registered with its A and of its size."),
+                io.Float.Input("threshold", default=2.0, min=0.0, max=255.0, step=0.5, tooltip="A pixel counts as changed above this many 8-bit levels."),
+                io.Float.Input("heat_max", default=0.0, min=0.0, max=255.0, step=0.5, tooltip="Levels at the top of the heat ramp; 0 uses the largest difference over all pairs, so every pair shares one scale."),
+                io.String.Input("box", default="", tooltip="Optional region, x0,y0,x1,y1 in pixels (end exclusive); empty reads the whole image."),
+                io.String.Input("labels", default="", tooltip="Optional pair names, comma separated, one per pair."),
+                io.Mask.Input("mask", optional=True, tooltip="Optional region mask, one shared or one per pair; it narrows the box."),
+                ui_widget(Input.LF_COMPARE),
+            ],
+            outputs=[
+                io.Image.Output(display_name="heat", tooltip="Heat pictures as a batch (the first stack-compatible size)."),
+                io.Image.Output(display_name="heat_list", tooltip="Heat pictures, one per pair, in order.",
+                                is_output_list=True),
+                JSON.Output(display_name="report", tooltip="lf.image-diff.v1: per pair, the region's difference in 8-bit levels and its changed share and box."),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = ("Compare registered images pair by pair: a heat picture of where they differ over the reference "
-                   "in grey, and the numbers (mean, median, p95, p99, max, changed share and box, luma shift).")
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Heat pictures as a batch (the first stack-compatible size).",
-        "Heat pictures, one per pair, in order.",
-        "lf.image-diff.v1: per pair, the region's difference in 8-bit levels and its changed share and box.",
-    )
-    RETURN_NAMES = ("heat", "heat_list", "report")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON)
-
-    def on_exec(self, image_a=None, image_b=None, threshold=2.0, heat_max=0.0, box="", labels="", mask=None,
-                **kwargs):
+    @classmethod
+    def execute(cls, image_a=None, image_b=None, threshold=2.0, heat_max=0.0, box="", labels="", mask=None,
+                **_) -> io.NodeOutput:
         report, heats = image_diff(
             image_a, image_b, threshold=float(normalize_list_to_value(threshold)),
             heat_max=float(normalize_list_to_value(heat_max)), box=normalize_list_to_value(box) or "",
@@ -154,9 +150,8 @@ class LF_ImageDiff:
             title = f"{pair['label']}: max {pair['max']:.1f}, changed {pair['changed_share'] * 100:.2f}%"
             nodes.append(create_cached_compare_node(images_b[index], heat, index=index, title=title))
         payload = {"dataset": {"nodes": nodes}, "report": report}
-        safe_send_sync("imagediff", payload, normalize_list_to_value(kwargs.get("node_id")))
         batch_groups, heat_list = normalize_output_image(heats)
-        return {"ui": {"lf_output": [payload]}, "result": (batch_groups[0], heat_list, report)}
+        return io.NodeOutput(batch_groups[0], heat_list, report, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_ImageDiff": LF_ImageDiff}

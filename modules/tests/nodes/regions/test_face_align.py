@@ -15,6 +15,8 @@ from modules.nodes.analytics import face_identity as identity_module
 from modules.nodes.analytics.face_identity import LF_FaceIdentity
 from modules.nodes.regions import face_align as align_module
 from modules.nodes.regions.face_align import LF_FaceAlign
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.detection.region_masks import region_mask_sets
 from modules.utils.helpers.face import face_align as helper
 from modules.utils.helpers.face import insightface_onnx as onnx_faces
@@ -212,8 +214,8 @@ def test_identity_scores_self_one_and_reads_aligned_points(monkeypatch):
     images = torch.rand(2, 480, 640, 3)
     crops, _, metadata, _, _ = LF_FaceAlign().on_exec(image=[images], model_pack=['stub'],
                                                       crop_size=[256])['result']
-    result = LF_FaceIdentity().on_exec(image=[crops], metadata=[metadata], model_pack=['stub'],
-                                       reference_index=[0], node_id=['3'])
+    result = run_node(LF_FaceIdentity, image=[crops], metadata=[metadata], model_pack=['stub'],
+                      reference_index=[0], node_id='3')
     identity = result['result'][0]
     assert identity['schema'] == 'lf.face-identity.v1'
     assert identity['pairs'][0]['cosine'] == pytest.approx(1.0)
@@ -225,18 +227,46 @@ def test_identity_scores_self_one_and_reads_aligned_points(monkeypatch):
 def test_identity_rejects_foreign_metadata_and_wrong_crops(monkeypatch):
     monkeypatch.setattr(onnx_faces, 'load_pack', lambda _name: _pack([]))
     with pytest.raises(ValueError, match='must come from Face Align'):
-        LF_FaceIdentity().on_exec(image=[torch.rand(1, 64, 64, 3)], metadata=[{'schema': 'x'}],
-                                  model_pack=['stub'])
+        run_node(LF_FaceIdentity, image=[torch.rand(1, 64, 64, 3)], metadata=[{'schema': 'x'}],
+                 model_pack=['stub'])
     metadata = {'face_alignment': {'schema': helper.ALIGNMENT_SCHEMA, 'crop_size': 256,
                                    'faces': [{'kps_crop': KPS.tolist()}]}}
     with pytest.raises(ValueError, match='not the 256x256 aligned crop'):
-        LF_FaceIdentity().on_exec(image=[torch.rand(1, 64, 64, 3)], metadata=[metadata], model_pack=['stub'])
+        run_node(LF_FaceIdentity, image=[torch.rand(1, 64, 64, 3)], metadata=[metadata], model_pack=['stub'])
 
 
 def test_published_schemas():
     assert LF_FaceAlign.INPUT_IS_LIST is True
     assert LF_FaceAlign.RETURN_NAMES == ('image', 'masks', 'metadata', 'image_list', 'mask_list')
     assert LF_FaceAlign.OUTPUT_IS_LIST == (False, False, False, True, True)
-    assert LF_FaceIdentity.RETURN_NAMES == ('identity',)
+    assert tuple(LF_FaceIdentity.RETURN_NAMES) == ('identity',)
     assert align_module.NODE_CLASS_MAPPINGS == {'LF_FaceAlign': LF_FaceAlign}
     assert identity_module.NODE_CLASS_MAPPINGS == {'LF_FaceIdentity': LF_FaceIdentity}
+
+
+def test_identity_gives_and_sends_every_number_from_lists_as_a_graph_hands_them(monkeypatch, heard):
+    pack = _pack([])
+    # an embedding of (1, the crop's mean), so three flat crops have cosines known by hand
+    pack.recognition._run = lambda x: [np.pad(np.array([1.0, x.mean()], np.float32), (0, 510))[None]]
+    loaded = []
+    monkeypatch.setattr(onnx_faces, 'load_pack', lambda name: loaded.append(name) or pack)
+    crops = [torch.full((1, 256, 256, 3), value) for value in (0.9, 0.0, 0.75)]
+    face = {'kps_crop': onnx_faces.crop_template(256, 0.5).tolist()}
+    metadata = {'face_alignment': {'schema': helper.ALIGNMENT_SCHEMA, 'crop_size': 256, 'faces': [face] * 3}}
+    given = run_node(LF_FaceIdentity, image=crops, metadata=[metadata], model_pack=['stub'], reference_index=[1],
+                     node_id='3')
+    identity = {
+        'schema': 'lf.face-identity.v1', 'model_pack': 'stub', 'model_file': 'arc.onnx', 'metric': 'arcface_cosine',
+        'reference_index': 1,
+        'pairs': [{'reference': 1, 'image': index, 'cosine': cosine}
+                  for index, cosine in enumerate([0.110432, 1.0, 0.316228])],
+        'matrix': [[1.0, 0.110432, 0.977802], [0.110432, 1.0, 0.316228], [0.977802, 0.316228, 1.0]],
+    }
+    payload = {'identity': identity, 'dataset': {'nodes': [
+        {'id': '0', 'value': 'image 0 vs 1: cosine 0.1104'},
+        {'id': '1', 'value': 'image 1 vs 1: cosine 1.0000'},
+        {'id': '2', 'value': 'image 2 vs 1: cosine 0.3162'},
+    ]}}
+    assert loaded == ['stub']
+    assert given == {'ui': {'lf_output': [payload]}, 'result': (identity,)}
+    assert heard == [('lf-faceidentity', {**payload, 'node': '3'})]

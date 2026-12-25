@@ -1,45 +1,41 @@
 """Where a change of light lands between two registered renders: the per-pixel luma ratio and its band medians."""
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_output_image
 from ...utils.helpers.tone import DEFAULT_EDGES, as_rgb, luma_ratio_map
 from ...utils.helpers.tone.common import binary_masks
 from ...utils.helpers.ui import create_cached_compare_node
 from ...utils.image_regions import single_image
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
-class LF_LumaRatioMap:
+class LF_LumaRatioMap(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "before": (Input.IMAGE, {"tooltip": "Exactly one render: the scene before the change."}),
-                "after": (Input.IMAGE, {"tooltip": "Exactly one registered render of the same scene after it, same size."}),
-                "sigma": (Input.FLOAT, {"default": 3.0, "min": 0.0, "max": 64.0, "step": 0.5, "tooltip": "Blur in pixels before the ratio, so texture does not read as light."}),
-                "floor": (Input.FLOAT, {"default": 0.03, "min": 0.001, "max": 0.5, "step": 0.001, "tooltip": "Before luma under which a pixel is left out."}),
-                "band_edges": (Input.STRING, {"default": ",".join(f"{edge:g}" for edge in DEFAULT_EDGES), "tooltip": "Comma-separated, increasing before-luma band edges."}),
-                "stops": (Input.FLOAT, {"default": 1.0, "min": 0.1, "max": 8.0, "step": 0.1, "tooltip": "Stops at which the picture's colour is full."}),
-            },
-            "optional": {
-                "mask": (Input.MASK, {"tooltip": "One mask at the images' size: each band reports outside and inside it."}),
-                "ui_widget": (Input.LF_COMPARE, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LumaRatioMap", "Luma ratio map", CATEGORY,
+            inputs=[
+                io.Image.Input("before", tooltip="Exactly one render: the scene before the change."),
+                io.Image.Input("after", tooltip="Exactly one registered render of the same scene after it, same size."),
+                io.Float.Input("sigma", default=3.0, min=0.0, max=64.0, step=0.5, tooltip="Blur in pixels before the ratio, so texture does not read as light."),
+                io.Float.Input("floor", default=0.03, min=0.001, max=0.5, step=0.001, tooltip="Before luma under which a pixel is left out."),
+                io.String.Input("band_edges", default=",".join(f"{edge:g}" for edge in DEFAULT_EDGES), tooltip="Comma-separated, increasing before-luma band edges."),
+                io.Float.Input("stops", default=1.0, min=0.1, max=8.0, step=0.1, tooltip="Stops at which the picture's colour is full."),
+                io.Mask.Input("mask", optional=True, tooltip="One mask at the images' size: each band reports outside and inside it."),
+                ui_widget(Input.LF_COMPARE),
+            ],
+            outputs=[
+                JSON.Output(display_name="report", tooltip="lf.luma-ratio-map.v1: the after/before luma ratio's median per band of before luma, outside and inside the mask."),
+                io.Image.Output(display_name="ratio_map", tooltip="Grey unchanged, orange brighter, blue darker (full at the chosen stops), black left out."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    RETURN_TYPES = (Input.JSON, Input.IMAGE)
-    RETURN_NAMES = ("report", "ratio_map")
-    OUTPUT_IS_LIST = (False, False)
-    OUTPUT_TOOLTIPS = (
-        "lf.luma-ratio-map.v1: the after/before luma ratio's median per band of before luma, outside and inside the mask.",
-        "Grey unchanged, orange brighter, blue darker (full at the chosen stops), black left out.",
-    )
-
-    def on_exec(self, before=None, after=None, sigma=3.0, floor=0.03, band_edges="", stops=1.0, mask=None, **kwargs):
+    @classmethod
+    def execute(cls, before=None, after=None, sigma=3.0, floor=0.03, band_edges="", stops=1.0, mask=None,
+                **_) -> io.NodeOutput:
         before_image, after_image = single_image(before, "before"), single_image(after, "after")
         inside = None
         if mask is not None:
@@ -57,8 +53,7 @@ class LF_LumaRatioMap:
             title += f" | darkest band x{darkest:.2f} | brightest x{brightest:.2f}"
         dataset = {"nodes": [create_cached_compare_node(after_image, picture, index=0, title=title)]}
         payload = {"dataset": dataset, "report": report}
-        safe_send_sync("lumaratiomap", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (report, normalize_output_image([picture])[0][0])}
+        return io.NodeOutput(report, normalize_output_image([picture])[0][0], ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_LumaRatioMap": LF_LumaRatioMap}

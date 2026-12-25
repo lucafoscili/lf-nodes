@@ -177,13 +177,15 @@ A test changes in how it calls and where it listens, never in what it finds out:
   or the outputs alone as a tuple where the node has nothing in its `ui`.
 - What the page is sent is heard at the server, whichever API the node is written for: the
   `heard` fixture of `modules/tests/page.py`, and `previews` beside it for the pictures of a
-  compare widget. A test written so passes on the old code first and then on the new. A
+  compare widget. A test written so passes on the old code first and then on the new. It hears
+  every node the test runs: `heard.clear()` after one that only prepares. A
   `unittest.TestCase` takes them through a fixture of its own, `@pytest.fixture(autouse=True)`.
 - The schema read in its older form holds lists where there were tuples, and the choices
   among the options: `tuple(LF_MyNode.RETURN_TYPES)`,
   `LF_MyNode.INPUT_TYPES()["required"]["mode"][1]["options"]`, and `hidden` as
-  `{"unique_id": ("UNIQUE_ID",)}`. A text says `"multiline": False` where it said nothing.
-  A test that calls `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names.
+  `{"unique_id": ("UNIQUE_ID",)}`, to which Core adds `prompt` and `extra_pnginfo` for a node
+  that ends a graph. A text says `"multiline": False` where it said nothing. A test that calls
+  `IS_CHANGED` or `VALIDATE_INPUTS` calls them by their new names, and one of `FUNCTION` goes.
 - A test that built a stand-in package around its node imports the node itself:
   `run_pytests.py` gives it ComfyUI's real API.
 - A new test file goes into the list of `scripts/quality/run_ci_contracts.py`, whose own check

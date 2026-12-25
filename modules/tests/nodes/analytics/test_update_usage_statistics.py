@@ -7,6 +7,7 @@ import folder_paths
 import pytest
 
 from modules.nodes.analytics import update_usage_statistics as node_module
+from modules.tests.run_node import run_node
 from modules.utils.allowed_path import PathOutsideRoots
 
 DATASET = {"nodes": [{"id": "checkpoints", "children": [{"id": "model.safetensors"}]}]}
@@ -17,12 +18,11 @@ def base(tmp_path, monkeypatch):
     user = tmp_path / "user"
     monkeypatch.setattr(folder_paths, "get_user_directory", lambda: str(user))
     monkeypatch.setattr(node_module, "get_comfy_dir", lambda kind: str(user / "LF_Nodes") if kind == "base" else None)
-    monkeypatch.setattr(node_module, "safe_send_sync", lambda *_args, **_kwargs: None)
     return user / "LF_Nodes"
 
 
 def _run(datasets_dir):
-    return node_module.LF_UpdateUsageStatistics().on_exec(datasets_dir=datasets_dir, dataset=DATASET)
+    return run_node(node_module.LF_UpdateUsageStatistics, datasets_dir=datasets_dir, dataset=DATASET)
 
 
 def test_usage_is_written_under_the_lf_nodes_user_folder(base):

@@ -1,45 +1,34 @@
 import numpy as np
-import torch
+
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import BLUE_CHANNEL_ID, FUNCTION, GREEN_CHANNEL_ID, Input, INTENSITY_ID, RED_CHANNEL_ID, SUM_ID
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import BLUE_CHANNEL_ID, GREEN_CHANNEL_ID, Input, INTENSITY_ID, RED_CHANNEL_ID, SUM_ID
 from ...utils.helpers.logic import normalize_input_image, normalize_output_image
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_ImageHistogram
-class LF_ImageHistogram:
+class LF_ImageHistogram(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input images to generate histograms from."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_TAB_BAR_CHART, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ImageHistogram", "Image Histogram", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Input images to generate histograms from."),
+                ui_widget(Input.LF_TAB_BAR_CHART),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Image tensor with histogram information."),
+                io.Image.Output(display_name="image_list", tooltip="List of image tensors with histogram information.",
+                                is_output_list=True),
+                JSON.Output(display_name="dataset", tooltip="JSON object with dataset information."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True, False)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Image tensor with histogram information.",
-        "List of image tensors with histogram information.",
-        "JSON object with dataset information."
-    )
-    RETURN_NAMES = ("image", "image_list", "dataset")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
-        image: list[torch.Tensor] = normalize_input_image(kwargs.get("image", []))
+    @classmethod
+    def execute(cls, image, **_) -> io.NodeOutput:
+        image = normalize_input_image(image)
 
         batch_histograms: list[dict] = []
         datasets: dict = {}
@@ -99,11 +88,9 @@ class LF_ImageHistogram:
 
         b, l = normalize_output_image(image)
 
-        safe_send_sync("imagehistogram", {
-            "datasets": datasets,
-        }, kwargs.get("node_id"))
+        tell(cls, {"datasets": datasets})
 
-        return (b[0], l, datasets)
+        return io.NodeOutput(b[0], l, datasets)
 # endregion
 
 # region Mappings

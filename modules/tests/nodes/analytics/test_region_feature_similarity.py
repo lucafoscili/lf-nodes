@@ -10,9 +10,11 @@ import pytest
 import torch
 
 from modules.nodes.analytics.region_feature_similarity import LF_RegionFeatureSimilarity
-from modules.nodes.analytics import region_feature_similarity as node_module
 from modules.nodes.regions.text_region_masks import LF_TextRegionMasks
-from modules.utils.helpers.torch.region_feature_similarity import pool_region_patches
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.helpers.torch.region_feature_similarity import (compare_region_features, pool_region_patches,
+                                                                 render_patch_map)
 from modules.utils.helpers.ui import generated_preview
 
 
@@ -44,10 +46,8 @@ def _patches(values=None):
 def _compare(a=None, b=None, masks=None, metadata=None, **kwargs):
     if masks is None:
         masks, metadata = _regions()
-    return LF_RegionFeatureSimilarity().on_exec(
-        features_a=_patches() if a is None else a,
-        features_b=_patches() if b is None else b,
-        masks=masks, metadata=metadata, **kwargs)['result'][0]
+    return run_node(LF_RegionFeatureSimilarity, features_a=_patches() if a is None else a,
+                    features_b=_patches() if b is None else b, masks=masks, metadata=metadata, **kwargs)['result'][0]
 
 
 def test_identical_outputs_give_one_and_name_actual_method():
@@ -143,9 +143,8 @@ def test_invalid_patch_outputs_fail_with_reason(change, message):
 
 def test_no_missing_or_mixed_feature_fallback():
     masks, metadata = _regions()
-    node = LF_RegionFeatureSimilarity()
     with pytest.raises(ValueError, match='features_a requires'):
-        node.on_exec(features_b=_patches(), masks=masks, metadata=metadata)
+        run_node(LF_RegionFeatureSimilarity, features_b=_patches(), masks=masks, metadata=metadata)
     with pytest.raises(ValueError, match='both carry'):
         _compare(b=SimpleNamespace(image_embeds=torch.ones(2, 2)))
     with pytest.raises(ValueError, match='model_file'):
@@ -170,7 +169,7 @@ def test_patch_cosine_compares_same_position_patches_and_maps_them():
     b = _patches([[0., 1.], [1., 0.], [1., 0.], [0., 1.]])
     masks = torch.ones(1, 4, 4)
     masks, metadata = _regions(masks)
-    response = LF_RegionFeatureSimilarity().on_exec(a, b, masks, metadata)
+    response = run_node(LF_RegionFeatureSimilarity, features_a=a, features_b=b, masks=masks, metadata=metadata)
     similarity, patch_map = response['result']
     row = similarity['regions'][0]
     assert row['similarity'] == pytest.approx(1.0)
@@ -184,7 +183,8 @@ def test_patch_cosine_compares_same_position_patches_and_maps_them():
 def test_pooled_inputs_have_a_blank_patch_map_and_no_patch_cosine():
     masks, metadata = _regions()
     a = SimpleNamespace(image_embeds=torch.tensor([[1., 0.], [0., 1.]]))
-    similarity, patch_map = LF_RegionFeatureSimilarity().on_exec(a, a, masks, metadata)['result']
+    similarity, patch_map = run_node(LF_RegionFeatureSimilarity, features_a=a, features_b=a, masks=masks,
+                                     metadata=metadata)['result']
     assert 'patch_cosine' not in similarity and 'patch_cosine' not in similarity['regions'][0]
     assert patch_map.shape == (1, 64, 64, 3) and patch_map.abs().sum() == 0
 
@@ -195,29 +195,29 @@ def test_public_contract():
     assert required['features_a'][0] == required['features_b'][0] == 'CLIP_VISION_OUTPUT'
     assert node.INPUT_IS_LIST is True
     # patch_map is appended after the published similarity socket.
-    assert node.RETURN_TYPES == ('JSON', 'IMAGE')
-    assert node.RETURN_NAMES == ('similarity', 'patch_map')
-    assert node.OUTPUT_IS_LIST == (False, False)
+    assert tuple(node.RETURN_TYPES) == ('JSON', 'IMAGE')
+    assert tuple(node.RETURN_NAMES) == ('similarity', 'patch_map')
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False)
     assert list(required) == ['features_a', 'features_b', 'masks', 'metadata', 'model_file', 'crop']
     assert [required[key][0] for key in ('masks', 'metadata', 'model_file')] == ['MASK', 'JSON', 'STRING']
     assert required['model_file'][1]['default'] == 'dino_v3_vit_h.safetensors'
-    assert required['crop'][0] == ['none', 'center'] and required['crop'][1]['default'] == 'none'
+    assert required['crop'][1]['options'] == ['none', 'center'] and required['crop'][1]['default'] == 'none'
     assert node.INPUT_TYPES()['optional']['ui_widget'] == ('LF_TREE', {'default': {}})
-    assert node.INPUT_TYPES()['hidden'] == {'node_id': 'UNIQUE_ID'}
+    assert node.INPUT_TYPES()['hidden'] == {'unique_id': ('UNIQUE_ID',)}
 
 
-def test_tree_records_signed_scores_and_empty_regions_and_match_history(monkeypatch):
-    sent = []
-    monkeypatch.setattr(node_module, 'safe_send_sync', lambda *args: sent.append(args))
+def test_tree_records_signed_scores_and_empty_regions_and_match_history(heard):
     masks = torch.zeros(3, 4, 4)
     masks[0, :, :2] = 1
     masks[1, :, 2:] = 1
     masks, metadata = _regions(masks)
+    heard.clear()  # the region set's own event
     a = SimpleNamespace(image_embeds=torch.tensor([[1., 0.], [0., 1.], [1., 1.]]))
     b = SimpleNamespace(image_embeds=torch.tensor([[-1., 0.], [0., 1.], [1., 1.]]))
-    response = LF_RegionFeatureSimilarity().on_exec(a, b, masks, metadata, node_id=['19'])
+    response = run_node(LF_RegionFeatureSimilarity, features_a=a, features_b=b, masks=masks, metadata=metadata,
+                        node_id='19')
     payload = response['ui']['lf_output'][0]
-    assert sent == [('regionfeaturesimilarity', payload, ['19'])]
+    assert heard == [('lf-regionfeaturesimilarity', {**payload, 'node': '19'})]
     assert payload['similarity'] == response['result'][0]
     assert set(payload) == {'similarity', 'dataset'}
     records = payload['dataset']['nodes']
@@ -227,3 +227,29 @@ def test_tree_records_signed_scores_and_empty_regions_and_match_history(monkeypa
     fields = {child['value'].split(':', 1)[0] for child in records[0]['children']}
     assert {'id', 'area_a', 'area_b', 'similarity', 'empty'} <= fields
     assert 'empty: True' in [child['value'] for child in records[2]['children']]
+
+
+def test_node_gives_and_sends_every_value_from_lists_as_a_graph_hands_them(heard):
+    masks, metadata = _regions()
+    heard.clear()  # the region set's own event
+    a = _patches([[1., 0.], [0., 1.], [1., 0.], [0., 1.]])
+    b = _patches([[0., 1.], [1., 0.], [1., 0.], [0., 1.]])
+    given = run_node(LF_RegionFeatureSimilarity, features_a=[a], features_b=[b], masks=[masks], metadata=[metadata],
+                     model_file=['dino_v3_vit_h.safetensors'], crop=['none'], node_id='5')
+    expected, patch_map = compare_region_features([a], [b], [masks], [metadata], ['dino_v3_vit_h.safetensors'],
+                                                  ['none'], return_map=True)
+    half = 0.7071067811865475
+
+    def tree(index):
+        fields = {'id': f'part-{index}', 'area_a': 8, 'area_b': 8, 'similarity': half, 'empty': False,
+                  'patch_cosine': 0.5}
+        return {'id': str(index), 'value': f'part-{index}: cosine 0.7071 | patch cosine 0.5000',
+                'children': [{'id': f'{index}_{key}', 'value': f'{key}: {value}'} for key, value in fields.items()]}
+
+    similarity, picture = given['result']
+    assert similarity == expected
+    assert [row['similarity'] for row in similarity['regions']] == pytest.approx([half, half])
+    assert torch.equal(picture, render_patch_map(patch_map, expected))
+    payload = {'similarity': similarity, 'dataset': {'nodes': [tree(0), tree(1)]}}
+    assert given['ui'] == {'lf_output': [payload]}
+    assert heard == [('lf-regionfeaturesimilarity', {**payload, 'node': '5'})]

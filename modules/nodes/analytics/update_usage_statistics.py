@@ -1,46 +1,36 @@
 import json
 import os
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, get_usage_filename, get_usage_title, Input
-from ...utils.helpers.comfy import allowed_path, get_comfy_dir, safe_send_sync
+from ...utils.constants import get_usage_filename, get_usage_title, Input
+from ...utils.helpers.comfy import allowed_path, get_comfy_dir
 from ...utils.helpers.logic import normalize_json_input, normalize_list_to_value
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_UpdateUsageStatistics
-class LF_UpdateUsageStatistics:
+class LF_UpdateUsageStatistics(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "datasets_dir": (Input.STRING, {
-                    "default": "Workflow_name",
-                    "tooltip": "The files are saved in the user directory of ComfyUI under LF_Nodes. This field can be used to add additional folders inside it."
-                }),
-                "dataset": (Input.JSON, {
-                    "tooltip": "Dataset including the resources (produced by CivitAIMetadataSetup)."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": {}
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_UpdateUsageStatistics", "Update usage statistics", CATEGORY,
+            inputs=[
+                io.String.Input("datasets_dir", default="Workflow_name",
+                                tooltip="The files are saved in the user directory of ComfyUI under LF_Nodes. This field can be used to add additional folders inside it."),
+                JSON.Input("dataset", tooltip="Dataset including the resources (produced by CivitAIMetadataSetup)."),
+                ui_widget(Input.LF_CODE),
+            ],
+            outputs=[
+                io.String.Output(display_name="dir", tooltip="Directory path where the dataset is stored."),
+                JSON.Output(display_name="dataset",
+                            tooltip="Dataset including the resources (produced by CivitAIMetadataSetup)."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Directory path where the dataset is stored.",
-        "Dataset including the resources (produced by CivitAIMetadataSetup)."
-    )
-    RETURN_NAMES = ("dir", "dataset")
-    RETURN_TYPES = (Input.STRING, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, datasets_dir, dataset, **_) -> io.NodeOutput:
         def update_usage_json(resource_file: str, resource_name: str, resource_value: str):
             resource_value = os.path.splitext(resource_value)[0]
             template = {"columns": [{"id": "name", "title": resource_name}, {"id": "counter", "title": "Nr. of times used", "shape": "number"}], "nodes": []}
@@ -87,8 +77,8 @@ class LF_UpdateUsageStatistics:
                 log += update_usage_json(file, get_usage_title(filename), i)
             return log
 
-        datasets_dir: str = normalize_list_to_value(kwargs.get("datasets_dir"))
-        dataset: dict = normalize_json_input(kwargs.get("dataset"))
+        datasets_dir = normalize_list_to_value(datasets_dir)
+        dataset = normalize_json_input(dataset)
 
         base = get_comfy_dir("base")
         actual_path = str(allowed_path(datasets_dir or ".", write=True, what="datasets_dir", base=base, within=base))
@@ -112,11 +102,9 @@ class LF_UpdateUsageStatistics:
         else:
             print(f"Unexpected dataset format: {dataset}")
 
-        safe_send_sync("updateusagestatistics", {
-            "value": log_title + log if log else log_title + "\nThere were no updates this run!"
-        }, kwargs.get("node_id"))
+        tell(cls, {"value": log_title + log if log else log_title + "\nThere were no updates this run!"})
 
-        return (actual_path, dataset)
+        return io.NodeOutput(actual_path, dataset)
 # endregion
 
 # region Mappings

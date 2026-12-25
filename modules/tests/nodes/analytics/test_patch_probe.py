@@ -5,6 +5,8 @@ import pytest
 import torch
 
 from modules.nodes.analytics.patch_probe import LF_PatchProbe
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch import patch_probe as helper
 from modules.utils.helpers.ui import generated_preview
 
@@ -47,16 +49,13 @@ def test_patch_probe_schema_is_published_api():
     types_ = LF_PatchProbe.INPUT_TYPES()
     assert list(types_["required"]) == ["teach", "labels", "groups", "frames", "frame_images", "crop", "l2"]
     assert list(types_["optional"]) == ["frame_groups", "frame_masks", "names", "ui_widget"]
-    assert types_["required"]["crop"][0] == ["none", "center"]
-    assert LF_PatchProbe.RETURN_NAMES == ("report", "painted", "probability")
-    assert LF_PatchProbe.RETURN_TYPES == ("JSON", "IMAGE", "MASK")
-    assert LF_PatchProbe.OUTPUT_IS_LIST == (False, False, False)
+    assert types_["required"]["crop"][1]["options"] == ["none", "center"]
+    assert tuple(LF_PatchProbe.RETURN_NAMES) == ("report", "painted", "probability")
+    assert tuple(LF_PatchProbe.RETURN_TYPES) == ("JSON", "IMAGE", "MASK")
+    assert tuple(LF_PatchProbe.OUTPUT_IS_LIST) == (False, False, False)
 
 
-def test_each_held_out_scene_reads_its_shift_and_a_new_frame_is_painted_where_it_has_it(monkeypatch):
-    sent = []
-    monkeypatch.setattr("modules.nodes.analytics.patch_probe.safe_send_sync",
-                        lambda event, payload, node_id: sent.append((event, payload, node_id)))
+def test_each_held_out_scene_reads_its_shift_and_a_new_frame_is_painted_where_it_has_it(heard):
     teach, labels, groups = _teaching()
     left = torch.zeros(ROWS, COLS, dtype=torch.bool)
     left[:, :2] = True
@@ -64,9 +63,9 @@ def test_each_held_out_scene_reads_its_shift_and_a_new_frame_is_painted_where_it
     images = torch.full((2, 32, 48, 3), 0.5)
     mask = torch.zeros(1, 32, 48)
     mask[:, :, :24] = 1.0
-    response = LF_PatchProbe().on_exec(teach=teach, labels=labels, groups=groups, frames=frames,
-                                       frame_images=images, crop="none", l2=0.01, frame_groups=",a",
-                                       frame_masks=mask, names="off,on", node_id="7")
+    response = run_node(LF_PatchProbe, teach=teach, labels=labels, groups=groups, frames=frames,
+                        frame_images=images, crop="none", l2=0.01, frame_groups=",a",
+                        frame_masks=mask, names="off,on", node_id="7")
     report, painted, probability = response["result"]
     assert report["schema"] == "lf.patch-probe.v1"
     assert report["names"] == ["off", "on"]
@@ -83,9 +82,8 @@ def test_each_held_out_scene_reads_its_shift_and_a_new_frame_is_painted_where_it
     assert painted.shape == (2, 32, 48, 3) and probability.shape == (2, 32, 48)
     # orange on the shifted half, blue on the other
     assert painted[0, 16, 4, 0] > painted[0, 16, 4, 2] and painted[0, 16, 44, 2] > painted[0, 16, 44, 0]
-    event, payload, node_id = sent[0]
-    assert (event, node_id) == ("patchprobe", "7")
-    assert response["ui"]["lf_output"] == [payload]
+    payload, = response["ui"]["lf_output"]
+    assert heard == [("lf-patchprobe", {**payload, "node": "7"})]
     assert "logits" not in payload["report"]["frames"][0] and "logits" in new
     assert len(payload["dataset"]["nodes"]) == 2
 
@@ -118,7 +116,7 @@ def test_patch_probe_fails_loud_on_bad_inputs(change, message):
               "frame_images": torch.full((2, 8, 8, 3), 0.5), "crop": "none", "l2": 0.01}
     inputs.update(change)
     with pytest.raises(ValueError, match=message):
-        LF_PatchProbe().on_exec(**inputs)
+        run_node(LF_PatchProbe, **inputs)
 
 
 def test_holding_out_a_group_must_leave_both_labels_to_teach():
@@ -163,3 +161,40 @@ def test_the_fit_says_whether_it_converged():
     assert fitted["converged"] and 0 < fitted["iterations"] < helper.MAX_ITER
     capped = helper.fit_probe(tokens, labels, 0.01, max_iter=1)
     assert not capped["converged"] and capped["iterations"] == 1
+
+
+@pytest.mark.parametrize("max_iter, extra, titles", [
+    (None, {"frame_groups": ",a", "frame_masks": (torch.arange(48) < 24).float().expand(1, 32, 48)}, [
+        "on 0.47, logit +0.06 (all groups) | in mask 0.84 | held out: AUC 0.99, ordered 3/3",
+        "on 0.93, logit +3.14 (without a) | in mask 0.92",
+    ]),
+    (1, {}, [
+        "on 0.50, logit -0.01 (all groups) | held out: AUC 0.99, ordered 3/3 | NOT CONVERGED: held out 0/3, "
+        "all groups False (raise l2)",
+        "on 0.59, logit +0.36 (all groups)",
+    ]),
+])
+def test_the_node_gives_the_probes_reading_and_sends_its_summary(monkeypatch, heard, max_iter, extra, titles):
+    if max_iter:
+        fit = helper.fit_probe
+        monkeypatch.setattr(helper, "fit_probe", lambda *args, **kwargs: fit(*args, **{**kwargs, "max_iter": max_iter}))
+    teach, labels, groups = _teaching()
+    left = torch.zeros(ROWS, COLS, dtype=torch.bool)
+    left[:, :2] = True
+    frames = _encode([_scene(9, 4.0, left), _scene(0, 4.0)])
+    images = torch.full((2, 32, 48, 3), 0.5)
+    asked = dict(teach=teach, labels=labels, groups=groups, frames=frames, frame_images=images, crop="none", l2=0.01,
+                 names="off,on", **extra)
+    given = run_node(LF_PatchProbe, **asked, node_id="7")
+    expected, painted, probability = helper.read_patch_probe(
+        teach, labels, groups, frames, images, crop="none", l2=0.01, names="off,on", **extra)
+    report, picture, maps = given["result"]
+    assert report == expected and torch.equal(picture, painted) and torch.equal(maps, probability)
+    payload, = given["ui"]["lf_output"]
+    assert payload["report"] == {**expected, "frames": [
+        {key: value for key, value in row.items() if key != "logits"} for row in expected["frames"]]}
+    nodes = payload["dataset"]["nodes"]
+    assert [(node["id"], node["value"]) for node in nodes] == [
+        (f"image_{index + 1}", title) for index, title in enumerate(titles)]
+    assert list(payload) == ["dataset", "report"]
+    assert heard == [("lf-patchprobe", {**payload, "node": "7"})]

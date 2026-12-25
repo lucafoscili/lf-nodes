@@ -17,10 +17,12 @@ import pytest
 import torch
 
 from modules.nodes.analytics.vision_patch_encode import LF_VisionPatchEncode
-from modules.nodes.analytics import vision_patch_encode as node_module
 from modules.nodes.regions.text_region_masks import LF_TextRegionMasks
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch.region_feature_similarity import compare_region_features
-from modules.utils.helpers.torch.vision_patch_encode import vision_output_from_pixel_values
+from modules.utils.helpers.torch.vision_patch_encode import (encode_vision_patches, vision_encoding_preview,
+                                                           vision_output_from_pixel_values)
 from modules.utils.helpers.ui import generated_preview
 
 
@@ -126,23 +128,23 @@ def test_hidden_state_tensor_is_kept_when_the_model_returns_one():
 
 def test_node_encodes_through_loaded_model_and_matches_core_crop(_host):
     clip_vision = _clip_vision()
-    output = LF_VisionPatchEncode().on_exec(clip_vision, _image(), 'none')['result'][0]
+    output = run_node(LF_VisionPatchEncode, clip_vision=clip_vision, image=_image(), crop='none')['result'][0]
     assert _host == [('load', clip_vision.patcher), ('preprocess', 32, False)]
     assert output.last_hidden_state.shape == (1, 9, 4)
-    LF_VisionPatchEncode().on_exec(clip_vision, _image(), 'center')
+    run_node(LF_VisionPatchEncode, clip_vision=clip_vision, image=_image(), crop='center')
     assert _host[-1] == ('preprocess', 32, True)
 
 
 def test_identical_images_compare_at_one_in_region_feature_similarity():
     clip_vision = _clip_vision()
-    a = LF_VisionPatchEncode().on_exec(clip_vision, _image(), 'none')['result'][0]
-    b = LF_VisionPatchEncode().on_exec(clip_vision, _image(), 'none')['result'][0]
+    a = run_node(LF_VisionPatchEncode, clip_vision=clip_vision, image=_image(), crop='none')['result'][0]
+    b = run_node(LF_VisionPatchEncode, clip_vision=clip_vision, image=_image(), crop='none')['result'][0]
     masks, metadata = _regions()
     result = compare_region_features(a, b, masks, metadata, 'dino_v3_vit_h.safetensors', 'none')
     assert result['method'] == 'coverage_weighted_patch_mean_cosine'
     assert result['patch_grid'] == [2, 2]
     assert [row['similarity'] for row in result['regions']] == pytest.approx([1., 1.])
-    changed = LF_VisionPatchEncode().on_exec(clip_vision, _image(seed=5), 'none')['result'][0]
+    changed = run_node(LF_VisionPatchEncode, clip_vision=clip_vision, image=_image(seed=5), crop='none')['result'][0]
     result = compare_region_features(a, changed, masks, metadata, 'dino_v3_vit_h.safetensors', 'none')
     assert all(row['similarity'] < 1. for row in result['regions'])
 
@@ -160,19 +162,21 @@ def test_bad_model_output_is_refused_with_reason(result, message):
 
 
 def test_bad_inputs_fail_before_any_model_load(_host):
-    node = LF_VisionPatchEncode()
+    def encode(clip_vision, image, crop):
+        run_node(LF_VisionPatchEncode, clip_vision=clip_vision, image=image, crop=crop)
+
     with pytest.raises(ValueError, match='clip_vision requires'):
-        node.on_exec(None, _image(), 'none')
+        encode(None, _image(), 'none')
     with pytest.raises(ValueError, match='image must be an IMAGE'):
-        node.on_exec(_clip_vision(), torch.ones(40, 40, 3), 'none')
+        encode(_clip_vision(), torch.ones(40, 40, 3), 'none')
     with pytest.raises(ValueError, match='image must be an IMAGE'):
-        node.on_exec(_clip_vision(), 'not an image', 'none')
+        encode(_clip_vision(), 'not an image', 'none')
     with pytest.raises(ValueError, match="crop must be 'center' or 'none'"):
-        node.on_exec(_clip_vision(), _image(), 'stretch')
+        encode(_clip_vision(), _image(), 'stretch')
     siglip2 = _clip_vision()
     siglip2.model_type = 'siglip2_vision_model'
     with pytest.raises(ValueError, match='siglip2'):
-        node.on_exec(siglip2, _image(), 'none')
+        encode(siglip2, _image(), 'none')
     assert _host == []
 
 
@@ -181,23 +185,21 @@ def test_public_contract_matches_core_clip_vision_encode():
     assert list(required) == ['clip_vision', 'image', 'crop']
     assert required['clip_vision'][0] == 'CLIP_VISION'
     assert required['image'][0] == 'IMAGE'
-    assert required['crop'][0] == ['center', 'none']
-    assert LF_VisionPatchEncode.RETURN_TYPES == ('CLIP_VISION_OUTPUT',)
-    assert LF_VisionPatchEncode.OUTPUT_IS_LIST == (False,)
+    assert required['crop'][1]['options'] == ['center', 'none']
+    assert tuple(LF_VisionPatchEncode.RETURN_TYPES) == ('CLIP_VISION_OUTPUT',)
+    assert tuple(LF_VisionPatchEncode.OUTPUT_IS_LIST) == (False,)
     assert not getattr(LF_VisionPatchEncode, 'INPUT_IS_LIST', False)
-    assert LF_VisionPatchEncode.RETURN_NAMES == ('clip_vision_output',)
+    assert tuple(LF_VisionPatchEncode.RETURN_NAMES) == ('clip_vision_output',)
     assert LF_VisionPatchEncode.INPUT_TYPES()['optional']['ui_widget'] == ('LF_COMPARE', {'default': {}})
-    assert LF_VisionPatchEncode.INPUT_TYPES()['hidden'] == {'node_id': 'UNIQUE_ID'}
+    assert LF_VisionPatchEncode.INPUT_TYPES()['hidden'] == {'unique_id': ('UNIQUE_ID',)}
 
 
-def test_batch_geometry_payload_and_history_are_same_and_stable(monkeypatch):
-    sent = []
-    monkeypatch.setattr(node_module, 'safe_send_sync', lambda *args: sent.append(args))
+def test_batch_geometry_payload_and_history_are_same_and_stable(heard):
     image = torch.cat([_image(1), _image(2)])
     clip = _clip_vision()
-    response = LF_VisionPatchEncode().on_exec(clip, image, 'none', node_id='20')
+    response = run_node(LF_VisionPatchEncode, clip_vision=clip, image=image, crop='none', node_id='20')
     payload = response['ui']['lf_output'][0]
-    assert sent == [('visionpatchencode', payload, '20')]
+    assert heard == [('lf-visionpatchencode', {**payload, 'node': '20'})]
     assert payload['encoding'] == {
         'schema': 'lf.vision-patch-encode.v1', 'crop': 'none', 'source_size': [40, 40],
         'encoded_size': [32, 32], 'image_count': 2, 'sequence_shape': [2, 9, 4],
@@ -208,14 +210,14 @@ def test_batch_geometry_payload_and_history_are_same_and_stable(monkeypatch):
     assert all(node['cells']['lfImage']['value'] == node['value'] + ' (before)'
                and node['cells']['lfImage_after']['value'] == node['value'] + ' (after)'
                for node in payload['dataset']['nodes'])
-    assert LF_VisionPatchEncode().on_exec(clip, image, 'none')['ui']['lf_output'][0] == payload
+    assert run_node(LF_VisionPatchEncode, clip_vision=clip, image=image, crop='none')['ui']['lf_output'][0] == payload
 
 
 def test_unknown_model_does_not_invent_grid_or_prefix():
     clip = _clip_vision()
     clip.model_type = 'other'
     del clip.model.patch_size
-    payload = LF_VisionPatchEncode().on_exec(clip, _image(), 'center')['ui']['lf_output'][0]
+    payload = run_node(LF_VisionPatchEncode, clip_vision=clip, image=_image(), crop='center')['ui']['lf_output'][0]
     assert payload['encoding']['patch_grid'] is None and payload['encoding']['prefix_tokens'] is None
     assert 'unavailable' in payload['encoding']['warning']
     assert 'grid N/A' in payload['dataset']['nodes'][0]['value']
@@ -226,7 +228,24 @@ def test_clip_config_geometry_reports_its_grid_and_single_prefix():
     clip = _clip_vision(_TinyDino((sequence, sequence, sequence[:, 0], None)))
     clip.model_type, clip.image_size, clip.config = 'clip_vision_model', 28, {'patch_size': 14}
     del clip.model.patch_size
-    payload = LF_VisionPatchEncode().on_exec(clip, _image(), 'center')['ui']['lf_output'][0]
+    payload = run_node(LF_VisionPatchEncode, clip_vision=clip, image=_image(), crop='center')['ui']['lf_output'][0]
     assert payload['encoding']['patch_grid'] == [2, 2]
     assert payload['encoding']['patch_size'] == 14
     assert payload['encoding']['prefix_tokens'] == 1
+
+
+@pytest.mark.parametrize('crop', ['center', 'none', None])
+def test_node_gives_the_encoders_output_and_sends_its_preview(heard, crop):
+    clip, image = _clip_vision(), _image(3)
+    given = run_node(LF_VisionPatchEncode, clip_vision=clip, image=image, node_id='4',
+                     **({} if crop is None else {'crop': crop}))
+    asked = crop or 'center'
+    output, encoded = encode_vision_patches(clip, image, asked, return_preview=True)
+    payload = vision_encoding_preview(clip, image, asked, output, encoded)
+    result, = given['result']
+    assert vars(result).keys() == vars(output).keys()
+    for name in ('last_hidden_state', 'image_embeds'):
+        assert torch.equal(result[name], output[name])
+    assert result.image_sizes == output.image_sizes and result.mm_projected is None
+    assert given['ui'] == {'lf_output': [payload]}
+    assert heard == [('lf-visionpatchencode', {**payload, 'node': '4'})]

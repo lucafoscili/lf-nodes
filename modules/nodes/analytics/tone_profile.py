@@ -1,11 +1,13 @@
 """Tone profiles of a render's regions, and their tone curve against another render's (unregistered shots)."""
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_json_input
 from ...utils.helpers.tone import as_rgb, one_image, tone_profile
 from ...utils.helpers.tone.region_reads import PROFILE_SCHEMA, region_dict
 from ...utils.image_regions import single_value
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 def _curve(profile, reference):
@@ -17,32 +19,27 @@ def _curve(profile, reference):
             'shade_ratio': profile['shade'] / reference['shade'] if reference['shade'] > 0 else None}
 
 
-class LF_ToneProfile:
+class LF_ToneProfile(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {"tooltip": "Exactly one display-referred image."}),
-                "min_pixels": (Input.INTEGER, {"default": 200, "min": 1, "max": 1_000_000, "tooltip": "Regions with fewer pixels report a warning instead of numbers."}),
-            },
-            "optional": {
-                "masks": (Input.MASK, {"tooltip": "One region set at the image's size (lf.text-region-masks.v1 order)."}),
-                "metadata": (Input.JSON, {"tooltip": "The region set's lf.text-region-masks.v1 document."}),
-                "reference": (Input.JSON, {"tooltip": "Another image's lf.tone-profile.v1 report: each shared region gains its tone curve against it."}),
-                "ui_widget": (Input.LF_TREE, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ToneProfile", "Tone profile", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Exactly one display-referred image."),
+                io.Int.Input("min_pixels", default=200, min=1, max=1_000_000, tooltip="Regions with fewer pixels report a warning instead of numbers."),
+                io.Mask.Input("masks", optional=True, tooltip="One region set at the image's size (lf.text-region-masks.v1 order)."),
+                JSON.Input("metadata", optional=True, tooltip="The region set's lf.text-region-masks.v1 document."),
+                JSON.Input("reference", optional=True, tooltip="Another image's lf.tone-profile.v1 report: each shared region gains its tone curve against it."),
+                ui_widget(Input.LF_TREE),
+            ],
+            outputs=[
+                JSON.Output(display_name="profile", tooltip="lf.tone-profile.v1: per region (and the whole frame) luma mean, median, deciles, black level (p1), shade, fill, warmth, sheen, detail and saturation by third; with a reference, each region's decile curve against it."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    RETURN_TYPES = (Input.JSON,)
-    RETURN_NAMES = ("profile",)
-    OUTPUT_IS_LIST = (False,)
-    OUTPUT_TOOLTIPS = ("lf.tone-profile.v1: per region (and the whole frame) luma mean, median, deciles, black level (p1), shade, fill, warmth, sheen, detail and saturation by third; with a reference, each region's decile curve against it.",)
-
-    def on_exec(self, image=None, min_pixels=200, masks=None, metadata=None, reference=None, **kwargs):
+    @classmethod
+    def execute(cls, image=None, min_pixels=200, masks=None, metadata=None, reference=None, **_) -> io.NodeOutput:
         source = one_image(image, "image")
         rgb = as_rgb(source, "image")
         regions = {"frame": None}
@@ -64,8 +61,7 @@ class LF_ToneProfile:
         # The report travels on the socket; the UI carries only the tree, which shows each of its values. A Runner
         # manifest walks every node's UI output under one item budget, so a graph of several profiles stays inside it.
         payload = {"dataset": {"nodes": nodes}}
-        safe_send_sync("toneprofile", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (report,)}
+        return io.NodeOutput(report, ui=show(cls, payload))
 
 
 def _number(value, digits):

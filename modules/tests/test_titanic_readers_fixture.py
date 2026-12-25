@@ -10,17 +10,14 @@ from modules.nodes.analytics import (grade_split, image_diff, luma_ratio_map, pl
 from modules.nodes.regions import text_region_masks
 from modules.nodes.texture import masked_lab_grade
 from modules.tests import titanic_specimen as titanic
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.ui import generated_preview
-
-READERS = (grade_split, image_diff, luma_ratio_map, plot_chart, region_measure, region_reads, tone_profile,
-           text_region_masks, masked_lab_grade)
 
 
 @pytest.fixture(autouse=True)
-def preview_root(monkeypatch, tmp_path):
+def preview_root(monkeypatch, tmp_path, heard):
     monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
-    for module in READERS:
-        monkeypatch.setattr(module, "safe_send_sync", lambda *_args: None)
 
 
 @pytest.fixture(scope="module")
@@ -43,14 +40,14 @@ def test_the_generator_is_the_manifest():
 def test_inspection_settings_produce_the_case_expectations(texture):
     example, square, _band, graded = texture
     outputs = {
-        "678": image_diff.LF_ImageDiff().on_exec(image_a=[example], image_b=[graded], **titanic.widgets(678)),
-        "679": grade_split.LF_GradeSplit().on_exec(before=example, after=graded,
-                                                   **titanic.single(titanic.widgets(679))),
-        "680": luma_ratio_map.LF_LumaRatioMap().on_exec(before=example, after=graded, mask=square,
-                                                        **titanic.single(titanic.widgets(680))),
-        "682": region_measure.LF_RegionMeasure().on_exec(image=[example, graded], **titanic.widgets(682)),
+        "678": run_node(image_diff.LF_ImageDiff, image_a=[example], image_b=[graded], **titanic.widgets(678)),
+        "679": run_node(grade_split.LF_GradeSplit, before=example, after=graded,
+                        **titanic.single(titanic.widgets(679))),
+        "680": run_node(luma_ratio_map.LF_LumaRatioMap, before=example, after=graded, mask=square,
+                        **titanic.single(titanic.widgets(680))),
+        "682": run_node(region_measure.LF_RegionMeasure, image=[example, graded], **titanic.widgets(682)),
     }
-    outputs["683"] = plot_chart.LF_PlotChart().on_exec(data=[outputs["682"]["result"][0]], **titanic.widgets(683))
+    outputs["683"] = run_node(plot_chart.LF_PlotChart, data=[outputs["682"]["result"][0]], **titanic.widgets(683))
     titanic.assert_named_values(titanic.case("cpu.inspection"), outputs)
     pair = outputs["678"]["result"][2]["pairs"][0]
     # The grade changed the square and nothing else: its changed box lies inside the square, and fills most of it.
@@ -75,12 +72,12 @@ def test_tone_reader_settings_produce_the_case_expectations(texture):
     region_set = text_region_masks.LF_TextRegionMasks().on_exec(
         image=[example], masks=[square, band], regions=[titanic.widgets(688, drop=())["ui_widget"][0]])
     masks, metadata = region_set["result"][:2]
-    profile = tone_profile.LF_ToneProfile()
-    before = profile.on_exec(image=example, masks=masks, metadata=metadata, **titanic.single(titanic.widgets(690)))
-    after = profile.on_exec(image=graded, masks=masks, metadata=metadata, reference=before["result"][0],
-                            **titanic.single(titanic.widgets(691)))
-    reads = region_reads.LF_RegionReads().on_exec(image=graded, masks=masks, metadata=metadata,
-                                                  **titanic.single(titanic.widgets(692)))
+    profile = tone_profile.LF_ToneProfile
+    before = run_node(profile, image=example, masks=masks, metadata=metadata, **titanic.single(titanic.widgets(690)))
+    after = run_node(profile, image=graded, masks=masks, metadata=metadata, reference=before["result"][0],
+                     **titanic.single(titanic.widgets(691)))
+    reads = run_node(region_reads.LF_RegionReads, image=graded, masks=masks, metadata=metadata,
+                     **titanic.single(titanic.widgets(692)))
     outputs = {"689": region_set, "690": before, "691": after, "692": reads}
     titanic.assert_named_values(titanic.case("cpu.tone-readers"), outputs)
     assert [node["value"].split(":")[0] for node in before["ui"]["lf_output"][0]["dataset"]["nodes"]] == [

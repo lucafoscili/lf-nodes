@@ -1,46 +1,44 @@
 """Registered-image regional color comparison with durable diagnostic previews."""
 import logging
 
+from comfy_api.latest import io
+
 from . import CATEGORY
 from ..image.side_by_side import compose_side_by_side
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.detection.build_overlay import outline_region_masks, region_mask_preview
 from ...utils.helpers.detection.region_masks import region_mask_sets
 from ...utils.helpers.logic import normalize_output_image
 from ...utils.helpers.torch.region_color_stats import region_color_measurements
 from ...utils.helpers.ui import create_cached_compare_node
 from ...utils.image_regions import single_image
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
-class LF_RegionColorStats:
+class LF_RegionColorStats(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image_a": (Input.IMAGE, {"tooltip": "Exactly one RGB/RGBA reference sRGB image."}),
-                "image_b": (Input.IMAGE, {"tooltip": "Exactly one registered RGB/RGBA sRGB image, same H,W as A."}),
-                "masks": (Input.MASK, {"tooltip": "One shared region-mask set or two image-major A/B sets."}),
-                "metadata": (Input.JSON, {"tooltip": "Matching lf.text-region-masks.v1 metadata; region IDs and order must agree."}),
-            },
-            "optional": {"ui_widget": (Input.LF_COMPARE, {"default": {}})},
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_RegionColorStats", "Region color stats", CATEGORY,
+            inputs=[
+                io.Image.Input("image_a", tooltip="Exactly one RGB/RGBA reference sRGB image."),
+                io.Image.Input("image_b", tooltip="Exactly one registered RGB/RGBA sRGB image, same H,W as A."),
+                io.Mask.Input("masks", tooltip="One shared region-mask set or two image-major A/B sets."),
+                JSON.Input("metadata", tooltip="Matching lf.text-region-masks.v1 metadata; region IDs and order must agree."),
+                ui_widget(Input.LF_COMPARE),
+            ],
+            outputs=[
+                JSON.Output(display_name="stats", tooltip="lf.region-color-stats.v1: full-region Lab mean/median/std, B-A deltas, matched CIEDE2000, banding and row-profile heuristics."),
+                io.Image.Output(display_name="overlay", tooltip="A and B with exact region outlines, side by side at their original shared resolution."),
+                io.Image.Output(display_name="overlay_list", tooltip="Single-item list containing the side-by-side diagnostic image.",
+                                is_output_list=True),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_NODE = True
-    RETURN_TYPES = (Input.JSON, Input.IMAGE, Input.IMAGE)
-    RETURN_NAMES = ("stats", "overlay", "overlay_list")
-    OUTPUT_IS_LIST = (False, False, True)
-    OUTPUT_TOOLTIPS = (
-        "lf.region-color-stats.v1: full-region Lab mean/median/std, B-A deltas, matched CIEDE2000, banding and row-profile heuristics.",
-        "A and B with exact region outlines, side by side at their original shared resolution.",
-        "Single-item list containing the side-by-side diagnostic image.",
-    )
-
-    def on_exec(self, image_a=None, image_b=None, masks=None, metadata=None, **kwargs):
+    @classmethod
+    def execute(cls, image_a=None, image_b=None, masks=None, metadata=None, **_) -> io.NodeOutput:
         a, b = single_image(image_a, "image_a"), single_image(image_b, "image_b")
         if a.shape[-1] not in (3, 4) or b.shape[-1] not in (3, 4):
             raise ValueError("image_a and image_b must use RGB or RGBA channels.")
@@ -78,8 +76,7 @@ class LF_RegionColorStats:
                 region_mask_preview(b, mask_sets[-1, index], isolate=True),
                 index=index + 1, title=label))
         payload = {"dataset": dataset, "stats": stats}
-        safe_send_sync("regioncolorstats", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (stats, batches[0], image_list)}
+        return io.NodeOutput(stats, batches[0], image_list, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_RegionColorStats": LF_RegionColorStats}

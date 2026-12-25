@@ -1,49 +1,33 @@
 # region Test Color Analysis Node
-# Set up common mocks before any imports
-import sys
-import os
-from pathlib import Path
+from modules.nodes.analytics.color_analysis import LF_ColorAnalysis, NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
-# Ensure lf-nodes root and tests common_mocks are importable
-LF_ROOT = Path(__file__).resolve().parents[4]
-if str(LF_ROOT) not in sys.path:
-    sys.path.insert(0, str(LF_ROOT))
-TESTS_ROOT = Path(__file__).resolve().parents[2]
-if str(TESTS_ROOT) not in sys.path:
-    sys.path.insert(0, str(TESTS_ROOT))
-
-from modules.tests.common_mocks import scoped_common_mocks  # type: ignore
-
-with scoped_common_mocks(torch_enabled=True):
-    # Import the implementation while its optional Comfy dependencies are
-    # mocked, then restore sys.modules before pytest collects another module.
-    from modules.nodes.analytics.color_analysis import LF_ColorAnalysis, NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
-
-import json
 import unittest
-from unittest.mock import MagicMock, patch
 import numpy as np
+import pytest
 import torch
 
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.constants import Input
-from modules.tests.common_mocks import mock_prompt_server  # type: ignore
 
 
 class TestColorAnalysisNode(unittest.TestCase):
     """Test cases for LF_ColorAnalysis node following TDD principles."""
 
+    @pytest.fixture(autouse=True)
+    def _page(self, heard):
+        self.heard = heard
+
     def setUp(self):
         """Set up test fixtures."""
-        self.node = LF_ColorAnalysis()
         self.test_node_id = "test_node_123"
 
     def test_class_attributes(self):
         """Test class attributes are properly set."""
         self.assertEqual(LF_ColorAnalysis.CATEGORY, "✨ LF Nodes/Analytics")
-        self.assertEqual(LF_ColorAnalysis.FUNCTION, "on_exec")
-        self.assertEqual(LF_ColorAnalysis.OUTPUT_IS_LIST, (False, True, False))
-        self.assertEqual(LF_ColorAnalysis.RETURN_TYPES, (Input.IMAGE, Input.IMAGE, Input.JSON))
-        self.assertEqual(LF_ColorAnalysis.RETURN_NAMES, ("image", "image_list", "dataset"))
+        self.assertEqual(tuple(LF_ColorAnalysis.OUTPUT_IS_LIST), (False, True, False))
+        self.assertEqual(tuple(LF_ColorAnalysis.RETURN_TYPES), (Input.IMAGE, Input.IMAGE, Input.JSON))
+        self.assertEqual(tuple(LF_ColorAnalysis.RETURN_NAMES), ("image", "image_list", "dataset"))
         self.assertTrue(LF_ColorAnalysis.OUTPUT_NODE)
 
     def test_input_types_structure(self):
@@ -61,7 +45,7 @@ class TestColorAnalysisNode(unittest.TestCase):
 
         # Check hidden inputs
         self.assertIn("hidden", inputs)
-        self.assertIn("node_id", inputs["hidden"])
+        self.assertIn("unique_id", inputs["hidden"])
 
     def test_input_types_validation(self):
         """Test INPUT_TYPES parameter validation."""
@@ -89,8 +73,7 @@ class TestColorAnalysisNode(unittest.TestCase):
         self.assertIn("LF_ColorAnalysis", NODE_DISPLAY_NAME_MAPPINGS)
         self.assertEqual(NODE_DISPLAY_NAME_MAPPINGS["LF_ColorAnalysis"], "Color Analysis")
 
-    @patch('modules.nodes.analytics.color_analysis.safe_send_sync')
-    def test_on_exec_successful_processing(self, mock_safe_send_sync):
+    def test_execute_successful_processing(self):
         """Test successful color analysis processing."""
         # Create test images (simple 2x2 RGB images)
         source_image = torch.tensor([[[[255, 0, 0], [0, 255, 0]],
@@ -100,11 +83,8 @@ class TestColorAnalysisNode(unittest.TestCase):
                                       [[50, 25, 100], [200, 150, 100]]]], dtype=torch.float32)  # 1x2x2x3
 
         # Execute the node
-        result = self.node.on_exec(
-            source_image=source_image,
-            target_image=target_image,
-            node_id=self.test_node_id
-        )
+        result = run_node(LF_ColorAnalysis, source_image=source_image, target_image=target_image,
+                          node_id=self.test_node_id)
 
         # Verify results
         self.assertIsInstance(result, tuple)
@@ -116,14 +96,13 @@ class TestColorAnalysisNode(unittest.TestCase):
         self.assertIsInstance(image_list, list)
         self.assertIsInstance(dataset, dict)
 
-        # Verify safe_send_sync was called
-        mock_safe_send_sync.assert_called_once()
-        call_args = mock_safe_send_sync.call_args
-        self.assertEqual(call_args[0][0], "coloranalysis")
-        self.assertIn("datasets", call_args[0][1])
+        # Verify the page was sent the datasets
+        (event, payload), = self.heard
+        self.assertEqual(event, "lf-coloranalysis")
+        self.assertIn("datasets", payload)
+        self.assertEqual(payload["node"], self.test_node_id)
 
-    @patch('modules.nodes.analytics.color_analysis.safe_send_sync')
-    def test_on_exec_batch_processing(self, mock_safe_send_sync):
+    def test_execute_batch_processing(self):
         """Test color analysis with multiple image pairs."""
         # Create test images (batch of 2 images each)
         source_images = [
@@ -137,11 +116,8 @@ class TestColorAnalysisNode(unittest.TestCase):
         ]
 
         # Execute the node
-        result = self.node.on_exec(
-            source_image=source_images,
-            target_image=target_images,
-            node_id=self.test_node_id
-        )
+        result = run_node(LF_ColorAnalysis, source_image=source_images, target_image=target_images,
+                          node_id=self.test_node_id)
 
         # Verify results
         self.assertIsInstance(result, tuple)
@@ -156,8 +132,8 @@ class TestColorAnalysisNode(unittest.TestCase):
         self.assertIn("Image #1", dataset)
         self.assertIn("Image #2", dataset)
 
-    def test_on_exec_mismatched_batch_sizes(self):
-        """Test on_exec raises error for mismatched batch sizes."""
+    def test_execute_mismatched_batch_sizes(self):
+        """Test execute raises error for mismatched batch sizes."""
         # Create images with different batch sizes that will result in different normalized lengths
         source_image = torch.tensor([[[[255, 0, 0], [0, 255, 0]],
                                       [[0, 0, 255], [255, 255, 255]]]], dtype=torch.float32)  # 1 image
@@ -168,26 +144,18 @@ class TestColorAnalysisNode(unittest.TestCase):
         ]  # 2 images total
 
         with self.assertRaises(ValueError) as context:
-            self.node.on_exec(
-                source_image=source_image,
-                target_image=target_images,
-                node_id=self.test_node_id
-            )
+            run_node(LF_ColorAnalysis, source_image=source_image, target_image=target_images,
+                     node_id=self.test_node_id)
 
         self.assertIn("Source and Target batches should have the same number of images", str(context.exception))
 
-    def test_on_exec_empty_images(self):
-        """Test on_exec with empty image inputs."""
+    def test_execute_empty_images(self):
+        """Test execute with empty image inputs."""
         with self.assertRaises(ValueError):
-            self.node.on_exec(
-                source_image=None,
-                target_image=None,
-                node_id=self.test_node_id
-            )
+            run_node(LF_ColorAnalysis, source_image=None, target_image=None, node_id=self.test_node_id)
 
-    @patch('modules.nodes.analytics.color_analysis.safe_send_sync')
-    def test_on_exec_with_ui_widget(self, mock_safe_send_sync):
-        """Test on_exec with ui_widget parameter."""
+    def test_execute_with_ui_widget(self):
+        """Test execute with ui_widget parameter."""
         # Create test images
         source_image = torch.tensor([[[[255, 0, 0], [0, 255, 0]],
                                       [[0, 0, 255], [255, 255, 255]]]], dtype=torch.float32)
@@ -198,12 +166,8 @@ class TestColorAnalysisNode(unittest.TestCase):
         ui_widget = {"some": "config"}
 
         # Execute the node
-        result = self.node.on_exec(
-            source_image=source_image,
-            target_image=target_image,
-            ui_widget=ui_widget,
-            node_id=self.test_node_id
-        )
+        result = run_node(LF_ColorAnalysis, source_image=source_image, target_image=target_image, ui_widget=ui_widget,
+                          node_id=self.test_node_id)
 
         # Verify results
         self.assertIsInstance(result, tuple)

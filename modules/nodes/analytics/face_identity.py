@@ -1,34 +1,37 @@
 """ArcFace identity cosine between Face Align crops; InsightFace ONNX packs from ComfyUI's models."""
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.face.face_align import face_identity
 from ...utils.helpers.face.insightface_onnx import available_packs
 from ...utils.helpers.logic import normalize_input_image, normalize_json_input, normalize_list_to_value
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
-class LF_FaceIdentity:
+class LF_FaceIdentity(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {'required': {
-            'image': (Input.IMAGE, {'tooltip': 'Aligned crops from Face Align, in its order.'}),
-            'metadata': (Input.JSON, {'tooltip': 'The metadata output of the same Face Align.'}),
-            'model_pack': (available_packs(), {
-                'tooltip': 'InsightFace pack whose ArcFace model embeds the faces (antelopev2: glintr100; buffalo_l: w600k_r50).'}),
-            'reference_index': (Input.INTEGER, {'default': 0, 'min': 0, 'max': 4096,
-                                                'tooltip': 'The face every other face is scored against.'}),
-        }, 'optional': {'ui_widget': (Input.LF_TREE, {'default': {}})},
-            'hidden': {'node_id': 'UNIQUE_ID'}}
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            'LF_FaceIdentity', 'Face Identity', CATEGORY,
+            inputs=[
+                io.Image.Input('image', tooltip='Aligned crops from Face Align, in its order.'),
+                JSON.Input('metadata', tooltip='The metadata output of the same Face Align.'),
+                io.Combo.Input('model_pack', options=available_packs(), tooltip=(
+                    'InsightFace pack whose ArcFace model embeds the faces (antelopev2: glintr100; buffalo_l: w600k_r50).')),
+                io.Int.Input('reference_index', default=0, min=0, max=4096,
+                             tooltip='The face every other face is scored against.'),
+                ui_widget(Input.LF_TREE),
+            ],
+            outputs=[
+                JSON.Output(display_name='identity', tooltip=(
+                    'ArcFace cosine of each face against the reference (1 = same embedding), and the full matrix.')),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    RETURN_TYPES = (Input.JSON,)
-    RETURN_NAMES = ('identity',)
-    OUTPUT_IS_LIST = (False,)
-    OUTPUT_TOOLTIPS = ('ArcFace cosine of each face against the reference (1 = same embedding), and the full matrix.',)
-
-    def on_exec(self, image=None, metadata=None, model_pack=None, reference_index=0, **kwargs):
+    @classmethod
+    def execute(cls, image=None, metadata=None, model_pack=None, reference_index=0, **_) -> io.NodeOutput:
         images = normalize_input_image(image)
         document = normalize_json_input(normalize_list_to_value(metadata))
         identity = face_identity(images, document, normalize_list_to_value(model_pack),
@@ -37,8 +40,7 @@ class LF_FaceIdentity:
                   'value': f"image {pair['image']} vs {pair['reference']}: cosine {pair['cosine']:.4f}"}
                  for pair in identity['pairs']]
         payload = {'identity': identity, 'dataset': {'nodes': nodes}}
-        safe_send_sync('faceidentity', payload, kwargs.get('node_id'))
-        return {'ui': {'lf_output': [payload]}, 'result': (identity,)}
+        return io.NodeOutput(identity, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {'LF_FaceIdentity': LF_FaceIdentity}
