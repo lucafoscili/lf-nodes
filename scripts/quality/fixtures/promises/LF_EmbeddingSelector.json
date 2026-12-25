@@ -7,7 +7,7 @@
       {"name": "get_civitai_info", "type": "BOOLEAN", "place": "required", "default": true},
       {"name": "weight", "type": "FLOAT", "place": "required", "default": 1.0, "min": -3.0, "max": 3.0},
       {"name": "randomize", "type": "BOOLEAN", "place": "required", "default": false},
-      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615},
+      {"name": "seed", "type": "INT", "place": "required", "default": 42, "min": 0, "max": 18446744073709551615, "control_after_generate": true},
       {"name": "filter", "type": "STRING", "place": "required", "default": ""},
       {"name": "embedding_stack", "type": "STRING", "place": "optional", "default": "", "forceInput": true},
       {"name": "ui_widget", "type": "LF_CARD", "place": "optional", "default": {}}

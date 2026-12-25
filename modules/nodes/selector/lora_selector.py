@@ -47,6 +47,8 @@ class LF_LoraSelector:
                     "default": 42,
                     "min": 0,
                     "max": INT_MAX,
+                    # said out loud: ComfyUI counts saved values, and with a socket like the stack it miscounts a seed's own choice
+                    "control_after_generate": True,
                     "tooltip": "Seed value for when randomization is active."
                 }),
             },
