@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-SHIPPED_ROOTS = ("__init__.py", "pyproject.toml", "requirements.txt", "LICENSE", "README.md",
+SHIPPED_ROOTS = ("__init__.py", "prestartup_script.py", "pyproject.toml", "requirements.txt", "LICENSE", "README.md",
                  "modules/", "web/deploy/", "example_workflows/")
 NOT_SHIPPED_TOP = ("tests", "scripts", "docs", ".github", ".agents")
 NOT_SHIPPED_WEB = ("web/src/", "web/workflow-runner/tests/", "web/workflow-runner/tsconfig.json")

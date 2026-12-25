@@ -24,7 +24,7 @@ from modules.utils.helpers.speech.text import word_error_rate, words
 
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
+    monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
     open_root(monkeypatch, tmp_path)  # the recordings a test writes are in a folder lf_nodes_roots.txt lists
 
 

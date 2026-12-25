@@ -18,7 +18,7 @@ READERS = (grade_split, image_diff, luma_ratio_map, plot_chart, region_measure, 
 
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
+    monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
     for module in READERS:
         monkeypatch.setattr(module, "safe_send_sync", lambda *_args: None)
 

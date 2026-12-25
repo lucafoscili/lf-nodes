@@ -8,6 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from ....preview_cache import is_preview_link, preview_cache_base
 from ...api import get_resource_url
 from ...comfy import allowed_path, get_comfy_dir, resolve_filepath
 from ...conversion import pil_to_tensor, tensor_to_pil
@@ -327,7 +328,8 @@ class EditingSession:
             raise ValueError("Image URL is missing filename or type.")
 
         # The URL comes from the dataset the client saved: its parts must not lead out of LF's folders.
-        return str(allowed_path(os.path.join(get_comfy_dir(file_type), subfolder or "", filename), what="image url"))
+        type_dir = preview_cache_base() if is_preview_link(file_type, subfolder) else get_comfy_dir(file_type)
+        return str(allowed_path(os.path.join(type_dir, subfolder or "", filename), what="image url"))
 
     def _resolve_selected_entry(self, dataset: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         columns = dataset.get("columns", [])

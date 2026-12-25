@@ -4,6 +4,7 @@ import asyncio
 from aiohttp import web
 from typing import Optional
 
+from ...utils.preview_cache import is_preview_link, preview_cache_base
 from ..utils.media import media_type_for_filename
 from ..utils.serialize import build_output_preview, serialize_job, serialize_run_summary
 
@@ -302,7 +303,8 @@ def extract_base64_data_from_result(result: dict) -> Optional[tuple[str, str]]:
         if any(part in {"", ".", ".."} or ":" in part for part in parts):
             return None
 
-        root_value = folder_paths.get_directory_by_type(storage_type)
+        root_value = (preview_cache_base() if is_preview_link(storage_type, subfolder)
+                      else folder_paths.get_directory_by_type(storage_type))
         if not isinstance(root_value, (str, os.PathLike)):
             return None
         try:

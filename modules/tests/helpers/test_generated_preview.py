@@ -13,11 +13,7 @@ from modules.utils.helpers.ui import generated_preview as preview_module
 def input_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     root = tmp_path / "input"
     root.mkdir()
-    monkeypatch.setattr(
-        preview_module,
-        "get_comfy_dir",
-        lambda kind: str(root) if kind == "input" else str(tmp_path / kind),
-    )
+    monkeypatch.setattr(preview_module, "preview_cache_base", lambda: str(root))
     return root
 
 

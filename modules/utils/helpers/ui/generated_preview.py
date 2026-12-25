@@ -10,8 +10,8 @@ import torch
 from PIL import Image
 
 from ...constants import GENERATED_PREVIEW_SUBDIR
+from ...preview_cache import preview_cache_base
 from ..api.get_resource_url import get_resource_url
-from ..comfy.get_comfy_dir import get_comfy_dir
 from ..torch.image_composite import resize_composite_image
 from .create_compare_node import create_compare_node
 from .create_masonry_node import create_masonry_node
@@ -19,7 +19,7 @@ from .create_masonry_node import create_masonry_node
 
 @dataclass(frozen=True)
 class GeneratedPreview:
-    """A restart-stable, disposable widget preview stored under Comfy input."""
+    """A restart-stable, disposable widget preview in the preview cache."""
 
     absolute_path: str
     subfolder: str
@@ -111,7 +111,7 @@ def cache_generated_preview(
     target_size: tuple[int, int] | None = None,
     max_long_edge: int = 512,
 ) -> GeneratedPreview:
-    """Persist one generated widget preview by content hash under Comfy input.
+    """Persist one generated widget preview by content hash in the preview cache.
 
     The resource is a disposable cache, but unlike Comfy temp files it survives a
     restart and can therefore hydrate a saved LF widget without rerunning its node.
@@ -138,7 +138,7 @@ def cache_generated_preview(
 
 
 def cache_generated_audio(audio: dict, *, label: str = "") -> dict:
-    """Persist one AUDIO item as a restart-stable WAV preview under Comfy input.
+    """Persist one AUDIO item as a restart-stable WAV preview in the preview cache.
 
     Returns the descriptor LF's Masonry plays (``filename``, ``subfolder``, ``type`` "input" and its ``label``).
     """
@@ -152,17 +152,17 @@ def cache_generated_audio(audio: dict, *, label: str = "") -> dict:
 
 
 def _store_generated(data: bytes, extension: str) -> tuple[str, str, str, str]:
-    """Write bytes once by content hash under Comfy input: (absolute path, subfolder, filename, sha256)."""
+    """Write bytes once by content hash in the preview cache: (absolute path, subfolder, filename, sha256)."""
     digest = hashlib.sha256(data).hexdigest()
     subfolder = f"{GENERATED_PREVIEW_SUBDIR}/{digest[:2]}"
     filename = f"{digest}.{extension}"
 
-    input_root = os.path.abspath(get_comfy_dir("input"))
+    cache_root = os.path.abspath(preview_cache_base())
     destination_dir = os.path.abspath(
-        os.path.join(input_root, *subfolder.split("/"))
+        os.path.join(cache_root, *subfolder.split("/"))
     )
-    if os.path.commonpath([input_root, destination_dir]) != input_root:
-        raise ValueError("Generated preview destination escaped the Comfy input directory.")
+    if os.path.commonpath([cache_root, destination_dir]) != cache_root:
+        raise ValueError("Generated preview destination escaped the preview cache's directory.")
     os.makedirs(destination_dir, exist_ok=True)
     destination = os.path.join(destination_dir, filename)
 

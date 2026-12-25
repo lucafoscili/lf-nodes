@@ -4,7 +4,7 @@ import os
 import threading
 
 from pathlib import Path
-from rembg import new_session
+from types import ModuleType
 from typing import Any
 
 from ....utils.constants import ONNX_ROOT
@@ -31,6 +31,17 @@ def _ensure_model_dir() -> Path:
 # endregion
 
 # region Public API
+def load_rembg() -> ModuleType:
+    """
+    rembg, imported on its first use: it brings pymatting, whose compiled functions take two seconds to load.
+    ``warm_up`` imports it once ComfyUI answers, so that first use seldom waits for it.
+    """
+    try:
+        import rembg
+    except SystemExit as error:  # rembg's way of saying there is no onnxruntime, which would end the prompt worker
+        raise ImportError("rembg needs onnxruntime: pip install onnxruntime") from error
+    return rembg
+
 def get_rembg_session(model_name: str = "u2net") -> Any:
     """
     Returns a cached rembg session for the specified model name.
@@ -54,7 +65,7 @@ def get_rembg_session(model_name: str = "u2net") -> Any:
             return session
 
         _ensure_model_dir()
-        session = new_session(model_name)
+        session = load_rembg().new_session(model_name)
         _SESSION_CACHE[model_name] = session
         return session
 # endregion

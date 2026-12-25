@@ -73,6 +73,7 @@ class _PromptServer:
     def __init__(self):
         self.routes, self.events, self.sockets_metadata = _Routes(), [], {}
         self.client_id = self.last_node_id = self.last_prompt_id = None
+        self.app = types.SimpleNamespace(middlewares=[], on_startup=[])
 
     def send_sync(self, event, data, sid=None):
         self.events.append((event, data))

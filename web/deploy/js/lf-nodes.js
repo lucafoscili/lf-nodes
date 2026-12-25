@@ -8405,7 +8405,7 @@ const buildExternalPreviewsSection = (stats) => {
         children: [
           {
             id: ControlPanelSection.Content,
-            value: "External image previews are cached in the _lf_external_previews folder under ComfyUI/input to speed up loading."
+            value: "External image previews are cached in the _lf_external_previews folder under ComfyUI/output to speed up loading."
           },
           { id: ControlPanelSection.Content, tagName: "br", value: "" },
           {

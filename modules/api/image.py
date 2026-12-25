@@ -35,6 +35,7 @@ from ..utils.helpers.comfy import (
     resolve_filepath,
     resolve_input_directory_path,
 )
+from ..utils.preview_cache import is_preview_link, preview_cache_base
 from ..utils.helpers.conversion import pil_to_tensor, tensor_to_pil
 from ..utils.helpers.editing import (
     CALLER_CLIENT_ID_FIELD,
@@ -256,7 +257,7 @@ async def process_image(request):
         if not filename or not file_type:
             return web.Response(status=400, text="Missing required URL parameters.")
 
-        type_dir = get_comfy_dir(file_type)
+        type_dir = preview_cache_base() if is_preview_link(file_type, subfolder) else get_comfy_dir(file_type)
         if not type_dir:
             return web.Response(status=400, text=f"Unknown image type '{file_type}'.")
         try:

@@ -6,6 +6,7 @@ from typing import NamedTuple, Union
 from ...constants import EXTERNAL_PREVIEW_SUBDIR
 from ..logic import SAFE_EXT_FALLBACK, SAFE_FILENAME_FALLBACK, sanitize_filename
 from ...allowed_path import allowed_path
+from ...preview_cache import preview_cache_base
 from .get_comfy_dir import get_comfy_dir
 
 class ResolvedDirectory(NamedTuple):
@@ -194,17 +195,16 @@ def resolve_input_directory_path(
     return ResolvedDirectory(current_dir, rel_path, False)
 
 
-def ensure_external_preview(source_dir: str, filename: str, *, base_type: str = "input") -> tuple[str, str]:
+def ensure_external_preview(source_dir: str, filename: str) -> tuple[str, str]:
     """
     Copy a file from an external directory into a deterministic ComfyUI preview folder.
 
-    The preview folder lives under the configured input or output directory and is keyed by a hash
+    The preview folder lives in the preview cache (``modules/utils/preview_cache.py``) and is keyed by a hash
     of the source directory to avoid collisions.
 
     Args:
         source_dir: Absolute or relative path to the external directory that contains the file.
         filename: Name of the file to copy into the preview directory.
-        base_type: ComfyUI base directory type to use ("input" or "output"). Defaults to "input".
 
     Returns:
         tuple[str, str]: Relative preview subfolder (with forward slashes) and the sanitized filename.
@@ -215,14 +215,13 @@ def ensure_external_preview(source_dir: str, filename: str, *, base_type: str = 
     """
     source_path = os.path.join(source_dir, filename)
     allowed_path(source_path, what="source")
-    base_input = get_comfy_dir(base_type)
 
     if not os.path.isfile(source_path):
         raise FileNotFoundError(source_path)
 
     digest = hashlib.sha256(os.path.abspath(source_dir).encode("utf-8")).hexdigest()[:16]
     subfolder = os.path.join(EXTERNAL_PREVIEW_SUBDIR, digest)
-    target_dir = os.path.join(base_input, subfolder)
+    target_dir = os.path.join(preview_cache_base(), subfolder)
     os.makedirs(target_dir, exist_ok=True)
 
     _, ext = os.path.splitext(filename)

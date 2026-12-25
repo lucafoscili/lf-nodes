@@ -10,6 +10,7 @@ except Exception:  # pragma: no cover - fallback for test isolation
 from pathlib import Path
 
 from .allowed_path import USER_FOLDER  # owned there, where the Runner reads it without the host
+from .preview_cache import PREVIEW_CACHE_SUBDIR  # and so is this
 
 try:
     from comfy_api.latest import io as v3io
@@ -121,7 +122,6 @@ EVENT_PREFIX = "lf-"
 FUNCTION = "on_exec"
 
 BACKUP_FOLDER = "Backups"
-PREVIEW_CACHE_SUBDIR = "_lf_external_previews"
 EXTERNAL_PREVIEW_SUBDIR = PREVIEW_CACHE_SUBDIR
 GENERATED_PREVIEW_SUBDIR = f"{PREVIEW_CACHE_SUBDIR}/generated/v1"
 ONNX_ROOT = Path(folder_paths.models_dir) / "onnx"

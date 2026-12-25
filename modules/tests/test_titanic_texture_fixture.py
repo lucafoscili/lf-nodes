@@ -18,7 +18,7 @@ from modules.utils.helpers.ui import generated_preview
 
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
+    monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
     from modules.nodes.texture import detail_transfer, edge_padding, masked_lab_grade, normal_map_repack
     for module in (detail_transfer, edge_padding, masked_lab_grade, normal_map_repack):
         monkeypatch.setattr(module, "safe_send_sync", lambda *_args: None)

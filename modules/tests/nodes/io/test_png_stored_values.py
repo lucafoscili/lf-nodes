@@ -22,7 +22,7 @@ def comfy_dirs(monkeypatch, tmp_path):
     roots = {kind: tmp_path / kind for kind in ("input", "output")}
     for root in roots.values():
         root.mkdir()
-    monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(roots["input"]))
+    monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(roots["input"]))
     monkeypatch.setattr(folder_paths, "get_input_directory", lambda: str(roots["input"]))
     monkeypatch.setattr(folder_paths, "get_output_directory", lambda: str(roots["output"]))
 

@@ -13,7 +13,7 @@ ROWS, COLS, FEATURES, PREFIX = 4, 4, 12, 5
 
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
+    monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
 
 
 def _encode(images):

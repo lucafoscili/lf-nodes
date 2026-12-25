@@ -147,7 +147,9 @@ shared payload.
 
 Final preview URLs serialized into widget state or `ui.lf_output` use
 `cache_generated_preview`, `create_cached_masonry_node`, or
-`create_cached_compare_node`. They are content-addressed under Comfy input,
+`create_cached_compare_node`. They are content-addressed in the preview cache
+(`modules/utils/preview_cache.py`: their links say `type=input`, their files are under Comfy output,
+which no node walks),
 survive restarts, deduplicate identical bytes, and remain disposable through
 the preview-cache clear action.
 

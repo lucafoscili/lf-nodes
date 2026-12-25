@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 
 import folder_paths
-from transformers import CLIPSegProcessor, CLIPSegForImageSegmentation
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
@@ -83,6 +82,9 @@ class LF_LoadCLIPSegModel:
     RETURN_TYPES = (Input.CLIP_PROCESSOR, Input.CLIP_MODEL)
 
     def on_exec(self, **kwargs: dict):
+        # Here, not at the top: transformers' model classes take seconds to import, and only this node wants these.
+        from transformers import CLIPSegProcessor, CLIPSegForImageSegmentation
+
         node_id = kwargs.get("node_id")
         folder = normalize_list_to_value(kwargs["folder"])
         model_id = normalize_list_to_value(kwargs["model_id"])

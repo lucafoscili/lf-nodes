@@ -116,8 +116,8 @@ def blend_harness(tmp_path: Path):
     comfy_package = _package(f"{prefix}.utils.helpers.comfy")
     comfy_package.safe_send_sync = safe_send_sync
     _module(
-        f"{prefix}.utils.helpers.comfy.get_comfy_dir",
-        get_comfy_dir=lambda kind: str(input_root),
+        f"{prefix}.utils.preview_cache",
+        preview_cache_base=lambda: str(input_root),
     )
 
     def get_resource_url(

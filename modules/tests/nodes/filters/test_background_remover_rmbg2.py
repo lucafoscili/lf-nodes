@@ -76,7 +76,7 @@ def test_legacy_rembg_still_uses_existing_session_and_cutout(monkeypatch):
         image.putalpha(Image.new("L", image.size, 64))
         return image
 
-    monkeypatch.setattr(filter_module, "remove", remove)
+    monkeypatch.setattr(filter_module, "load_rembg", lambda: SimpleNamespace(remove=remove))
     result = filter_module.apply_background_removal(
         torch.zeros((1, 2, 3, 3)), transparent_background=True, background_color="#000000", model_name="u2net",
     )

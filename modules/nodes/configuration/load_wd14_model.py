@@ -1,6 +1,5 @@
 from huggingface_hub import snapshot_download
 from tqdm.auto import tqdm
-from transformers import AutoImageProcessor, AutoModelForImageClassification
 
 from . import CATEGORY
 from ...utils.constants import FUNCTION, Input
@@ -154,6 +153,9 @@ class LF_LoadWD14Model:
     RETURN_TYPES = (Input.TAGGER,)
 
     def on_exec(self, **kwargs):
+        # Here, not at the top: transformers' model classes take seconds to import, and only this node wants these.
+        from transformers import AutoImageProcessor, AutoModelForImageClassification
+
         node_id: str = kwargs.get("node_id")
         model_id: str = normalize_list_to_value(kwargs["model_id"])
         arch: str = normalize_list_to_value(kwargs.get("architecture", "vit_large_patch16_224"))

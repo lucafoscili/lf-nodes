@@ -8,7 +8,7 @@ from modules.utils.helpers.ui import generated_preview
 
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(generated_preview, "get_comfy_dir", lambda _kind: str(tmp_path / "input"))
+    monkeypatch.setattr(generated_preview, "preview_cache_base", lambda: str(tmp_path / "input"))
 
 
 REPORT = {

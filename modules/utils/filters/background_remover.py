@@ -9,7 +9,6 @@ from typing import Any, Callable, Dict, Iterator, Sequence, Tuple
 import numpy as np
 import torch
 from PIL import Image
-from rembg import remove
 
 from ...utils.helpers.conversion import (
     hex_to_tuple,
@@ -17,7 +16,7 @@ from ...utils.helpers.conversion import (
     numpy_to_tensor,
     tensor_to_pil,
 )
-from ...utils.helpers.detection.rembg import get_rembg_session
+from ...utils.helpers.detection.rembg import get_rembg_session, load_rembg
 from ...utils.helpers.ui import cache_generated_preview
 
 RemoveImage = Callable[[Image.Image], Image.Image | bytes]
@@ -92,6 +91,7 @@ def background_removal_session(
             yield lambda image: _with_mask(image, predict_mask(image.convert("RGB")))
     else:
         session = get_rembg_session(model_name)
+        remove = load_rembg().remove
         yield lambda image: remove(image, session=session)
 
 

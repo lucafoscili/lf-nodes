@@ -3,11 +3,13 @@ import os
 import shutil
 from typing import Tuple
 
+import folder_paths
+
 from aiohttp import web
 from server import PromptServer
 
-from ..utils.constants import API_ROUTE_PREFIX, EXTERNAL_PREVIEW_SUBDIR
-from ..utils.helpers.comfy import get_comfy_dir
+from ..utils.constants import API_ROUTE_PREFIX
+from ..utils.preview_cache import is_preview_link, preview_cache_base, preview_cache_folder
 
 def _folder_size(folder: str) -> Tuple[int, int]:
     """The bytes and the files under ``folder``, those that cannot be read left out."""
@@ -22,6 +24,23 @@ def _folder_size(folder: str) -> Tuple[int, int]:
     return total_size, file_count
 
 
+# region /view
+@web.middleware
+async def serve_preview_links(request, handler):
+    """ComfyUI's own ``/view`` for a preview link, sent to the folder the cache is in (``preview_cache``)."""
+    query = request.rel_url.query
+    if (
+        request.path in ("/view", "/api/view")
+        and is_preview_link(query.get("type"), query.get("subfolder"))
+        and preview_cache_base() == folder_paths.get_output_directory()
+    ):
+        request = request.clone(rel_url=request.rel_url.update_query(type="output"))
+    return await handler(request)
+
+
+PromptServer.instance.app.middlewares.append(serve_preview_links)
+# endregion
+
 # region get-preview-stats
 @PromptServer.instance.routes.post(f"{API_ROUTE_PREFIX}/get-preview-stats")
 async def get_preview_stats(request):
@@ -32,8 +51,7 @@ async def get_preview_stats(request):
         JSON response with total size in bytes and file count, or error.
     """
     try:
-        base_input = get_comfy_dir("input")
-        preview_dir = os.path.join(base_input, EXTERNAL_PREVIEW_SUBDIR)
+        preview_dir = preview_cache_folder()
 
         # In a thread: a cache of 220,000 previews takes minutes to walk, and Core answers nobody from its event loop
         # meanwhile.
@@ -66,8 +84,7 @@ async def clear_preview_cache(request):
         JSON response confirming deletion or error.
     """
     try:
-        base_input = get_comfy_dir("input")
-        preview_dir = os.path.join(base_input, EXTERNAL_PREVIEW_SUBDIR)
+        preview_dir = preview_cache_folder()
 
         if not os.path.exists(preview_dir):
             return web.json_response(

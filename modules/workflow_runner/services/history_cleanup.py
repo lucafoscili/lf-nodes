@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
+from ...utils.preview_cache import is_preview_link, preview_cache_base
 from . import job_store
 from .background import fetch_active_prompt_ids
 from .job_contracts import job_status_value as _status_value
@@ -22,6 +23,9 @@ from .lifecycle import build_output_manifest
 
 LOG = logging.getLogger(__name__)
 
+
+PREVIEWS = "previews"
+"""The storage root of a link into LF Nodes' preview cache, whose type says "input" (``utils/preview_cache.py``)."""
 
 _FAILED_TERMINAL_STATUSES = {"failed", "cancelled", "timeout"}
 _ACTIVE_STATUSES = {"pending", "running"}
@@ -174,6 +178,7 @@ def _artifact_roots() -> dict[str, Path | None]:
         "input": folder_paths.get_input_directory,
         "output": folder_paths.get_output_directory,
         "temp": folder_paths.get_temp_directory,
+        PREVIEWS: preview_cache_base,
     }
     roots: dict[str, Path | None] = {}
     for storage_type, getter in getters.items():
@@ -210,7 +215,7 @@ def _artifact_state(
     ):
         return "unknown"
 
-    root = roots.get(str(storage_type))
+    root = roots.get(PREVIEWS if is_preview_link(storage_type, subfolder) else str(storage_type))
     if root is None:
         return "unknown"
     parts = str(subfolder or "").replace("\\", "/").split("/") if subfolder else []
@@ -312,7 +317,7 @@ async def prune_missing_artifacts(
     try:
         roots = _artifact_roots()
     except Exception:
-        roots = {"input": None, "output": None, "temp": None}
+        roots = {"input": None, "output": None, "temp": None, PREVIEWS: None}
 
     for run_id, job in jobs.items():
         # Child rows are private sequence plumbing. Their public parent owns

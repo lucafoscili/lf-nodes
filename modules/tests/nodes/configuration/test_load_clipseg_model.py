@@ -1,5 +1,7 @@
 import os
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
@@ -60,12 +62,8 @@ def _loaders(monkeypatch, roots: list[Path]):
         _is_within_directory,
         raising=False,
     )
-    monkeypatch.setattr(load_clipseg_model, "CLIPSegProcessor", processor_loader)
-    monkeypatch.setattr(
-        load_clipseg_model,
-        "CLIPSegForImageSegmentation",
-        model_loader,
-    )
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
+        CLIPSegProcessor=processor_loader, CLIPSegForImageSegmentation=model_loader))
     monkeypatch.setattr(
         load_clipseg_model,
         "safe_send_sync",

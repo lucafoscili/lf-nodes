@@ -27,7 +27,7 @@ KPS = (onnx_faces.ARCFACE_TEMPLATE - 56) * 2 + np.array([320, 240])
 
 @pytest.fixture(autouse=True)
 def preview_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(generated_preview, 'get_comfy_dir', lambda _kind: str(tmp_path / 'input'))
+    monkeypatch.setattr(generated_preview, 'preview_cache_base', lambda: str(tmp_path / 'input'))
 
 
 class Session:

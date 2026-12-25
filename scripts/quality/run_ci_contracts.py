@@ -165,6 +165,7 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/test_release_workflows.py",
     "modules/tests/test_registry_archive.py",
     "modules/tests/test_outbound_requests.py",
+    "modules/tests/test_quick_start.py",
     # Paths stay inside the folders LF Nodes may touch (allowed_path), nodes and routes alike.
     "modules/tests/helpers/test_allowed_path.py",
     "modules/tests/helpers/test_resolve_input_directory.py",

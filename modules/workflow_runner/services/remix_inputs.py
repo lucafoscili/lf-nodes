@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from ...utils.preview_cache import is_preview_link, preview_cache_base
 from .input_snapshot import sanitize_input_snapshot
 
 
@@ -196,7 +197,7 @@ def _artifact_path(artifact: Mapping[str, Any]) -> Path | None:
     try:
         import folder_paths
 
-        root_value = {
+        root_value = preview_cache_base() if is_preview_link(storage_type, subfolder) else {
             "input": folder_paths.get_input_directory,
             "output": folder_paths.get_output_directory,
             "temp": folder_paths.get_temp_directory,

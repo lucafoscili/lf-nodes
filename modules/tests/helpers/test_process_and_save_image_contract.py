@@ -118,11 +118,7 @@ def test_process_and_save_image_accepts_real_generated_preview_returns(
 ) -> None:
     input_root = tmp_path / "input"
     input_root.mkdir()
-    monkeypatch.setattr(
-        preview_module,
-        "get_comfy_dir",
-        lambda kind: str(input_root) if kind == "input" else str(tmp_path / kind),
-    )
+    monkeypatch.setattr(preview_module, "preview_cache_base", lambda: str(input_root))
     source = torch.zeros((1, 2, 2, 3), dtype=torch.float32)
     nodes: list[dict] = []
 

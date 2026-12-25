@@ -1,8 +1,3 @@
-import pandas as pd
-
-from huggingface_hub import hf_hub_download
-from transformers import AutoConfig
-
 # region build_id2label
 def build_id2label(model):
     """
@@ -39,6 +34,9 @@ def build_id2label(model):
 
         if repo:
             try:
+                import pandas as pd
+                from huggingface_hub import hf_hub_download
+
                 csv_file = hf_hub_download(repo_id=repo, filename="selected_tags.csv")
                 names = pd.read_csv(csv_file, usecols=["name"])["name"].tolist()
                 id2lab = {i: name for i, name in enumerate(names)}
@@ -47,6 +45,8 @@ def build_id2label(model):
 
     if not id2lab:
         try:
+            from transformers import AutoConfig
+
             cfg2 = AutoConfig.from_pretrained(repo)
             id2lab = cfg2.id2label
         except Exception:
