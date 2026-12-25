@@ -144,11 +144,13 @@ def _install_comfy_api() -> None:
         package = types.ModuleType(name)
         package.__path__ = [str(comfyui / name)]
         sys.modules[name] = package
-    absent = "comfy_aimdo" in sys.modules or importlib.util.find_spec("comfy_aimdo") is None
-    for name in ("comfy_aimdo", "comfy_aimdo.host_buffer", "comfy_aimdo.torch"):  # what the video type loads with a GPU
-        if absent:
-            sys.modules[name] = types.ModuleType(name)
-            sys.modules[name].__path__ = []
+    if "comfy_aimdo" in sys.modules or importlib.util.find_spec("comfy_aimdo") is None:  # the video type's, for a GPU
+        aimdo = sys.modules["comfy_aimdo"] = types.ModuleType("comfy_aimdo")
+        aimdo.__path__ = []
+        for name in ("host_buffer", "torch"):
+            part = sys.modules[f"comfy_aimdo.{name}"] = types.ModuleType(f"comfy_aimdo.{name}")
+            setattr(aimdo, name, part)
+        aimdo.host_buffer.HostBuffer = object  # it makes a class of its own from this one as it loads
     for name in ("protocol", "comfy.options", "comfy.cli_args"):  # its command line's defaults, as this release has them
         spec = importlib.util.spec_from_file_location(name, comfyui / f"{name.replace('.', '/')}.py")
         sys.modules[name] = importlib.util.module_from_spec(spec)
