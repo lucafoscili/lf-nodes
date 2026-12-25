@@ -23,7 +23,7 @@
     "with a link to an input that is gone": {"inputs": {"ui_widget": "", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
   },
   "canonical": {
-    "121": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}], "newKey": "nodes"}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]},
+    "121": {"values": [[{"nodes": [{"children": [{"id": "string_0", "value": "Alpha"}], "description": "Alpha", "id": "string_0", "value": "string"}]}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]},
     "189": {"values": [[{"nodes": [{"children": [{"id": "boolean_0", "value": "True"}], "description": "True", "id": "boolean_0", "value": "boolean"}, {"children": [{"id": "float_0", "value": "1.1"}], "description": "1.1", "id": "float_0", "value": "float"}, {"children": [{"id": "integer_0", "value": "2"}], "description": "2", "id": "integer_0", "value": "integer"}, {"children": [{"id": "string_0", "value": "value1"}], "description": "value1", "id": "string_0", "value": "string"}]}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]},
     "378": {"values": [[{"nodes": [{"children": [{"id": "integer_0", "value": "4"}], "description": "4", "id": "integer_0", "value": "integer"}, {"children": [{"id": "string_0", "value": "4lch3my_l4b, test, test2, c4stl3_v2a"}], "description": "4lch3my_l4b, test, test2, c4stl3_v2a", "id": "string_0", "value": "string"}]}]], "ui": null, "events": [["lf-displayprimitiveasjson", {"value": {"~as": "/values/0/0"}}]]}
   }
