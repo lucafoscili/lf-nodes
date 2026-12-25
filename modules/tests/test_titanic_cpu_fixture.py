@@ -4,8 +4,6 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
-import sys
-import types
 
 from PIL import Image
 import pytest
@@ -53,24 +51,14 @@ def test_synthetic_asset_generator_reproduces_every_pinned_input():
         assert hashlib.sha256(data).hexdigest() == pins[name]
 
 
-def test_glb_branch_replaces_texture_scales_skin_and_preserves_motion(monkeypatch):
-    class File3D:
-        def __init__(self, source, file_format):
-            self.source, self.format = source, file_format
-
-        def get_bytes(self):
-            return self.source.getvalue()
-
-    latest = types.ModuleType("comfy_api.latest")
-    latest.Types = types.SimpleNamespace(File3D=File3D)
-    monkeypatch.setitem(sys.modules, "comfy_api.latest", latest)
+def test_glb_branch_replaces_texture_scales_skin_and_preserves_motion():
     source = ASSETS / "synthetic.glb"
     original_bytes = source.read_bytes()
     original, binary = read_glb(original_bytes)
-    textured, = LF_ApplyTextureToGLB().on_exec([str(source)], [base_image()], [0])
+    textured, = run_node(LF_ApplyTextureToGLB, source_glb=[str(source)], texture=[base_image()], material_index=[0])
     texture_document, texture_binary = read_glb(textured.get_bytes())
     targets = json.loads(widgets(613)["ui_widget"])
-    scaled, = LF_ScaleGLBNodes().on_exec([textured], [targets], [widgets(614)["percent"]])
+    scaled, = run_node(LF_ScaleGLBNodes, glb=[textured], targets=[targets], percent=[widgets(614)["percent"]])
     document, payload = read_glb(scaled.get_bytes())
     assert document["meshes"] == original["meshes"]
     assert document["animations"] == original["animations"]

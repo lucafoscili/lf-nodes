@@ -1019,6 +1019,7 @@ def test_update_route_allows_ownerless_headless_exact_context(
 def test_load_and_edit_rebinds_serialized_dataset_and_retires_only_same_node_session(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    heard: list,
 ) -> None:
     session_module = importlib.import_module(
         "modules.utils.helpers.editing.sessions.session"
@@ -1028,12 +1029,6 @@ def test_load_and_edit_rebinds_serialized_dataset_and_retires_only_same_node_ses
     )
     load_module = importlib.import_module("modules.nodes.io.load_and_edit_images")
     monkeypatch.setattr(session_module, "get_comfy_dir", lambda _kind: str(tmp_path))
-    sent_events: list[tuple] = []
-    monkeypatch.setattr(
-        load_module,
-        "safe_send_sync",
-        lambda *args, **_kwargs: sent_events.append(args),
-    )
     monkeypatch.setattr(
         load_module,
         "get_current_client_id",
@@ -1074,8 +1069,8 @@ def test_load_and_edit_rebinds_serialized_dataset_and_retires_only_same_node_ses
         marker="foreign",
     )
 
-    node = load_module.LF_LoadAndEditImages()
-    response = node.on_exec(
+    response = run_node(
+        load_module.LF_LoadAndEditImages,
         node_id="73",
         ui_widget=serialized,
         config={"selection": {"index": 0, "name": "remembered"}},
@@ -1110,13 +1105,7 @@ def test_load_and_edit_rebinds_serialized_dataset_and_retires_only_same_node_ses
     assert context_module.get_editing_context(str(rebound_context)) is not None
     # Load and edit returns at once: its editor's model filters wait for an empty queue.
     assert context_module.get_editing_context(str(rebound_context))["holds_graph"] is False
-    assert sent_events == [
-        (
-            "loadandeditimages",
-            {"value": str(rebound_context)},
-            "73",
-        )
-    ]
+    assert heard == [("lf-loadandeditimages", {"value": str(rebound_context), "node": "73"})]
 
     session = session_module.EditingSession(
         node_id="73",

@@ -13,46 +13,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-server = types.ModuleType("server")
-server.PromptServer = types.SimpleNamespace(instance=None)
-sys.modules.setdefault("server", server)
+import pytest
+
+from modules.nodes.io import youtube_reference
+from modules.tests.page import heard  # noqa: F401  (a fixture)
+from modules.tests.run_node import run_node
 
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-if "folder_paths" not in sys.modules:  # run_pytests.py has one, whose folders are outside the repository
-    folder_paths = sys.modules.setdefault("folder_paths", types.ModuleType("folder_paths"))
-    folder_paths.models_dir = "."
-    folder_paths.get_input_directory = lambda: "."
-    folder_paths.get_output_directory = lambda: "."
-    folder_paths.get_temp_directory = lambda: "."
-    folder_paths.get_user_directory = lambda: "."
-    folder_paths.get_filename_list = lambda _folder_type: []
-    folder_paths.get_save_image_path = lambda *args, **kwargs: (".", "output", 0, "", None)
-
-# This node only needs the lightweight sync-event helper.  Keep direct pytest
-# collection independent from Comfy's model/native stack, just like the
-# subprocess custody probe below.
-helpers = types.ModuleType("modules.utils.helpers")
-helpers.__path__ = [str(REPO_ROOT / "modules" / "utils" / "helpers")]
-sys.modules.setdefault("modules.utils.helpers", helpers)
-comfy_helpers = types.ModuleType("modules.utils.helpers.comfy")
-comfy_helpers.safe_send_sync = lambda *args, **kwargs: None
-sys.modules.setdefault("modules.utils.helpers.comfy", comfy_helpers)
-
-constants = types.ModuleType("modules.utils.constants")
-constants.FUNCTION = "on_exec"
-constants.Input = types.SimpleNamespace(STRING="STRING", LF_CODE="LF_CODE", JSON="JSON")
-sys.modules.setdefault("modules.utils.constants", constants)
-
-io_package = types.ModuleType("modules.nodes.io")
-io_package.__path__ = [str(REPO_ROOT / "modules" / "nodes" / "io")]
-io_package.CATEGORY = "LF Nodes/IO Operations"
-sys.modules.setdefault("modules.nodes.io", io_package)
-
-from modules.nodes.io import youtube_reference
 
 
 VIDEO_ID = "ETPjddfrk_w"
@@ -68,37 +36,16 @@ import types
 from pathlib import Path
 
 input_dir, call_log = sys.argv[1:]
-server = types.ModuleType("server")
-server.PromptServer = types.SimpleNamespace(instance=None)
-sys.modules["server"] = server
-# The subprocess only exercises youtube cache custody.  Provide the one
-# helper it needs so importing the node does not pull every optional LF
-# helper (SVG, detection, Comfy filters, and their native dependencies).
-helpers = types.ModuleType("modules.utils.helpers")
-helpers.__path__ = [str(Path.cwd() / "modules" / "utils" / "helpers")]
-sys.modules["modules.utils.helpers"] = helpers
-comfy_helpers = types.ModuleType("modules.utils.helpers.comfy")
-comfy_helpers.safe_send_sync = lambda *args, **kwargs: None
-sys.modules["modules.utils.helpers.comfy"] = comfy_helpers
-constants = types.ModuleType("modules.utils.constants")
-constants.FUNCTION = "on_exec"
-constants.Input = types.SimpleNamespace(STRING="STRING", LF_CODE="LF_CODE", JSON="JSON")
-sys.modules["modules.utils.constants"] = constants
-io_package = types.ModuleType("modules.nodes.io")
-io_package.__path__ = [str(Path.cwd() / "modules" / "nodes" / "io")]
-io_package.CATEGORY = "LF Nodes/IO Operations"
-sys.modules["modules.nodes.io"] = io_package
-folder_paths = types.ModuleType("folder_paths")
-folder_paths.models_dir = "."
-folder_paths.get_input_directory = lambda: input_dir
-folder_paths.get_output_directory = lambda: input_dir
-folder_paths.get_temp_directory = lambda: input_dir
-folder_paths.get_user_directory = lambda: input_dir
-folder_paths.get_filename_list = lambda _folder_type: []
-folder_paths.get_save_image_path = lambda *args, **kwargs: (input_dir, "output", 0, "", None)
-sys.modules["folder_paths"] = folder_paths
+sys.path[:0] = [str(Path.cwd()), str(Path.cwd() / "scripts" / "quality")]
+
+import run_pytests
+
+run_pytests._install_host_stubs()
+run_pytests._install_comfy_api()
+sys.modules["folder_paths"].get_input_directory = lambda: input_dir
 
 from modules.nodes.io import youtube_reference
+from modules.tests.run_node import run_node
 
 class ProcessYoutubeDL:
     def __init__(self, options):
@@ -120,9 +67,8 @@ def fake_remux(source, target):
 youtube_reference._remux_aac_to_m4a = fake_remux
 os.environ["LF_YOUTUBE_INGEST_ENABLED"] = "1"
 sys.modules["yt_dlp"] = types.SimpleNamespace(YoutubeDL=ProcessYoutubeDL)
-print(json.dumps(youtube_reference.LF_YouTubeReference().on_exec(
-    "https://www.youtube.com/watch?v=ETPjddfrk_w", "audio_m4a"
-)))
+print(json.dumps(run_node(youtube_reference.LF_YouTubeReference,
+                          youtube_url="https://www.youtube.com/watch?v=ETPjddfrk_w", media_kind="audio_m4a")))
 '''
 
 
@@ -153,12 +99,19 @@ class FakeYoutubeDL:
         return {"id": VIDEO_ID}
 
 
+def run(youtube_url, media_kind, **hidden):
+    return run_node(youtube_reference.LF_YouTubeReference, youtube_url=youtube_url, media_kind=media_kind, **hidden)
+
+
 class TestYouTubeReference(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _hear_the_page(self, heard):
+        self.heard = heard
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.input_dir = Path(self.temp.name) / "input"
         self.input_dir.mkdir()
-        self.node = youtube_reference.LF_YouTubeReference()
         self.downloader = types.SimpleNamespace(YoutubeDL=FakeYoutubeDL)
         self.yt_patch = patch.dict(sys.modules, {"yt_dlp": self.downloader})
         self.yt_patch.start()
@@ -199,7 +152,7 @@ class TestYouTubeReference(unittest.TestCase):
     def test_gate_is_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "disabled"):
-                self.node.on_exec(URL, "audio_m4a")
+                run(URL, "audio_m4a")
         self.assertEqual(FakeYoutubeDL.calls, 0)
 
     def test_rejects_non_exact_video_urls(self):
@@ -216,20 +169,20 @@ class TestYouTubeReference(unittest.TestCase):
         )
         for url in rejected:
             with self.subTest(url=url), self.assertRaises(ValueError):
-                self.node.on_exec(url, "audio_m4a")
+                run(url, "audio_m4a")
         self.assertEqual(FakeYoutubeDL.calls, 0)
 
     def test_share_urls_are_canonicalized_before_download(self):
-        first = self.node.on_exec(f"https://youtu.be/{VIDEO_ID}?si=tracking_token", "audio_m4a")
-        second = self.node.on_exec(f"https://m.youtube.com/watch?si=another_token&v={VIDEO_ID}", "audio_m4a")
+        first = run(f"https://youtu.be/{VIDEO_ID}?si=tracking_token", "audio_m4a")
+        second = run(f"https://m.youtube.com/watch?si=another_token&v={VIDEO_ID}", "audio_m4a")
 
         self.assertEqual(first, second)
         self.assertEqual(FakeYoutubeDL.calls, 1)
         self.assertEqual(first[2]["source_url"], URL)
 
     def test_cache_hit_returns_portable_reference_without_second_download(self):
-        first = self.node.on_exec(URL, "audio_m4a")
-        second = self.node.on_exec(f"https://youtu.be/{VIDEO_ID}", "audio_m4a")
+        first = run(URL, "audio_m4a")
+        second = run(f"https://youtu.be/{VIDEO_ID}", "audio_m4a")
         self.assertEqual(first, second)
         self.assertEqual(FakeYoutubeDL.calls, 1)
         self.assertEqual(first[0], f"lf-workflow-runner/youtube/{VIDEO_ID}/audio_m4a/reference.m4a")
@@ -237,8 +190,8 @@ class TestYouTubeReference(unittest.TestCase):
         self.assertEqual(first[2]["schema"], "lf.youtube-reference.v1")
 
     def test_flac_profile_is_cached_for_broad_audio_decoder_compatibility(self):
-        first = self.node.on_exec(URL, "audio_flac")
-        second = self.node.on_exec(f"https://youtu.be/{VIDEO_ID}", "audio_flac")
+        first = run(URL, "audio_flac")
+        second = run(f"https://youtu.be/{VIDEO_ID}", "audio_flac")
 
         self.assertEqual(first, second)
         self.assertEqual(FakeYoutubeDL.calls, 1)
@@ -246,23 +199,53 @@ class TestYouTubeReference(unittest.TestCase):
         self.assertEqual(first[2]["media_kind"], "audio_flac")
         self.assertEqual(self.transcode_mock.call_count, 1)
 
-    def test_success_updates_the_receipt_widget(self):
-        with patch.object(youtube_reference, "safe_send_sync") as send:
-            result = self.node.on_exec(URL, "audio_m4a", node_id="youtube-node")
+    def test_a_download_and_a_cache_hit_give_and_send_exactly_this(self):
+        relative = f"lf-workflow-runner/youtube/{VIDEO_ID}/audio_m4a/reference.m4a"
+        receipt = {
+            "bytes": 8,
+            "media_kind": "audio_m4a",
+            "relative_input_path": relative,
+            "schema": "lf.youtube-reference.v1",
+            "sha256": hashlib.sha256(b"mock m4a").hexdigest(),
+            "source_url": URL,
+            "video_id": VIDEO_ID,
+        }
+        sealed = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        receipt["receipt_sha256"] = hashlib.sha256(sealed.encode("utf-8")).hexdigest()
 
-        send.assert_called_once()
-        event, payload, node_id = send.call_args.args
-        self.assertEqual(event, "youtubereference")
-        self.assertEqual(node_id, "youtube-node")
+        # A download gives the receipt as it was built, a cache hit as it is read back: with its keys sorted.
+        for keys in (list(receipt), sorted(receipt)):
+            result = run(URL, "audio_m4a", node_id="9")
+            self.assertEqual(result, (relative, VIDEO_ID, receipt))
+            self.assertEqual(list(result[2]), keys)
+
+        summaries = ["\n".join((
+            "## YouTube reference ready",
+            f"**Status:** {status}",
+            f"**Video:** {VIDEO_ID}",
+            "**Profile:** audio_m4a",
+            f"**Input path:** `{relative}`",
+            "**Bytes:** 8",
+            f"**SHA-256:** `{receipt['sha256']}`",
+            f"**Receipt:** `{receipt['receipt_sha256']}`",
+        )) for status in ("downloaded and verified", "verified cache hit")]
+        self.assertEqual(self.heard, [("lf-youtubereference", {"value": value, "node": "9"}) for value in summaries])
+
+    def test_success_updates_the_receipt_widget(self):
+        result = run(URL, "audio_m4a", node_id="youtube-node")
+
+        [(event, payload)] = self.heard
+        self.assertEqual(event, "lf-youtubereference")
+        self.assertEqual(payload["node"], "youtube-node")
         self.assertIn("downloaded and verified", payload["value"])
         self.assertIn(result[2]["sha256"], payload["value"])
 
     def test_input_contract_exposes_the_lf_receipt_widget(self):
-        inputs = self.node.INPUT_TYPES()
+        inputs = youtube_reference.LF_YouTubeReference.INPUT_TYPES()
 
-        self.assertEqual(inputs["required"]["media_kind"][0], ["audio_m4a", "audio_flac", "video_mp4"])
+        self.assertEqual(inputs["required"]["media_kind"][1]["options"], ["audio_m4a", "audio_flac", "video_mp4"])
         self.assertEqual(inputs["optional"]["ui_widget"][0], "LF_CODE")
-        self.assertEqual(inputs["hidden"]["node_id"], "UNIQUE_ID")
+        self.assertEqual(inputs["hidden"]["unique_id"], ("UNIQUE_ID",))
 
     def test_concurrent_requests_share_one_download(self):
         FakeYoutubeDL.delay = 0.08
@@ -270,14 +253,14 @@ class TestYouTubeReference(unittest.TestCase):
         results = []
         errors = []
 
-        def run():
+        def request():
             try:
                 barrier.wait(timeout=2)
-                results.append(self.node.on_exec(URL, "audio_m4a"))
+                results.append(run(URL, "audio_m4a"))
             except Exception as error:
                 errors.append((error, traceback.format_exc()))
 
-        threads = [threading.Thread(target=run), threading.Thread(target=run)]
+        threads = [threading.Thread(target=request), threading.Thread(target=request)]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -309,21 +292,21 @@ class TestYouTubeReference(unittest.TestCase):
     def test_download_failure_never_publishes_partial_cache(self):
         FakeYoutubeDL.fail = True
         with self.assertRaisesRegex(RuntimeError, "mock download failure"):
-            self.node.on_exec(URL, "audio_m4a")
+            run(URL, "audio_m4a")
         video_dir = self.input_dir / "lf-workflow-runner" / "youtube" / VIDEO_ID
         self.assertFalse((video_dir / "audio_m4a").exists())
         self.assertEqual(list(video_dir.glob("*.staging")), [])
 
     def test_corrupt_cache_fails_closed_without_redownload(self):
-        self.node.on_exec(URL, "audio_m4a")
+        run(URL, "audio_m4a")
         media = self.input_dir / "lf-workflow-runner" / "youtube" / VIDEO_ID / "audio_m4a" / "reference.m4a"
         media.write_bytes(b"corrupted")
         with self.assertRaisesRegex(ValueError, "integrity"):
-            self.node.on_exec(URL, "audio_m4a")
+            run(URL, "audio_m4a")
         self.assertEqual(FakeYoutubeDL.calls, 1)
 
     def test_tampered_receipt_relative_path_fails_closed(self):
-        self.node.on_exec(URL, "audio_m4a")
+        run(URL, "audio_m4a")
         receipt_path = self.input_dir / "lf-workflow-runner" / "youtube" / VIDEO_ID / "audio_m4a" / "receipt.json"
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         receipt["relative_input_path"] = "elsewhere/reference.m4a"
@@ -332,7 +315,7 @@ class TestYouTubeReference(unittest.TestCase):
         ).hexdigest()
         receipt_path.write_text(youtube_reference._canonical_json(receipt), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "integrity"):
-            self.node.on_exec(URL, "audio_m4a")
+            run(URL, "audio_m4a")
         self.assertEqual(FakeYoutubeDL.calls, 1)
 
     def test_downloader_options_prohibit_postprocessing_and_partial_files(self):
@@ -344,7 +327,7 @@ class TestYouTubeReference(unittest.TestCase):
                 super().__init__(options)
 
         with patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=CapturingYoutubeDL)}):
-            self.node.on_exec(URL, "video_mp4")
+            run(URL, "video_mp4")
         self.assertEqual(captured["postprocessors"], [])
         self.assertTrue(captured["nopart"])
         self.assertTrue(captured["ignoreconfig"])
@@ -457,7 +440,7 @@ class TestYouTubeReference(unittest.TestCase):
             self.skipTest(f"Directory symlinks unavailable on this host: {error}")
 
         with self.assertRaisesRegex(ValueError, "escapes"):
-            self.node.on_exec(URL, "audio_m4a")
+            run(URL, "audio_m4a")
         self.assertEqual(FakeYoutubeDL.calls, 0)
 
     def test_node_mappings_expose_opt_in_reference_node(self):

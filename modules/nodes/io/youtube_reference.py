@@ -10,11 +10,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import folder_paths
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.env import bool_env
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 from ...utils.youtube_url import parse_youtube_video_url
 
 
@@ -170,13 +171,9 @@ def _widget_summary(receipt, cache_status):
     ))
 
 
-def _return_reference(relative_path, video_id, receipt, node_id, cache_status):
-    safe_send_sync(
-        "youtubereference",
-        {"value": _widget_summary(receipt, cache_status)},
-        node_id,
-    )
-    return (relative_path, video_id, receipt)
+def _return_reference(node, relative_path, video_id, receipt, cache_status):
+    tell(node, {"value": _widget_summary(receipt, cache_status)})
+    return io.NodeOutput(relative_path, video_id, receipt)
 
 
 def _load_cached(root, profile_dir, media_name, video_id, canonical_url, media_kind):
@@ -349,42 +346,31 @@ def _transcode_aac_to_flac(source_path, target_path):
         raise RuntimeError("FLAC transcode validation failed") from error
 
 
-class LF_YouTubeReference:
+# region LF_YouTubeReference
+class LF_YouTubeReference(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "youtube_url": (Input.STRING, {
-                    "default": "",
-                    "multiline": False,
-                    "tooltip": "Canonical YouTube video URL to cache after external intake is explicitly enabled.",
-                }),
-                "media_kind": (["audio_m4a", "audio_flac", "video_mp4"], {
-                    "default": "audio_m4a",
-                    "tooltip": "Cached derivative: compact M4A audio, lossless FLAC audio, or progressive MP4 video.",
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_CODE, {
-                    "default": "## YouTube Reference\nEnable external intake, then run to populate the verified cache receipt."
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID",
-            },
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_YouTubeReference", "YouTube Reference (opt-in)", CATEGORY,
+            inputs=[
+                io.String.Input("youtube_url", default="", multiline=False, tooltip=(
+                    "Canonical YouTube video URL to cache after external intake is explicitly enabled.")),
+                io.Combo.Input("media_kind", options=["audio_m4a", "audio_flac", "video_mp4"], default="audio_m4a",
+                               tooltip=("Cached derivative: compact M4A audio, lossless FLAC audio, or progressive "
+                                        "MP4 video.")),
+                ui_widget(Input.LF_CODE, (
+                    "## YouTube Reference\nEnable external intake, then run to populate the verified cache receipt.")),
+            ],
+            outputs=[
+                io.String.Output(display_name="input_reference", tooltip="Portable path below ComfyUI input."),
+                io.String.Output(display_name="video_id",
+                                 tooltip="The canonical eleven-character YouTube video id."),
+                JSON.Output(display_name="receipt", tooltip="Cache receipt containing the verified media SHA-256."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    RETURN_TYPES = (Input.STRING, Input.STRING, Input.JSON)
-    RETURN_NAMES = ("input_reference", "video_id", "receipt")
-    OUTPUT_TOOLTIPS = (
-        "Portable path below ComfyUI input.",
-        "The canonical eleven-character YouTube video id.",
-        "Cache receipt containing the verified media SHA-256.",
-    )
-
-    def on_exec(self, youtube_url, media_kind, **kwargs):
+    @classmethod
+    def execute(cls, youtube_url, media_kind, **_) -> io.NodeOutput:
         if not bool_env("LF_YOUTUBE_INGEST_ENABLED", False):
             raise RuntimeError("YouTube ingress is disabled; set LF_YOUTUBE_INGEST_ENABLED=1 to enable it")
         if media_kind not in _PROFILE:
@@ -405,13 +391,7 @@ class LF_YouTubeReference:
             with _cross_process_lock(root, video_dir, media_kind):
                 cached = _load_cached(root, profile_dir, media_name, video_id, canonical_url, media_kind)
                 if cached is not None:
-                    return _return_reference(
-                        relative_path,
-                        video_id,
-                        cached,
-                        kwargs.get("node_id"),
-                        "verified cache hit",
-                    )
+                    return _return_reference(cls, relative_path, video_id, cached, "verified cache hit")
 
                 stage_dir = video_dir / f".{media_kind}.{uuid.uuid4().hex}.staging"
                 _contained(root, stage_dir)
@@ -433,16 +413,13 @@ class LF_YouTubeReference:
                     receipt_path.write_text(_canonical_json(receipt), encoding="utf-8")
                     _load_cached(root, stage_dir, media_name, video_id, canonical_url, media_kind)
                     os.replace(stage_dir, profile_dir)
-                    return _return_reference(
-                        relative_path,
-                        video_id,
-                        receipt,
-                        kwargs.get("node_id"),
-                        "downloaded and verified",
-                    )
+                    return _return_reference(cls, relative_path, video_id, receipt, "downloaded and verified")
                 except Exception:
                     shutil.rmtree(stage_dir, ignore_errors=True)
                     raise
+
+
+# endregion
 
 
 NODE_CLASS_MAPPINGS = {

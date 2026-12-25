@@ -12,7 +12,6 @@ import pytest
 
 from modules.nodes.io import load_png, save_png
 from modules.tests import titanic_specimen as titanic
-from modules.utils import node as shared_node
 from modules.utils import stored_png
 from modules.utils.helpers.ui import generated_preview
 from modules.tests.run_node import run_node
@@ -33,8 +32,6 @@ def comfy_dirs(monkeypatch, tmp_path):
         return str(target), subfolder, filename
 
     monkeypatch.setattr(save_png, "resolve_filepath", resolve)
-    for module in (shared_node, save_png):
-        monkeypatch.setattr(module, "safe_send_sync", lambda *_args: None)
     return tmp_path
 
 
@@ -48,7 +45,7 @@ def test_specimen_settings_produce_the_case_expectations(comfy_dirs):
     source = next(n for n in titanic.WORKFLOW["nodes"] if n["id"] == 667)["widgets_values_named"]["image"]
     outputs = {"667": run_node(load_png.LF_LoadPNG, image=str(ROOT / source))}
     image = outputs["667"]["result"][0]
-    outputs["668"] = save_png.LF_SavePNG().on_exec(image=[image], **widgets(668))
+    outputs["668"] = run_node(save_png.LF_SavePNG, image=[image], **widgets(668))
     titanic.assert_named_values(case, outputs)
     written, header = stored_png.read_png((comfy_dirs / "output" / outputs["668"]["result"][0][0]).read_bytes())
     assert header["bit_depth"] == 16

@@ -2,42 +2,42 @@
 
 from pathlib import Path
 
+from comfy_api.latest import io
+
 from . import CATEGORY
 from ...utils.audio import encode_float_wav, normalize_audio, validate_audio_prefix, write_audio_file
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import get_comfy_dir, resolve_filepath, safe_send_sync
+from ...utils.constants import Input
+from ...utils.helpers.comfy import get_comfy_dir, resolve_filepath
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 AUDIO_FILE_RECEIPT_SCHEMA = "lf.audio_file.receipt.v1"
 
 
-class LF_SaveAudio:
+# region LF_SaveAudio
+class LF_SaveAudio(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "audio": (Input.AUDIO, {"tooltip": "Mono or stereo AUDIO batch; each item becomes one WAV file."}),
-                "filename_prefix": (Input.STRING, {
-                    "default": "audio/ComfyUI",
-                    "tooltip": "Output-relative path and filename prefix. WAV files receive a collision-safe counter.",
-                }),
-            },
-            "optional": {"ui_widget": (Input.LF_MASONRY, {"default": {}})},
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SaveAudio", "Save Audio (WAV)", CATEGORY,
+            inputs=[
+                io.Audio.Input("audio", tooltip="Mono or stereo AUDIO batch; each item becomes one WAV file."),
+                io.String.Input("filename_prefix", default="audio/ComfyUI", tooltip=(
+                    "Output-relative path and filename prefix. WAV files receive a collision-safe counter.")),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.String.Output(display_name="output_reference", is_output_list=True, tooltip=(
+                    "Ordered WAV references relative to ComfyUI output, annotated with [output].")),
+                JSON.Output(display_name="receipt", tooltip=(
+                    "Batch receipt containing saved filenames, sample rates, channel counts, durations, "
+                    "and byte lengths.")),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    RETURN_TYPES = (Input.STRING, Input.JSON)
-    RETURN_NAMES = ("output_reference", "receipt")
-    OUTPUT_IS_LIST = (True, False)
-    OUTPUT_TOOLTIPS = (
-        "Ordered WAV references relative to ComfyUI output, annotated with [output].",
-        "Batch receipt containing saved filenames, sample rates, channel counts, durations, and byte lengths.",
-    )
-
-    def on_exec(self, audio, filename_prefix="audio/ComfyUI", **kwargs):
+    @classmethod
+    def execute(cls, audio, filename_prefix="audio/ComfyUI", **_) -> io.NodeOutput:
         waveform, sample_rate = normalize_audio(audio)
         output_root = Path(get_comfy_dir("output")).resolve()
         filename_prefix = validate_audio_prefix(filename_prefix, output_root)
@@ -79,8 +79,9 @@ class LF_SaveAudio:
             })
         receipt = {"schema": AUDIO_FILE_RECEIPT_SCHEMA, "files": files}
         payload = {"audio": descriptors, "file_names": [item["file_name"] for item in files], "receipt": receipt}
-        safe_send_sync("saveaudio", payload, kwargs.get("node_id"))
-        return {"ui": {"audio": descriptors, "lf_output": [payload]}, "result": (references, receipt)}
+
+        return io.NodeOutput(references, receipt, ui={"audio": descriptors, **show(cls, payload)})
+# endregion
 
 
 NODE_CLASS_MAPPINGS = {"LF_SaveAudio": LF_SaveAudio}

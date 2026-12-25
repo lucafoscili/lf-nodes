@@ -1,61 +1,34 @@
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import get_comfy_dir, resolve_filepath, safe_send_sync
+from comfy_api.latest import io
+
+from . import counter_input, saver_schema
+from ...utils.constants import Input
+from ...utils.helpers.comfy import get_comfy_dir, resolve_filepath
 from ...utils.helpers.logic import normalize_list_to_value, split_svgs
+from ...utils.node import tell
 
 # region LF_SaveSVG
-class LF_SaveSVG:
+class LF_SaveSVG(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "svg": (Input.STRING, {
-                    "tooltip": "SVG data to save (.svg)."
-                }),
-                "filename_prefix": (Input.STRING, {
-                    "default": '',
-                    "tooltip": "Path and filename for saving the SVG. Use slashes to set directories."
-                }),
-                "add_timestamp": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Add timestamp to the filename as a suffix."
-                }),
-                "add_counter": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Add a counter to the filename to avoid overwriting."
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID",
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return saver_schema(
+            "LF_SaveSVG", "Save SVG",
+            io.String.Input("svg", tooltip="SVG data to save (.svg)."),
+            "SVG",
+            counter_input(),
+            widget=Input.LF_MASONRY,
+            output=io.String.Output(display_name="svg", tooltip="Saved SVG string."),
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Saved SVG string.",
-    )
-    RETURN_NAMES = ("svg",)
-    RETURN_TYPES = (Input.STRING,)
-
-    def on_exec(self, **kwargs: dict):
-        svg: str = normalize_list_to_value(kwargs.get("svg"))
-        filename_prefix: str = normalize_list_to_value(kwargs.get("filename_prefix"))
-        add_timestamp: bool = normalize_list_to_value(kwargs.get("add_timestamp"))
-        add_counter: bool = normalize_list_to_value(kwargs.get("add_counter"))
+    @classmethod
+    def execute(cls, svg, filename_prefix, add_timestamp, add_counter, **_) -> io.NodeOutput:
+        svg, filename_prefix, add_timestamp, add_counter = map(
+            normalize_list_to_value, (svg, filename_prefix, add_timestamp, add_counter))
 
         svg_blocks = split_svgs(svg)
 
         filenames: list[str] = []
         nodes: list[dict] = []
         for index, block in enumerate(svg_blocks):
-
             output_file, _, filename = resolve_filepath(
                 filename_prefix=filename_prefix,
                 base_output_path=get_comfy_dir("output"),
@@ -64,17 +37,8 @@ class LF_SaveSVG:
                 add_counter=add_counter
             )
 
-            content = block
-            if isinstance(content, bytes):
-                try:
-                    content = content.decode('utf-8')
-                except Exception:
-                    content = content.decode('latin-1', errors='ignore')
-            else:
-                content = str(content)
-
-            with open(output_file, 'w', encoding='utf-8') as svg_file:
-                svg_file.write(content)
+            with open(output_file, "w", encoding="utf-8") as svg_file:
+                svg_file.write(block)
 
             nodes.append({
                 "cells": {
@@ -88,25 +52,12 @@ class LF_SaveSVG:
             })
             filenames.append(filename)
 
-        dataset: dict = { "nodes": nodes }
+        dataset = {"nodes": nodes}
+        slot_map = dict(zip(filenames, svg_blocks))
 
-        slot_map = { name: block for name, block in zip(filenames, svg_blocks) }
+        tell(cls, {"dataset": dataset, "slot_map": slot_map})
 
-        safe_send_sync("savesvg", {
-            "dataset": dataset,
-            "slot_map": slot_map,
-        }, kwargs.get("node_id"))
-
-        return {
-            "ui": {
-                "lf_output": [{
-                    "dataset": dataset,
-                    "slot_map": slot_map,
-                    "svg": svg,
-                }],
-            },
-            "result": (svg,)
-        }
+        return io.NodeOutput(svg, ui={"lf_output": [{"dataset": dataset, "slot_map": slot_map, "svg": svg}]})
 # endregion
 
 # region Mappings

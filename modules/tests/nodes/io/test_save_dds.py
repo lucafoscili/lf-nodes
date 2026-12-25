@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import io
-import sys
-import types
 from pathlib import Path
 
 import numpy as np
@@ -10,90 +8,6 @@ import pytest
 import torch
 from PIL import Image
 
-
-REPO_ROOT = Path(__file__).resolve().parents[4]
-
-server = types.ModuleType("server")
-server.PromptServer = types.SimpleNamespace(instance=None)
-sys.modules.setdefault("server", server)
-
-if "folder_paths" not in sys.modules:
-    folder_paths = types.ModuleType("folder_paths")
-    folder_paths.models_dir = "."
-    folder_paths.get_input_directory = lambda: "."
-    folder_paths.get_output_directory = lambda: "."
-    folder_paths.get_temp_directory = lambda: "."
-    folder_paths.get_user_directory = lambda: "."
-    folder_paths.get_filename_list = lambda _folder_type: []
-    folder_paths.get_save_image_path = lambda *args, **kwargs: (
-        ".",
-        "output",
-        1,
-        "",
-        None,
-    )
-    sys.modules["folder_paths"] = folder_paths
-
-# Keep this focused codec/node suite independent from Comfy's optional native
-# model stack. The production node imports these through LF's package barrels;
-# provide only the narrow helpers exercised here.
-helpers = types.ModuleType("modules.utils.helpers")
-helpers.__path__ = [str(REPO_ROOT / "modules" / "utils" / "helpers")]
-sys.modules.setdefault("modules.utils.helpers", helpers)
-
-comfy_helpers = types.ModuleType("modules.utils.helpers.comfy")
-comfy_helpers.get_comfy_dir = lambda _kind: "."
-comfy_helpers.resolve_filepath = lambda **_kwargs: ("output.dds", "", "output.dds")
-comfy_helpers.safe_send_sync = lambda *_args, **_kwargs: None
-sys.modules.setdefault("modules.utils.helpers.comfy", comfy_helpers)
-
-
-def _normalize_input_image(image):
-    if image is None:
-        return []
-    images = []
-
-    def collect(item):
-        if item is None:
-            return
-        if isinstance(item, torch.Tensor):
-            if item.ndim == 4:
-                images.extend(single.unsqueeze(0) for single in item)
-            elif item.ndim == 3:
-                images.append(item.unsqueeze(0))
-            else:
-                raise ValueError("Input tensor must be 3D or 4D.")
-        elif isinstance(item, (list, tuple)):
-            for child in item:
-                collect(child)
-        else:
-            raise TypeError("Unsupported image container type.")
-
-    collect(image)
-    return images
-
-
-logic_helpers = types.ModuleType("modules.utils.helpers.logic")
-logic_helpers.normalize_input_image = _normalize_input_image
-logic_helpers.normalize_list_to_value = (
-    lambda value: value[0] if isinstance(value, list) and value else value
-)
-sys.modules.setdefault("modules.utils.helpers.logic", logic_helpers)
-
-constants = types.ModuleType("modules.utils.constants")
-constants.FUNCTION = "on_exec"
-constants.Input = types.SimpleNamespace(
-    IMAGE="IMAGE",
-    JSON="JSON",
-    LF_TREE="LF_TREE",
-    STRING="STRING",
-)
-sys.modules.setdefault("modules.utils.constants", constants)
-
-io_package = types.ModuleType("modules.nodes.io")
-io_package.__path__ = [str(REPO_ROOT / "modules" / "nodes" / "io")]
-io_package.CATEGORY = "LF Nodes/IO Operations"
-sys.modules.setdefault("modules.nodes.io", io_package)
 
 from modules.nodes.io import dds_codec, save_dds
 from modules.nodes.io.dds_codec import (
@@ -103,6 +17,8 @@ from modules.nodes.io.dds_codec import (
     read_dds_header,
     write_dds_atomic,
 )
+from modules.tests.page import heard  # noqa: F401  (a fixture)
+from modules.tests.run_node import run_node
 
 
 def pattern(width: int, height: int, channels: int) -> np.ndarray:
@@ -423,20 +339,20 @@ def test_atomic_writer_reports_a_failed_replace(
 def test_node_publishes_ordered_files_and_receipt_envelope(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    heard: list,
 ) -> None:
     paths = [
         (tmp_path / "generic_00001.dds", "", "generic_00001.dds"),
         (tmp_path / "generic_00002.dds", "", "generic_00002.dds"),
     ]
-    sent = []
     monkeypatch.setattr(save_dds, "get_comfy_dir", lambda _kind: str(tmp_path))
     monkeypatch.setattr(save_dds, "resolve_filepath", lambda **_kwargs: paths.pop(0))
-    monkeypatch.setattr(save_dds, "safe_send_sync", lambda *args: sent.append(args))
     batch = torch.from_numpy(
         np.stack((pattern(8, 8, 3), pattern(8, 8, 3)[::-1].copy()))
     ).to(torch.float32) / 255.0
 
-    result = save_dds.LF_SaveDDS().on_exec(
+    result = run_node(
+        save_dds.LF_SaveDDS,
         image=batch,
         filename_prefix="generic",
         pixel_format="RGB24",
@@ -451,13 +367,13 @@ def test_node_publishes_ordered_files_and_receipt_envelope(
     assert result["ui"]["lf_output"][0]["file_names"] == result["result"][0]
     assert result["ui"]["lf_output"][0]["receipt"] == receipt
     assert all((tmp_path / name).is_file() for name in result["result"][0])
-    assert sent[0][0] == "savedds"
-    assert sent[0][2] == "node-7"
+    assert [(event, payload["node"]) for event, payload in heard] == [("lf-savedds", "node-7")]
 
 
 def test_node_wraps_malformed_batch_in_stable_error() -> None:
     with pytest.raises(DDSOutputError) as raised:
-        save_dds.LF_SaveDDS().on_exec(
+        run_node(
+            save_dds.LF_SaveDDS,
             image=torch.zeros((4, 4)),
             filename_prefix="generic",
             pixel_format="RGB24",
@@ -478,7 +394,8 @@ def test_node_wraps_output_resolution_failure(
     )
 
     with pytest.raises(DDSOutputError) as raised:
-        save_dds.LF_SaveDDS().on_exec(
+        run_node(
+            save_dds.LF_SaveDDS,
             image=torch.ones((1, 4, 4, 3), dtype=torch.float32),
             filename_prefix="generic",
             pixel_format="RGB24",
@@ -492,8 +409,8 @@ def test_node_wraps_output_resolution_failure(
 def test_public_node_contract_is_generic_and_registered() -> None:
     inputs = save_dds.LF_SaveDDS.INPUT_TYPES()
 
-    assert inputs["required"]["pixel_format"][0] == ["RGB24", "RGBA32", "BC1", "BC3"]
-    assert inputs["required"]["mip_policy"][0] == ["none", "full_chain"]
+    assert inputs["required"]["pixel_format"][1]["options"] == ["RGB24", "RGBA32", "BC1", "BC3"]
+    assert inputs["required"]["mip_policy"][1]["options"] == ["none", "full_chain"]
     assert inputs["optional"]["ui_widget"][0] == "LF_TREE"
     assert "add_timestamp" not in inputs["required"]
     assert save_dds.NODE_CLASS_MAPPINGS["LF_SaveDDS"] is save_dds.LF_SaveDDS

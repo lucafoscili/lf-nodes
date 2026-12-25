@@ -8,14 +8,9 @@ import pytest
 
 from modules.nodes.io import load_file_once, load_local_json, region_extractor
 from modules.tests.path_roots import open_root
+from modules.tests.run_node import run_node
 from modules.utils.allowed_path import PathOutsideRoots
 from modules.utils.helpers.logic import resolve_uploaded_filepath
-
-
-@pytest.fixture(autouse=True)
-def quiet(monkeypatch):
-    for module in (load_file_once, load_local_json, region_extractor):
-        monkeypatch.setattr(module, "safe_send_sync", lambda *_args, **_kwargs: None)
 
 
 @pytest.fixture
@@ -37,12 +32,12 @@ def input_dir(tmp_path, monkeypatch):
 
 
 def _load_once(dir):
-    return load_file_once.LF_LoadFileOnce().on_exec(dir=dir, subdir=False, strip_ext=True, enable_history=False,
-                                                   filter="")
+    return run_node(load_file_once.LF_LoadFileOnce, dir=dir, subdir=False, strip_ext=True, enable_history=False,
+                    filter="")
 
 
 def _regions(dir):
-    return region_extractor.LF_RegionExtractor().on_exec(dir=dir, subdir=False, enable_history=False, extension="py")
+    return run_node(region_extractor.LF_RegionExtractor, dir=dir, subdir=False, enable_history=False, extension="py")
 
 
 # region LF_LoadFileOnce
@@ -80,15 +75,15 @@ def test_region_extractor_reads_inside_an_opened_root(outside, input_dir, monkey
 @pytest.mark.parametrize("form", ["{}", "file://{}"])
 def test_load_local_json_refuses_a_file_outside_the_roots(outside, input_dir, form):
     with pytest.raises(PathOutsideRoots, match=r"^url: "):
-        load_local_json.LF_LoadLocalJSON().on_exec(url=form.format((outside / "secret.json").as_posix()))
+        run_node(load_local_json.LF_LoadLocalJSON, url=form.format((outside / "secret.json").as_posix()))
 
 
 def test_load_local_json_reads_an_opened_root_and_input_relative_files(outside, input_dir, monkeypatch):
     open_root(monkeypatch, outside)
     url = f"file://{(outside / 'secret.json').as_posix()}"
-    assert load_local_json.LF_LoadLocalJSON().on_exec(url=url) == ({"secret": True},)
+    assert run_node(load_local_json.LF_LoadLocalJSON, url=url) == ({"secret": True},)
     (input_dir / "data.json").write_text(json.dumps([1, 2]), encoding="utf-8")
-    assert load_local_json.LF_LoadLocalJSON().on_exec(url="data.json") == ([1, 2],)
+    assert run_node(load_local_json.LF_LoadLocalJSON, url="data.json") == ([1, 2],)
 # endregion
 
 
@@ -132,14 +127,14 @@ def linked_input(input_dir, outside):
 
 
 def test_load_file_once_never_walks_through_a_link_out_of_the_roots(linked_input):
-    loaded = load_file_once.LF_LoadFileOnce().on_exec(dir="texts", subdir=True, strip_ext=True, enable_history=True,
-                                                      filter="secret*")
+    loaded = run_node(load_file_once.LF_LoadFileOnce, dir="texts", subdir=True, strip_ext=True, enable_history=True,
+                      filter="secret*")
     assert loaded[1:3] == (None, None)
 
 
 def test_region_extractor_never_walks_through_a_link_out_of_the_roots(linked_input):
-    regions, _ = region_extractor.LF_RegionExtractor().on_exec(dir="texts", subdir=True, enable_history=False,
-                                                               extension="py")
+    regions, _ = run_node(region_extractor.LF_RegionExtractor, dir="texts", subdir=True, enable_history=False,
+                          extension="py")
     assert [region["name"] for region in regions] == ["mine"]
 
 

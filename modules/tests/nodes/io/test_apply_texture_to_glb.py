@@ -2,8 +2,6 @@
 import copy
 import json
 import struct
-import sys
-import types
 from io import BytesIO
 
 import pytest
@@ -11,6 +9,7 @@ import torch
 from PIL import Image
 
 from modules.tests.path_roots import open_root
+from modules.tests.run_node import run_node
 from modules.utils.glb_texture import apply_texture_to_glb, read_glb
 from modules.utils.allowed_path import PathOutsideRoots
 
@@ -102,20 +101,13 @@ def test_rejects_material_and_image_mode():
 
 
 @pytest.fixture
-def node(monkeypatch):
-    # File3D is a host boundary; no Comfy GPU stack is needed to exercise bytes.
-    class File3D:
-        def __init__(self, source, file_format):
-            self.source, self.format = source, file_format
-
-        def get_bytes(self):
-            return self.source.getvalue()
-
-    latest = types.ModuleType('comfy_api.latest')
-    latest.Types = types.SimpleNamespace(File3D=File3D)
-    monkeypatch.setitem(sys.modules, 'comfy_api.latest', latest)
+def node():
     from modules.nodes.io.apply_texture_to_glb import LF_ApplyTextureToGLB
-    return LF_ApplyTextureToGLB()
+    return LF_ApplyTextureToGLB
+
+
+def apply(node, source_glb, texture, material_index=0):
+    return run_node(node, source_glb=source_glb, texture=texture, material_index=material_index)
 
 
 def test_node_headless_in_memory_and_no_source_write(node, tmp_path, monkeypatch):
@@ -124,7 +116,7 @@ def test_node_headless_in_memory_and_no_source_write(node, tmp_path, monkeypatch
     source.write_bytes(pack())
     before = source.read_bytes()
     image = torch.tensor([[[[1., 0., 0., 0.5]]]])
-    result, = node.on_exec([str(source)], [image], [1])
+    result, = apply(node, [str(source)], [image], [1])
     assert result.format == 'glb'
     document, _ = read_glb(result.get_bytes())
     assert document['materials'][1]['pbrMetallicRoughness']['baseColorTexture']['index'] == 1
@@ -141,26 +133,26 @@ def test_node_headless_in_memory_and_no_source_write(node, tmp_path, monkeypatch
 ])
 def test_node_cardinality_fails_before_file_access(node, source, image, material, match):
     with pytest.raises(ValueError, match=match):
-        node.on_exec(source, image, material)
+        apply(node, source, image, material)
 
 
 def test_public_schema(node):
     assert set(node.INPUT_TYPES()['required']) == {'source_glb', 'texture', 'material_index'}
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_TYPES == ('FILE_3D_GLB',)
-    assert node.RETURN_NAMES == ('glb',)
-    assert node.OUTPUT_IS_LIST == (False,)
+    assert tuple(node.RETURN_TYPES) == ('FILE_3D_GLB',)
+    assert tuple(node.RETURN_NAMES) == ('glb',)
+    assert tuple(node.OUTPUT_IS_LIST) == (False,)
 
 
 def test_source_changes_invalidate_cache(node, tmp_path, monkeypatch):
     open_root(monkeypatch, tmp_path)
     source = tmp_path / 'source.glb'
     source.write_bytes(pack())
-    old = node.IS_CHANGED([str(source)])
+    old = node.fingerprint_inputs([str(source)])
     document = source_document()
     document['extras'] = {'new_revision': True}
     source.write_bytes(pack(document))
-    assert node.IS_CHANGED([str(source)]) != old
+    assert node.fingerprint_inputs([str(source)]) != old
 
 
 def test_relative_source_uses_core_annotated_resolver(node, tmp_path, monkeypatch):
@@ -173,7 +165,7 @@ def test_relative_source_uses_core_annotated_resolver(node, tmp_path, monkeypatc
         seen.append(value)
         return str(source)
     monkeypatch.setattr(folder_paths, 'get_annotated_filepath', resolve, raising=False)
-    node.on_exec('source.glb [input]', torch.zeros(1, 2, 2, 3))
+    apply(node, 'source.glb [input]', torch.zeros(1, 2, 2, 3))
     assert seen == ['source.glb [input]']
 
 
@@ -184,6 +176,6 @@ def test_a_source_outside_the_roots_is_refused(node, tmp_path, monkeypatch):
     monkeypatch.setattr(folder_paths, 'get_annotated_filepath', lambda _value: str(source), raising=False)
     for given in (str(source), 'source.glb [input]'):
         with pytest.raises(PathOutsideRoots, match=r"^source_glb: .*lf_nodes_roots"):
-            node.on_exec(given, torch.zeros(1, 2, 2, 3))
+            apply(node, given, torch.zeros(1, 2, 2, 3))
         with pytest.raises(PathOutsideRoots, match=r"^source_glb: "):
-            node.IS_CHANGED(given)
+            node.fingerprint_inputs(given)

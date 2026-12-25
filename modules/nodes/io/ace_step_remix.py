@@ -19,9 +19,10 @@ from urllib.parse import urljoin, urlparse
 
 import folder_paths
 import requests
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.node import JSON, lf_schema
 
 
 _DEFAULT_API_URL = "http://127.0.0.1:8001"
@@ -343,93 +344,59 @@ def _poll(base: str, task_id: str):
     raise TimeoutError("Timed out waiting for ACE-Step task")
 
 
-class LF_ACEStepRemix:
+# region LF_ACEStepRemix
+class LF_ACEStepRemix(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "source_audio": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "One audio file inside ComfyUI input, temp, or output; upload/select it upstream.",
-                }),
-                "mode": (list(_MODES), {
-                    "default": "cover",
-                    "tooltip": "Cover restyles the whole source; repaint changes only the selected time range.",
-                }),
-                "style_prompt": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "Describe the target genre, instrumentation, voice, mood, and production style.",
-                }),
-                "lyrics": (Input.STRING, {
-                    "default": "",
-                    "multiline": True,
-                    "tooltip": "Lyrics to guide the result; ignored when instrumental is enabled.",
-                }),
-                "instrumental": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Generate music without sung lyrics.",
-                }),
-                "audio_cover_strength": (Input.FLOAT, {
-                    "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
-                    "tooltip": "How strongly the source performance guides the cover; higher keeps more of it.",
-                }),
-                "cover_noise_strength": (Input.FLOAT, {
-                    "default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01,
-                    "tooltip": "Variation injected before generation; higher can change the source more.",
-                }),
-                "repaint_start": (Input.FLOAT, {
-                    "default": 0.0, "min": 0.0, "max": 86400.0, "step": 0.1,
-                    "tooltip": "Start of the repaint interval in seconds.",
-                }),
-                "repaint_end": (Input.FLOAT, {
-                    "default": -1.0, "min": -1.0, "max": 86400.0, "step": 0.1,
-                    "tooltip": "End of the repaint interval in seconds; -1 means the end of the source.",
-                }),
-                "seed": (Input.INTEGER, {
-                    "default": -1, "min": -1, "max": 0x7FFFFFFFFFFFFFFF,
-                    "tooltip": "Reuse a seed for comparison; -1 asks ACE-Step to choose one.",
-                }),
-                "inference_steps": (Input.INTEGER, {
-                    "default": 8, "min": 1, "max": 200,
-                    "tooltip": "Denoising passes; more may refine the result but take longer.",
-                }),
-                "guidance_scale": (Input.FLOAT, {
-                    "default": 7.0, "min": 0.0, "max": 100.0, "step": 0.1,
-                    "tooltip": "How strongly the result follows the text guidance.",
-                }),
-                "infer_method": (list(_INFER_METHODS), {
-                    "default": "ode",
-                    "tooltip": "ACE-Step integration method: ODE is the usual deterministic choice; SDE adds stochasticity.",
-                }),
-                "shift": (Input.FLOAT, {
-                    "default": 3.0, "min": 1.0, "max": 5.0, "step": 0.1,
-                    "tooltip": "ACE-Step timestep shift; keep the default unless testing a known recipe.",
-                }),
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ACEStepRemix", "ACE-Step Remix (opt-in)", CATEGORY,
+            inputs=[
+                io.String.Input("source_audio", default="", tooltip=(
+                    "One audio file inside ComfyUI input, temp, or output; upload/select it upstream.")),
+                io.Combo.Input("mode", options=list(_MODES), default="cover", tooltip=(
+                    "Cover restyles the whole source; repaint changes only the selected time range.")),
+                io.String.Input("style_prompt", default="", multiline=True, tooltip=(
+                    "Describe the target genre, instrumentation, voice, mood, and production style.")),
+                io.String.Input("lyrics", default="", multiline=True,
+                                tooltip="Lyrics to guide the result; ignored when instrumental is enabled."),
+                io.Boolean.Input("instrumental", default=False, tooltip="Generate music without sung lyrics."),
+                io.Float.Input("audio_cover_strength", default=1.0, min=0.0, max=1.0, step=0.01, tooltip=(
+                    "How strongly the source performance guides the cover; higher keeps more of it.")),
+                io.Float.Input("cover_noise_strength", default=0.2, min=0.0, max=1.0, step=0.01,
+                               tooltip="Variation injected before generation; higher can change the source more."),
+                io.Float.Input("repaint_start", default=0.0, min=0.0, max=86400.0, step=0.1,
+                               tooltip="Start of the repaint interval in seconds."),
+                io.Float.Input("repaint_end", default=-1.0, min=-1.0, max=86400.0, step=0.1,
+                               tooltip="End of the repaint interval in seconds; -1 means the end of the source."),
+                io.Int.Input("seed", default=-1, min=-1, max=0x7FFFFFFFFFFFFFFF,
+                             tooltip="Reuse a seed for comparison; -1 asks ACE-Step to choose one."),
+                io.Int.Input("inference_steps", default=8, min=1, max=200,
+                             tooltip="Denoising passes; more may refine the result but take longer."),
+                io.Float.Input("guidance_scale", default=7.0, min=0.0, max=100.0, step=0.1,
+                               tooltip="How strongly the result follows the text guidance."),
+                io.Combo.Input("infer_method", options=list(_INFER_METHODS), default="ode", tooltip=(
+                    "ACE-Step integration method: ODE is the usual deterministic choice; SDE adds stochasticity.")),
+                io.Float.Input("shift", default=3.0, min=1.0, max=5.0, step=0.1,
+                               tooltip="ACE-Step timestep shift; keep the default unless testing a known recipe."),
                 # FLAC is lossless and uses ACE-Step's built-in soundfile path.
                 # MP3 remains available but requires ffmpeg in the API runtime.
-                "output_format": (list(_OUTPUT_FORMATS), {
-                    "default": "flac",
-                    "tooltip": "Saved audio format. FLAC is lossless; MP3 is smaller and requires ffmpeg in the API runtime.",
-                }),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+                io.Combo.Input("output_format", options=list(_OUTPUT_FORMATS), default="flac", tooltip=(
+                    "Saved audio format. FLAC is lossless; MP3 is smaller and requires ffmpeg in the API runtime.")),
+            ],
+            outputs=[
+                io.String.Output(display_name="output_reference", tooltip=(
+                    "Portable path below ComfyUI output; a playable audio artifact is also returned in the UI.")),
+                JSON.Output(display_name="receipt",
+                            tooltip="JSON receipt for the submitted job and downloaded output."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_NODE = True
-    RETURN_TYPES = (Input.STRING, Input.JSON)
-    RETURN_NAMES = ("output_reference", "receipt")
-    OUTPUT_TOOLTIPS = (
-        "Portable path below ComfyUI output; a playable audio artifact is also returned in the UI.",
-        "JSON receipt for the submitted job and downloaded output.",
-    )
-
-    def on_exec(self, source_audio, mode, style_prompt, lyrics, instrumental,
+    @classmethod
+    def execute(cls, source_audio, mode, style_prompt, lyrics, instrumental,
                 audio_cover_strength, cover_noise_strength, repaint_start,
                 repaint_end, seed, inference_steps, guidance_scale,
-                infer_method, shift, output_format, **kwargs):
+                infer_method, shift, output_format, **_) -> io.NodeOutput:
         source_path, source_root, source_reference = _resolve_source_path(source_audio)
         controls = _controls(mode, style_prompt, lyrics, instrumental, audio_cover_strength,
                              cover_noise_strength, repaint_start, repaint_end, seed,
@@ -484,7 +451,8 @@ class LF_ACEStepRemix:
             "sha256": output_sha256,
         }
         ui = {"audio": [{"filename": output_path.name, "subfolder": output_path.parent.relative_to(output_root).as_posix(), "type": "output"}]}
-        return {"ui": ui, "result": (output_reference, receipt)}
+        return io.NodeOutput(output_reference, receipt, ui=ui)
+# endregion
 
 
 NODE_CLASS_MAPPINGS = {"LF_ACEStepRemix": LF_ACEStepRemix}

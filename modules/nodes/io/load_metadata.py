@@ -1,54 +1,41 @@
 from PIL import Image
-import numpy as np
-import torch
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import get_comfy_dir, safe_send_sync
+from ._uploads import UPLOAD, upload_dir_input, upload_directory
 from ...utils.helpers.logic import normalize_list_to_value, resolve_uploaded_filepath
 from ...utils.helpers.metadata import extract_jpeg_metadata, extract_png_metadata
+from ...utils.node import JSON, lf_schema, tell
 
 # region LF_LoadMetadata
-class LF_LoadMetadata:
+class LF_LoadMetadata(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {},
-            "optional": {
-                "file_names": (Input.LF_UPLOAD, {
-                    "default": "",
-                    "tooltip": "List of file names separated by semicolons (e.g., file1.jpg;file2.png;file3.jpg). Leave empty if using image input."
-                }),
-                "upload_dir": (Input.COMBO, {
-                    "default": "temp",
-                    "tooltip": "Directory where the files are uploaded.",
-                    "options": ["input", "output", "temp"],
-                }),
-                "image": (Input.IMAGE, {
-                    "tooltip": "Input image to extract metadata from. If connected, upload is ignored."
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID",
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LoadMetadata", "Load metadata from image", CATEGORY,
+            inputs=[
+                UPLOAD.Input("file_names", optional=True, extra_dict={"default": ""}, tooltip=(
+                    "List of file names separated by semicolons (e.g., file1.jpg;file2.png;file3.jpg). "
+                    "Leave empty if using image input.")),
+                upload_dir_input(),
+                io.Image.Input("image", optional=True,
+                               tooltip="Input image to extract metadata from. If connected, upload is ignored."),
+            ],
+            outputs=[
+                JSON.Output(display_name="metadata", tooltip="Metadata of the loaded image."),
+                JSON.Output(display_name="metadata_list", tooltip="List of metadata for all loaded images.",
+                            is_output_list=True),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Metadata of the loaded image.",
-        "List of metadata for all loaded images.",
-    )
-    RETURN_NAMES = ("metadata", "metadata_list")
-    RETURN_TYPES = (Input.JSON, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
+    @classmethod
+    def execute(cls, file_names="", upload_dir="temp", **optional) -> io.NodeOutput:
         metadata_list = []
 
-        if "image" in kwargs:
-            image_tensor = kwargs["image"]
+        # A connected image wins, whatever it holds: its presence is what counts.
+        if "image" in optional:
+            image_tensor = optional["image"]
             # Assume image_tensor is torch tensor, shape (N, H, W, C), float 0-1
             for i in range(image_tensor.shape[0]):
                 img_array = (image_tensor[i] * 255).clamp(0, 255).byte().cpu().numpy()
@@ -62,21 +49,13 @@ class LF_LoadMetadata:
                     except:
                         metadata = {"error": "Failed to extract metadata from image tensor"}
                 metadata_list.append({"file": f"input_image_{i}", "metadata": metadata})
-            safe_send_sync("loadmetadata", {"value": "input_image"}, kwargs.get("node_id"))
+            tell(cls, {"value": "input_image"})
         else:
-            file_names: str = normalize_list_to_value(kwargs.get("file_names", ""))
-            upload_dir: str = normalize_list_to_value(kwargs.get("upload_dir", "temp"))
-
-            if upload_dir == "output":
-                directory = get_comfy_dir("output")
-            elif upload_dir == "input":
-                directory = get_comfy_dir("input")
-            else:
-                directory = get_comfy_dir("temp")
+            file_names = normalize_list_to_value(file_names)
+            directory = upload_directory(normalize_list_to_value(upload_dir))
 
             if file_names.strip():
-                file_names_list = file_names.split(';')
-                for file_name in file_names_list:
+                for file_name in file_names.split(";"):
                     file_name = file_name.strip()
                     if not file_name:
                         continue
@@ -92,19 +71,13 @@ class LF_LoadMetadata:
                         metadata_list.append({"file": actual_name, "metadata": metadata})
                     except Exception as e:
                         metadata_list.append({"file": file_name, "error": str(e)})
-            safe_send_sync("loadmetadata", {"value": file_names}, kwargs.get("node_id"))
+            tell(cls, {"value": file_names})
 
-        return {
-            "ui": {
-                "lf_output": [{
-                    "metadata": metadata_list,
-                }],
-            },
-            "result": (
-                metadata_list[0] if metadata_list else {},
-                metadata_list,
-            )
-        }
+        return io.NodeOutput(
+            metadata_list[0] if metadata_list else {},
+            metadata_list,
+            ui={"lf_output": [{"metadata": metadata_list}]},
+        )
 # endregion
 
 # region Mappings

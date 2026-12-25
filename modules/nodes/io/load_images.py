@@ -1,12 +1,14 @@
 import hashlib
 import os
 import torch
+import weakref
 
 from datetime import datetime
 from PIL import Image
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, IMAGE_FILE_EXTENSIONS, Input
+from ...utils.constants import IMAGE_FILE_EXTENSIONS, Input
 from ...utils.helpers.api import get_resource_url
 from ...utils.helpers.comfy import (
     allowed_walk,
@@ -15,7 +17,6 @@ from ...utils.helpers.comfy import (
     get_comfy_dir,
     resolve_filepath,
     resolve_input_directory_path,
-    safe_send_sync,
 )
 from ...utils.helpers.conversion import pil_to_tensor
 from ...utils.helpers.logic import (
@@ -29,6 +30,7 @@ from ...utils.helpers.editing import resolve_image_selection
 from ...utils.helpers.metadata import extract_jpeg_metadata, extract_png_metadata
 from ...utils.helpers.torch import create_dummy_image_tensor
 from ...utils.helpers.ui import create_masonry_node
+from ...utils.node import JSON, lf_schema, tell, ui_widget
 
 # region LF_LoadImages
 def _identity_selection_index(identity, directory, dataset):
@@ -46,8 +48,8 @@ def _identity_selection_index(identity, directory, dataset):
 
 
 def _resolved_folder(dir):
-    """The folder ``dir`` names, as on_exec and IS_CHANGED both read it: its path (None when it is no folder), its
-    path under ComfyUI's input, and whether it lies outside that input."""
+    """The folder ``dir`` names, as execute and fingerprint_inputs both read it: its path (None when it is no folder),
+    its path under ComfyUI's input, and whether it lies outside that input."""
     resolved_dir, resolved_directory, is_external_dir = resolve_input_directory_path(dir)
     if resolved_dir is not None and not os.path.isdir(resolved_dir):
         resolved_dir = None
@@ -73,90 +75,81 @@ def _folder_version(resolved_dir, subdir):
     return digest.hexdigest()
 
 
-class LF_LoadImages:
-    def __init__(self):
-        self._cached_images = {}
+class LF_LoadImages(io.ComfyNode):
+    # cache_images keeps a node's loads for as long as the node is in the graph. Core holds one object for it and lets
+    # the object go with it, but hands ``execute`` the class alone: each object notes itself as it is made, and the run
+    # that follows takes it for its node. Core locks the class, so both are changed in place.
+    _made: list = []
+    _by_node: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+
+    def __init__(self) -> None:
+        self.cached_images: dict = {}
+        self._made[:] = [self]
 
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "dir": (Input.STRING, {
-                    "default":"",
-                    "tooltip": "Path to the directory containing the images to load."
-                }),
-                "subdir": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Indicates whether to also load images from subdirectories."
-                }),
-                "strip_ext": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Whether to remove file extensions from filenames."
-                }),
-                "load_cap": (Input.INTEGER, {
-                    "default": 0,
-                    "tooltip": "Maximum number of images to load before stopping. Set 0 for an unlimited amount."
-                }),
-                "dummy_output": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Flag indicating whether to output a dummy image tensor and string when the list is empty."
-                }),
-                "cache_images": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "When enabled the node reuses its last load for the same settings while the folder's image files are unchanged, skipping decoding them again."
-                }),
-                "copy_into_input_dir": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Create sanitized copies inside ComfyUI's input folder for reuse/export. Previews now work without this, but keep it on if you want dedicated duplicates."
-                })
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID",
-            }
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True, True, True, False, False, False, False, False)
-    OUTPUT_TOOLTIPS = (
-        "Loaded image tensor.",
-        "List of loaded image tensors.",
-        "Name of the loaded image.",
-        "Creation date of the loaded image.",
-        "Number of loaded images.",
-        "Selected image tensor.",
-        "Index of the selected image.",
-        "Name of the selected image.",
-        "Metadata of the images.",
-    )
-    RETURN_NAMES = ("image", "image_list", "name", "creation_date", "nr", "selected_image", "selected_index", "selected_name", "metadata")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.STRING, Input.STRING, Input.INTEGER, Input.IMAGE, Input.INTEGER, Input.STRING, Input.JSON)
+    def _cache_of_this_node(cls) -> dict:
+        """The loads kept for the node that runs now. A run that no object stands behind keeps none."""
+        if cls._made:
+            cls._by_node[cls.hidden.unique_id] = cls._made.pop()
+        node = cls._by_node.get(cls.hidden.unique_id)
+        return {} if node is None else node.cached_images
 
     @classmethod
-    def IS_CHANGED(cls, **kwargs):
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LoadImages", "Load images from disk", CATEGORY,
+            inputs=[
+                io.String.Input("dir", default="", tooltip="Path to the directory containing the images to load."),
+                io.Boolean.Input("subdir", default=False,
+                                 tooltip="Indicates whether to also load images from subdirectories."),
+                io.Boolean.Input("strip_ext", default=True,
+                                 tooltip="Whether to remove file extensions from filenames."),
+                io.Int.Input("load_cap", default=0, tooltip=(
+                    "Maximum number of images to load before stopping. Set 0 for an unlimited amount.")),
+                io.Boolean.Input("dummy_output", default=False, tooltip=(
+                    "Flag indicating whether to output a dummy image tensor and string when the list is empty.")),
+                io.Boolean.Input("cache_images", default=True, tooltip=(
+                    "When enabled the node reuses its last load for the same settings while the folder's image files "
+                    "are unchanged, skipping decoding them again.")),
+                io.Boolean.Input("copy_into_input_dir", default=False, tooltip=(
+                    "Create sanitized copies inside ComfyUI's input folder for reuse/export. Previews now work "
+                    "without this, but keep it on if you want dedicated duplicates.")),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Loaded image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of loaded image tensors.",
+                                is_output_list=True),
+                io.String.Output(display_name="name", tooltip="Name of the loaded image.", is_output_list=True),
+                io.String.Output(display_name="creation_date", tooltip="Creation date of the loaded image.",
+                                 is_output_list=True),
+                io.Int.Output(display_name="nr", tooltip="Number of loaded images."),
+                io.Image.Output(display_name="selected_image", tooltip="Selected image tensor."),
+                io.Int.Output(display_name="selected_index", tooltip="Index of the selected image."),
+                io.String.Output(display_name="selected_name", tooltip="Name of the selected image."),
+                JSON.Output(display_name="metadata", tooltip="Metadata of the images."),
+            ],
+        )
+
+    @classmethod
+    def fingerprint_inputs(cls, dir=None, subdir=None, **_) -> str:
         # ComfyUI asks before the inputs' sources run, so a linked input arrives as None: a linked folder is not
         # known yet and its source's own change decides; with a linked subdir every subfolder is watched.
-        dir = normalize_list_to_value(kwargs.get("dir"))
+        dir = normalize_list_to_value(dir)
         if dir is None:
             return ""
-        subdir = normalize_list_to_value(kwargs.get("subdir"))
+        subdir = normalize_list_to_value(subdir)
         resolved_dir, _, _ = _resolved_folder(dir)
         return _folder_version(resolved_dir, True if subdir is None else subdir)
 
-    def on_exec(self, **kwargs: dict):
-        dir: str = normalize_list_to_value(kwargs.get("dir"))
-        subdir: bool = normalize_list_to_value(kwargs.get("subdir"))
-        strip_ext: bool = normalize_list_to_value(kwargs.get("strip_ext"))
-        load_cap: int = normalize_list_to_value(kwargs.get("load_cap"))
-        dummy_output: bool = normalize_list_to_value(kwargs.get("dummy_output"))
-        cache_images: bool = normalize_list_to_value(kwargs.get("cache_images"))
-        copy_into_input_dir: bool = normalize_list_to_value(kwargs.get("copy_into_input_dir"))
-        ui_widget: dict = normalize_json_input(kwargs.get("ui_widget", {}))
+    @classmethod
+    def execute(cls, dir, subdir, strip_ext, load_cap, dummy_output, cache_images, copy_into_input_dir,
+                ui_widget="", **_) -> io.NodeOutput:
+        cached_images = cls._cache_of_this_node()  # first, so that a run that fails has still taken its object
+        dir, subdir, strip_ext, load_cap, dummy_output, cache_images, copy_into_input_dir = map(
+            normalize_list_to_value,
+            (dir, subdir, strip_ext, load_cap, dummy_output, cache_images, copy_into_input_dir))
+        ui_widget = normalize_json_input(ui_widget)
         file_identity = ui_widget.get("file_identity") if ui_widget else None
 
         base_input_dir = get_comfy_dir("input")
@@ -208,7 +201,7 @@ class LF_LoadImages:
 
         # One entry a setting, dropped when the folder's image files change (a re-render keeps their names).
         folder_version = _folder_version(resolved_dir, subdir) if cache_images else None
-        cached = self._cached_images.get(cache_key) if cache_images else None
+        cached = cached_images.get(cache_key) if cache_images else None
         if cached is not None and cached[0] == folder_version:
             _, cached_output, cached_dataset = cached
             img0, image_list, names, dates, count, _, _, _, metadata_list = cached_output
@@ -231,13 +224,8 @@ class LF_LoadImages:
                 sel_img, sel_idx, sel_name, metadata_list
             )
 
-            safe_send_sync(
-                "loadimages", {
-                    "dataset": cached_dataset
-                },
-                kwargs.get("node_id")
-            )
-            return new_output
+            tell(cls, {"dataset": cached_dataset})
+            return io.NodeOutput(*new_output)
 
         if resolved_dir:
             # Never through a link out of the folders LF Nodes may read (allowed_walk).
@@ -422,13 +410,11 @@ class LF_LoadImages:
         )
 
         if cache_images:
-            self._cached_images[cache_key] = (folder_version, output_tuple, dataset)
+            cached_images[cache_key] = (folder_version, output_tuple, dataset)
 
-        safe_send_sync("loadimages", {
-            "dataset": dataset,
-        }, kwargs.get("node_id"))
+        tell(cls, {"dataset": dataset})
 
-        return output_tuple
+        return io.NodeOutput(*output_tuple)
 # endregion
 
 # region Mappings

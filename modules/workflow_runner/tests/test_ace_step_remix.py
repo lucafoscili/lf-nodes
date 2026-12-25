@@ -2,29 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
-import sys
+import mimetypes
 import types
 
 import pytest
 
-sys.path.insert(0, str(__file__.split("custom_nodes")[0] + "custom_nodes/lf-nodes"))
-
-# Keep this contract test independent of Comfy's GPU sampler import graph.
-samplers = types.ModuleType("comfy.samplers")
-samplers.KSampler = types.SimpleNamespace(SAMPLERS=[], SCHEDULERS=[])
-sys.modules.setdefault("comfy.samplers", samplers)
-
-# The registry only needs json_safe; importing the normal helper package pulls
-# in Comfy's server and model stack.
-helpers_module = types.ModuleType("modules.utils.helpers")
-helpers_module.__path__ = []  # type: ignore[attr-defined]
-conversion_module = types.ModuleType("modules.utils.helpers.conversion")
-conversion_module.json_safe = lambda value: value
-sys.modules.setdefault("modules.utils.helpers", helpers_module)
-sys.modules.setdefault("modules.utils.helpers.conversion", conversion_module)
-
 from modules.nodes.io import ace_step_remix as remix
+from modules.tests.page import heard  # noqa: F401  (a fixture)
+from modules.tests.run_node import run_node
 from modules.workflow_runner.services.registry import InputValidationError
 from modules.workflow_runner.workflows.ace_step_remix import WORKFLOW
 from modules.workflow_runner.workflows import _WORKFLOW_MODULES
@@ -49,6 +36,7 @@ class _Response:
 class _HTTP:
     def __init__(self):
         self.posts = []
+        self.gets = []
         self.queries = 0
 
     def post(self, url, **kwargs):
@@ -61,6 +49,7 @@ class _HTTP:
         return _Response({"data": [{"status": 1, "result": json.dumps([{"file": "/v1/audio?path=rendered.mp3"}])}]})
 
     def get(self, url, **kwargs):
+        self.gets.append((url, kwargs))
         return _Response(content=b"fake-audio", headers={"Content-Length": "10"})
 
 
@@ -87,6 +76,69 @@ def _defaults(source):
     )
 
 
+def test_a_remix_gives_and_sends_exactly_this(managed_roots, monkeypatch, heard):
+    roots, source = managed_roots
+    http = _HTTP()
+    monkeypatch.setenv("LF_ACESTEP_API_TOKEN", "secret")
+    monkeypatch.setenv("LF_ACESTEP_API_URL", "http://127.0.0.1:8001/")
+    monkeypatch.delenv("LF_ACESTEP_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.setattr(remix, "_HTTP", http)
+    monkeypatch.setattr(remix, "_SLEEP", lambda _: None)
+    monkeypatch.setattr(remix.uuid, "uuid4", lambda: types.SimpleNamespace(hex="a" * 32))
+    controls = _defaults(source)
+    controls.update(source_audio="reference.m4a", style_prompt="  warm synthwave \n", lyrics="la la")
+
+    given = run_node(remix.LF_ACEStepRemix, **controls)
+
+    name = f"{'a' * 32}.mp3"
+    output_reference = f"lf-workflow-runner/ace-step/{name} [output]"
+    receipt = {
+        "schema": "lf.ace-step-remix.v1",
+        "status": "completed",
+        "task_id": "job-1",
+        "source_reference": "reference.m4a [input]",
+        "source_root": "input",
+        "controls": {
+            "audio_cover_strength": 0.8, "cover_noise_strength": 0.15, "repaint_start": 0.0, "repaint_end": -1.0,
+            "seed": 42, "inference_steps": 8, "guidance_scale": 6.5, "shift": 1.0, "mode": "cover",
+            "style_prompt": "warm synthwave", "lyrics": "la la", "instrumental": True, "infer_method": "ode",
+            "output_format": "mp3",
+        },
+        "output_reference": output_reference,
+        "bytes": 10,
+        "sha256": hashlib.sha256(b"fake-audio").hexdigest(),
+    }
+    assert given == {
+        "ui": {"audio": [{"filename": name, "subfolder": "lf-workflow-runner/ace-step", "type": "output"}]},
+        "result": (output_reference, receipt),
+    }
+    assert list(given["result"][1]) == list(receipt)
+    assert list(given["result"][1]["controls"]) == list(receipt["controls"])
+    assert (roots["output"] / "lf-workflow-runner" / "ace-step" / name).read_bytes() == b"fake-audio"
+    assert heard == []  # the page hears nothing from this node
+
+    headers, timeout = {"Authorization": "Bearer secret"}, (10, 30)
+    (release, request), *queries = http.posts
+    handle = request["files"]["src_audio"][1]
+    assert release == "http://127.0.0.1:8001/release_task"
+    assert request == {
+        "data": {
+            "task_type": "cover", "prompt": "warm synthwave", "caption": "warm synthwave", "lyrics": "[Instrumental]",
+            "audio_cover_strength": "0.8", "cover_noise_strength": "0.15", "repainting_start": "0.0",
+            "repainting_end": "-1.0", "seed": "42", "use_random_seed": "false", "inference_steps": "8",
+            "guidance_scale": "6.5", "infer_method": "ode", "shift": "1.0", "audio_format": "mp3", "batch_size": "1",
+        },
+        "files": {"src_audio": ("reference.m4a", handle,
+                                mimetypes.guess_type("reference.m4a")[0] or "application/octet-stream")},
+        "headers": headers,
+        "timeout": timeout,
+    }
+    assert queries == [("http://127.0.0.1:8001/query_result",
+                        {"json": {"task_id_list": ["job-1"]}, "headers": headers, "timeout": timeout})] * 2
+    assert http.gets == [("http://127.0.0.1:8001/v1/audio?path=rendered.mp3",
+                          {"headers": headers, "stream": True, "timeout": timeout})]
+
+
 def test_cover_submission_is_multipart_and_returns_audio_ui_and_receipt(managed_roots, monkeypatch):
     roots, source = managed_roots
     http = _HTTP()
@@ -95,7 +147,7 @@ def test_cover_submission_is_multipart_and_returns_audio_ui_and_receipt(managed_
     monkeypatch.setattr(remix, "_HTTP", http)
     monkeypatch.setattr(remix, "_SLEEP", lambda _: None)
 
-    result = remix.LF_ACEStepRemix().on_exec(**_defaults(source))
+    result = run_node(remix.LF_ACEStepRemix, **_defaults(source))
 
     release_url, request = http.posts[0]
     assert release_url.endswith("/release_task")
@@ -123,7 +175,7 @@ def test_repaint_controls_are_sent_and_source_path_escape_is_rejected(managed_ro
     monkeypatch.setattr(remix, "_SLEEP", lambda _: None)
     controls = _defaults(source)
     controls.update(mode="repaint", repaint_start=3.0, repaint_end=12.0, cover_noise_strength=0.4)
-    remix.LF_ACEStepRemix().on_exec(**controls)
+    run_node(remix.LF_ACEStepRemix, **controls)
     assert http.posts[0][1]["data"]["task_type"] == "repaint"
     assert http.posts[0][1]["data"]["repainting_start"] == "3.0"
     assert http.posts[0][1]["data"]["repainting_end"] == "12.0"
@@ -132,7 +184,7 @@ def test_repaint_controls_are_sent_and_source_path_escape_is_rejected(managed_ro
     outside.write_bytes(b"no")
     controls["source_audio"] = str(outside)
     with pytest.raises(ValueError, match="inside ComfyUI"):
-        remix.LF_ACEStepRemix().on_exec(**controls)
+        run_node(remix.LF_ACEStepRemix, **controls)
 
 
 def test_workflow_is_packaged_with_sensible_defaults():
@@ -226,6 +278,6 @@ def test_random_seed_mode_is_explicit(managed_roots, monkeypatch):
     controls = _defaults(source)
     controls["seed"] = -1
 
-    remix.LF_ACEStepRemix().on_exec(**controls)
+    run_node(remix.LF_ACEStepRemix, **controls)
 
     assert http.posts[0][1]["data"]["use_random_seed"] == "true"

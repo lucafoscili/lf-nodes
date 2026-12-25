@@ -3,14 +3,14 @@ import copy
 import importlib.util
 import math
 import struct
-import sys
-import types
 from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import pytest
+from comfy_api.latest import Types
 
+from modules.tests.run_node import run_node
 from modules.utils.glb_texture import pack_glb, read_glb
 from modules.utils.glb_transform import scale_glb_nodes, transform_document
 
@@ -182,33 +182,26 @@ def test_pure_document_helper_loads_without_package_or_comfy():
 
 
 @pytest.fixture
-def node(monkeypatch):
-    class File3D:
-        def __init__(self, source, file_format='glb'):
-            self.source, self.format = source, file_format
-
-        def get_bytes(self):
-            return Path(self.source).read_bytes() if isinstance(self.source, str) else self.source.getvalue()
-
-    latest = types.ModuleType('comfy_api.latest')
-    latest.Types = types.SimpleNamespace(File3D=File3D)
-    monkeypatch.setitem(sys.modules, 'comfy_api.latest', latest)
+def node():
     from modules.nodes.io.scale_glb_nodes import LF_ScaleGLBNodes
-    return LF_ScaleGLBNodes(), File3D
+    return LF_ScaleGLBNodes
+
+
+def scaled(node, glb, targets, percent=100.0):
+    return run_node(node, glb=glb, targets=targets, percent=percent)
 
 
 @pytest.mark.parametrize('list_mode', [False, True])
 def test_node_headless_and_disk_source_never_written(node, tmp_path, list_mode):
-    transform, File3D = node
     document, binary = scene()
     blob = pack_glb(document, binary)
     path = tmp_path / 'source.glb'
     path.write_bytes(blob)
-    values = [File3D(str(path)), recipe(), 75]
+    values = [Types.File3D(str(path)), recipe(), 75]
     if list_mode:
         values = [[value] for value in values]
-    output, = transform.on_exec(*values)
-    assert output.format == 'glb' and isinstance(output.source, BytesIO)
+    output, = scaled(node, *values)
+    assert output.format == 'glb' and isinstance(output.get_source(), BytesIO)
     assert read_glb(output.get_bytes())[1] == binary
     assert path.read_bytes() == blob
     assert list(tmp_path.iterdir()) == [path]
@@ -217,24 +210,22 @@ def test_node_headless_and_disk_source_never_written(node, tmp_path, list_mode):
 @pytest.mark.parametrize('input_index', [0, 1, 2])
 @pytest.mark.parametrize('count', [0, 2])
 def test_exact_input_cardinality(node, input_index, count):
-    transform, _ = node
     values = [None, None, 100]
     values[input_index] = [None] * count
     with pytest.raises(ValueError, match='exactly one'):
-        transform.on_exec(*values)
+        scaled(node, *values)
 
 
 def test_file3d_contract_and_schema(node):
-    transform, File3D = node
-    for source in ['source.glb', File3D(BytesIO(), 'obj')]:
+    for source in ['source.glb', Types.File3D(BytesIO(), 'obj')]:
         with pytest.raises(ValueError, match='FILE_3D_GLB'):
-            transform.on_exec(source, None)
-    required = transform.INPUT_TYPES()['required']
+            scaled(node, source, None)
+    required = node.INPUT_TYPES()['required']
     assert list(required) == ['glb', 'targets', 'percent']
     assert [required[key][0] for key in required] == ['FILE_3D_GLB', 'JSON', 'FLOAT']
     assert {k: v for k, v in required['percent'][1].items() if k != 'tooltip'} == {
         'default': 100.0, 'min': 1.0, 'max': 200.0, 'step': 1.0}
-    assert transform.INPUT_IS_LIST is True
-    assert transform.RETURN_TYPES == ('FILE_3D_GLB',)
-    assert transform.RETURN_NAMES == ('glb',)
-    assert transform.OUTPUT_IS_LIST == (False,)
+    assert node.INPUT_IS_LIST is True
+    assert tuple(node.RETURN_TYPES) == ('FILE_3D_GLB',)
+    assert tuple(node.RETURN_NAMES) == ('glb',)
+    assert tuple(node.OUTPUT_IS_LIST) == (False,)

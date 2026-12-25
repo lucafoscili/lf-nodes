@@ -5,9 +5,10 @@ import hashlib
 
 import folder_paths
 import torch
+from comfy_api.latest import Types, io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.glb_texture import apply_texture_to_glb
 from ...utils.helpers.comfy import allowed_path
 from ...utils.helpers.logic.normalize_input_image import normalize_input_image
@@ -37,43 +38,53 @@ def _source_path(source):
     return path
 
 
-class LF_ApplyTextureToGLB:
+# region LF_ApplyTextureToGLB
+class LF_ApplyTextureToGLB(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {'required': {
-            'source_glb': (Input.STRING, {'default': '', 'tooltip': "Existing GLB: a Comfy input filename, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py. Read only; no source copies."}),
-            'texture': (Input.IMAGE, {'tooltip': 'Exactly one RGB/RGBA texture. Preserves supplied alpha and material alpha mode.'}),
-            'material_index': (Input.INTEGER, {'default': 0, 'min': 0, 'tooltip': 'Replace only this material base-color map; shared maps on other materials stay unchanged.'}),
-        }}
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    RETURN_TYPES = (Input.FILE_3D_GLB,)
-    RETURN_NAMES = ('glb',)
-    OUTPUT_IS_LIST = (False,)
-    OUTPUT_TOOLTIPS = ('In-memory GLB with the selected base-color texture; geometry, UVs, skins and animations retained.',)
+    def define_schema(cls) -> io.Schema:
+        return io.Schema(
+            node_id="LF_ApplyTextureToGLB",
+            display_name="Apply Texture to GLB",
+            category=CATEGORY,
+            inputs=[
+                io.String.Input("source_glb", default="", tooltip=(
+                    "Existing GLB: a Comfy input filename, or an absolute path inside ComfyUI's input, output, temp, "
+                    "user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py. "
+                    "Read only; no source copies.")),
+                io.Image.Input("texture", tooltip=(
+                    "Exactly one RGB/RGBA texture. Preserves supplied alpha and material alpha mode.")),
+                io.Int.Input("material_index", default=0, min=0, tooltip=(
+                    "Replace only this material base-color map; shared maps on other materials stay unchanged.")),
+            ],
+            outputs=[
+                io.Custom(Input.FILE_3D_GLB).Output(display_name="glb", tooltip=(
+                    "In-memory GLB with the selected base-color texture; geometry, UVs, skins and animations "
+                    "retained.")),
+            ],
+            is_input_list=True,
+        )
 
     @classmethod
-    def IS_CHANGED(cls, source_glb, **kwargs):
+    def fingerprint_inputs(cls, source_glb, **_) -> str:
         return hashlib.sha256(_source_path(source_glb).read_bytes()).hexdigest()
 
-    def on_exec(self, source_glb, texture, material_index=0):
-        source = _single(source_glb, 'source_glb')
-        material = _single(material_index, 'material_index')
+    @classmethod
+    def execute(cls, source_glb, texture, material_index=0, **_) -> io.NodeOutput:
+        source = _single(source_glb, "source_glb")
+        material = _single(material_index, "material_index")
         images = normalize_input_image(texture)
         if len(images) != 1:
-            raise ValueError('texture requires exactly one image; batches/lists are not supported.')
+            raise ValueError("texture requires exactly one image; batches/lists are not supported.")
         if type(material) is not int or material < 0:
-            raise ValueError('material_index must be a non-negative integer.')
+            raise ValueError("material_index must be a non-negative integer.")
         path = _source_path(source)
         image = images[0].detach().to(dtype=torch.float32)
         if not torch.isfinite(image).all():
-            raise ValueError('texture pixels must be finite.')
+            raise ValueError("texture pixels must be finite.")
         result = apply_texture_to_glb(path.read_bytes(), tensor_to_pil(image), material)
-        from comfy_api.latest import Types
-        return (Types.File3D(BytesIO(result), file_format='glb'),)
+        return io.NodeOutput(Types.File3D(BytesIO(result), file_format="glb"))
+# endregion
 
 
-NODE_CLASS_MAPPINGS = {'LF_ApplyTextureToGLB': LF_ApplyTextureToGLB}
-NODE_DISPLAY_NAME_MAPPINGS = {'LF_ApplyTextureToGLB': 'Apply Texture to GLB'}
+NODE_CLASS_MAPPINGS = {"LF_ApplyTextureToGLB": LF_ApplyTextureToGLB}
+NODE_DISPLAY_NAME_MAPPINGS = {"LF_ApplyTextureToGLB": "Apply Texture to GLB"}

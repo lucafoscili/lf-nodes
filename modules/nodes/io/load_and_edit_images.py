@@ -1,9 +1,11 @@
 import copy
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import get_current_client_id, safe_send_sync
+from ...utils.constants import Input
+from ...utils.helpers.comfy import get_current_client_id
 from ...utils.helpers.editing import (
     EditingSession,
     apply_editor_config_to_dataset,
@@ -13,123 +15,95 @@ from ...utils.helpers.editing import (
     resolve_image_selection,
 )
 from ...utils.helpers.logic import normalize_conditioning, normalize_json_input, normalize_list_to_value
-from ...utils.helpers.temp_cache import TempFileCache
 from ...utils.helpers.torch import create_dummy_image_tensor
+from ...utils.node import JSON, lf_schema, tell, ui_widget
+
+TAGGER = io.Custom(Input.TAGGER)
+
+# region _prepare_dataset
+def _prepare_dataset(session: EditingSession, ui_dataset: dict) -> dict:
+    if isinstance(ui_dataset, dict) and ui_dataset:
+        dataset = copy.deepcopy(ui_dataset)
+        default_status = "completed"
+    else:
+        dataset = {"nodes": [], "prefix": "load_and_edit"}
+        default_status = "pending"
+
+    dataset["prefix"] = "load_and_edit"
+    session.bind_dataset_context(dataset, default_status=default_status)
+
+    nodes = dataset.get("nodes")
+    if not isinstance(nodes, list):
+        dataset["nodes"] = []
+
+    ensure_dataset_context(dataset)
+
+    return dataset
+# endregion
 
 # region LF_LoadAndEditImages
-class LF_LoadAndEditImages:
-    def __init__(self):
-        self._temp_cache = TempFileCache()
+class LF_LoadAndEditImages(io.ComfyNode):
+    @classmethod
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_LoadAndEditImages", "Load and edit images", CATEGORY,
+            inputs=[
+                io.Model.Input("model", optional=True, tooltip="Optional diffusion model reused by inpaint edits."),
+                io.Clip.Input("clip", optional=True, tooltip="Optional CLIP encoder reused by inpaint edits."),
+                io.Vae.Input("vae", optional=True, tooltip="Optional VAE reused by inpaint edits."),
+                io.Conditioning.Input("positive_conditioning", optional=True,
+                                      tooltip="Optional positive conditioning to reuse during inpaint edits."),
+                io.Conditioning.Input("negative_conditioning", optional=True,
+                                      tooltip="Optional negative conditioning to reuse during inpaint edits."),
+                TAGGER.Input("wd14_tagger", optional=True,
+                             tooltip="Optional WD14 tagger (HF or ONNX) reused by inpaint edits."),
+                JSON.Input("config", optional=True,
+                           tooltip="Optional image editor configuration JSON (navigation/defaults/selection)."),
+                ui_widget(Input.LF_IMAGE_EDITOR),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Edited image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of edited image tensors.",
+                                is_output_list=True),
+                io.String.Output(display_name="name", tooltip="Names of the images.", is_output_list=True),
+                io.String.Output(display_name="creation_date", tooltip="Creation dates of the images.",
+                                 is_output_list=True),
+                io.Int.Output(display_name="nr", tooltip="Count of edited images."),
+                io.Image.Output(display_name="selected_image", tooltip="Selected image tensor."),
+                io.Int.Output(display_name="selected_index", tooltip="Index of the selected image."),
+                io.String.Output(display_name="selected_name", tooltip="Name of the selected image."),
+                JSON.Output(display_name="metadata", tooltip="Metadata of the images."),
+                JSON.Output(display_name="dataset", tooltip="Dataset for visualization."),
+                JSON.Output(display_name="config",
+                            tooltip="Reusable image editor configuration derived from the dataset."),
+            ],
+        )
 
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {},
-            "optional": {
-                "model": (Input.MODEL, {
-                    "tooltip": "Optional diffusion model reused by inpaint edits."
-                }),
-                "clip": (Input.CLIP, {
-                    "tooltip": "Optional CLIP encoder reused by inpaint edits."
-                }),
-                "vae": (Input.VAE, {
-                    "tooltip": "Optional VAE reused by inpaint edits."
-                }),
-                "positive_conditioning": (Input.CONDITIONING, {
-                    "tooltip": "Optional positive conditioning to reuse during inpaint edits."
-                }),
-                "negative_conditioning": (Input.CONDITIONING, {
-                    "tooltip": "Optional negative conditioning to reuse during inpaint edits."
-                }),
-                "wd14_tagger": (Input.TAGGER, {
-                    "tooltip": "Optional WD14 tagger (HF or ONNX) reused by inpaint edits."
-                }),
-                "config": (Input.JSON, {
-                    "tooltip": "Optional image editor configuration JSON (navigation/defaults/selection)."
-                }),
-                "ui_widget": (Input.LF_IMAGE_EDITOR, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            },
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, True, True, True, False, False, False, False, False, False, False)
-    OUTPUT_TOOLTIPS = (
-        "Edited image tensor.",
-        "List of edited image tensors.",
-        "Names of the images.",
-        "Creation dates of the images.",
-        "Count of edited images.",
-        "Selected image tensor.",
-        "Index of the selected image.",
-        "Name of the selected image.",
-        "Metadata of the images.",
-        "Dataset for visualization.",
-        "Reusable image editor configuration derived from the dataset.",
-    )
-    RETURN_NAMES = (
-        "image",
-        "image_list",
-        "name",
-        "creation_date",
-        "nr",
-        "selected_image",
-        "selected_index",
-        "selected_name",
-        "metadata",
-        "dataset",
-        "config",
-    )
-    RETURN_TYPES = (
-        Input.IMAGE,
-        Input.IMAGE,
-        Input.STRING,
-        Input.STRING,
-        Input.INTEGER,
-        Input.IMAGE,
-        Input.INTEGER,
-        Input.STRING,
-        Input.JSON,
-        Input.JSON,
-        Input.JSON,
-    )
-
-    def on_exec(self, **kwargs: dict):
-        node_id = kwargs.get("node_id")
-        self._temp_cache.cleanup()
-
+    def execute(cls, model=None, clip=None, vae=None, positive_conditioning=None, negative_conditioning=None,
+                wd14_tagger=None, config=None, ui_widget=None, **_) -> io.NodeOutput:
         session = EditingSession(
-            node_id=node_id,
-            temp_cache=self._temp_cache,
+            node_id=cls.hidden.unique_id,
             owner_client_id=get_current_client_id(),
         )
 
-        model_value = normalize_list_to_value(kwargs.get("model"))
-        clip_value = normalize_list_to_value(kwargs.get("clip"))
-        vae_value = normalize_list_to_value(kwargs.get("vae"))
-        seed_value = None
+        model_value, clip_value, vae_value = map(normalize_list_to_value, (model, clip, vae))
 
-        positive_conditioning_value = normalize_conditioning(kwargs.get("positive_conditioning"))
-        negative_conditioning_value = normalize_conditioning(kwargs.get("negative_conditioning"))
+        positive_conditioning_value = normalize_conditioning(positive_conditioning)
+        negative_conditioning_value = normalize_conditioning(negative_conditioning)
 
-        wd14_tagger_value = normalize_list_to_value(kwargs.get("wd14_tagger"))
+        wd14_tagger_value = normalize_list_to_value(wd14_tagger)
 
-        config_raw = kwargs.get("config")
         try:
-            config_value = normalize_json_input(config_raw) if config_raw is not None else None
+            config_value = normalize_json_input(config) if config is not None else None
         except TypeError:
             config_value = None
 
-        ui_dataset = normalize_json_input(kwargs.get("ui_widget", {})) or {}
+        ui_dataset = normalize_json_input(ui_widget) or {}
         previous_context_id = (
             ui_dataset.get("context_id") if isinstance(ui_dataset, dict) else None
         )
-        dataset = self._prepare_dataset(session, ui_dataset)
+        dataset = _prepare_dataset(session, ui_dataset)
 
         if config_value is None and isinstance(ui_dataset, dict):
             config_value = build_editor_config_from_dataset(ui_dataset)
@@ -149,7 +123,7 @@ class LF_LoadAndEditImages:
             model=model_value,
             clip=clip_value,
             vae=vae_value,
-            seed=seed_value,
+            seed=None,
             positive_conditioning=positive_conditioning_value,
             negative_conditioning=negative_conditioning_value,
             wd14_tagger=wd14_tagger_value,
@@ -160,13 +134,7 @@ class LF_LoadAndEditImages:
             except_context_id=dataset.get("context_id"),
         )
 
-        safe_send_sync(
-            "loadandeditimages",
-            {
-                "value": dataset.get("context_id"),
-            },
-            node_id,
-        )
+        tell(cls, {"value": dataset.get("context_id")})
 
         results = session.collect_results(dataset)
         image_batch = list(results.batch_list or [])
@@ -255,7 +223,7 @@ class LF_LoadAndEditImages:
         dataset_output = copy.deepcopy(dataset)
         config_output = build_editor_config_from_dataset(dataset_output)
 
-        return (
+        return io.NodeOutput(
             primary_image,
             image_list,
             names,
@@ -268,25 +236,6 @@ class LF_LoadAndEditImages:
             dataset_output,
             config_output,
         )
-
-    def _prepare_dataset(self, session: EditingSession, ui_dataset: dict) -> dict:
-        if isinstance(ui_dataset, dict) and ui_dataset:
-            dataset = copy.deepcopy(ui_dataset)
-            default_status = "completed"
-        else:
-            dataset = {"nodes": [], "prefix": "load_and_edit"}
-            default_status = "pending"
-
-        dataset["prefix"] = "load_and_edit"
-        session.bind_dataset_context(dataset, default_status=default_status)
-
-        nodes = dataset.get("nodes")
-        if not isinstance(nodes, list):
-            dataset["nodes"] = []
-
-        ensure_dataset_context(dataset)
-
-        return dataset
 # endregion
 
 # region Mappings
