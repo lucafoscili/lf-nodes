@@ -9,6 +9,8 @@ that pre-collection boundary and then forwards all arguments to pytest.
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import sys
 import tempfile
 import types
@@ -84,20 +86,14 @@ def _install_host_stubs() -> None:
     model_management.InterruptProcessingException = type("InterruptProcessingException", (BaseException,), {})
     model_management.processing_interrupted = lambda: False
     model_management.throw_exception_if_processing_interrupted = lambda: None
-    cli_args = types.ModuleType("comfy.cli_args")
-    cli_args.args = SimpleNamespace(
-        base_directory=None,
-        models_directory=None,
-        disable_metadata=False,
-    )
-
     for name, module in {
         "sample": sample,
         "samplers": samplers,
         "sd": sd,
         "utils": utils,
         "model_management": model_management,
-        "cli_args": cli_args,
+        "audio": types.ModuleType("comfy.audio"),
+        "memory_management": types.ModuleType("comfy.memory_management"),
     }.items():
         setattr(comfy, name, module)
         sys.modules[f"comfy.{name}"] = module
@@ -131,6 +127,34 @@ def _install_host_stubs() -> None:
     sys.modules["folder_paths"] = folder_paths
 
 
+def _install_comfy_api() -> None:
+    """ComfyUI's own node API, the real one: no node written for it can be defined without it.
+
+    It comes from a ComfyUI source tree, ``COMFYUI_PATH`` or the one this pack is installed in. Its two folders are
+    packages of their own here and three small modules are loaded by their files: the tree never enters ``sys.path``,
+    so Core's GPU stack stays out as before.
+    """
+
+    comfyui = Path(os.environ.get("COMFYUI_PATH") or ROOT.parents[1])
+    if not (comfyui / "comfy_api" / "latest").is_dir():
+        raise SystemExit(f"{comfyui} is no ComfyUI source tree, and LF's nodes are written for its API: "
+                         "name one in COMFYUI_PATH.")
+    for name in ("comfy_api", "comfy_execution"):
+        package = types.ModuleType(name)
+        package.__path__ = [str(comfyui / name)]
+        sys.modules[name] = package
+    for name in ("comfy_aimdo", "comfy_aimdo.host_buffer", "comfy_aimdo.torch"):  # what the video type loads with a GPU
+        if importlib.util.find_spec("comfy_aimdo") is None or name in sys.modules:
+            sys.modules[name] = types.ModuleType(name)
+            sys.modules[name].__path__ = []
+    for name in ("protocol", "comfy.options", "comfy.cli_args"):  # its command line's defaults, as this release has them
+        spec = importlib.util.spec_from_file_location(name, comfyui / f"{name.replace('.', '/')}.py")
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+        if name.startswith("comfy."):
+            setattr(sys.modules["comfy"], name.removeprefix("comfy."), sys.modules[name])
+
+
 def _keep_out_the_machines_configuration() -> None:
     """The suite runs on its own configuration: a checkout's ``.env`` names a workstation's run gate, extra workflow
     roots and secrets, which would hold every submission test's run and load another project's workflows."""
@@ -143,6 +167,7 @@ def _keep_out_the_machines_configuration() -> None:
 def main() -> int:
     sys.path.insert(0, str(ROOT))
     _install_host_stubs()
+    _install_comfy_api()
     _keep_out_the_machines_configuration()
 
     import pytest
