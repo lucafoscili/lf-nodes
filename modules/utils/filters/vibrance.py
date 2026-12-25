@@ -3,37 +3,37 @@ import numpy as np
 import torch
 
 from ._common import as_bhwc_result, validate_image
-from ...utils.helpers import numpy_to_tensor, tensor_to_numpy
+from ...utils.helpers import tensor_to_numpy
 
 # region vibrance_effect
 def vibrance_effect(img: torch.Tensor, intensity: float, protect_skin: bool, clip_soft: bool):
     """
-    Applies a vibrance effect to an image tensor, enhancing color intensity while optionally protecting skin tones and applying soft clipping.
+    Gives the muted colours of a picture more colour, and leaves its greys grey.
+
+    A saturation s grows by 2 * intensity * s * (1 - s): nothing for a grey, nothing for a full colour, most halfway.
 
     Args:
-        img (torch.Tensor): Input image tensor with shape (3, H, W) in BGR format and values in [0, 1].
-        intensity (float): Strength of the vibrance effect. Higher values increase color intensity.
-        protect_skin (bool): If True, reduces the effect on skin-tone hues to avoid unnatural skin colors.
-        clip_soft (bool): If True, applies a soft clipping to the saturation channel to prevent harsh saturation.
-        
+        img (torch.Tensor): RGB picture, shape (1, H, W, 3), values in [0, 1].
+        intensity (float): Strength of the effect. Below zero it takes as much colour away.
+        protect_skin (bool): If True, hues from 15 to 50 degrees move by 0.3 of it, easing off over ten degrees beside.
+        clip_soft (bool): If True, a strong push eases into full colour, or into grey. If False it stops there.
+
     Returns:
-        torch.Tensor: The image tensor after applying the vibrance effect, with the same shape and type as the input.
+        torch.Tensor: The picture after the effect, with the shape and type of the input.
     """
     validate_image(img, expected_shape=(3,))
 
-    hsv = cv2.cvtColor(tensor_to_numpy(img, True), cv2.COLOR_BGR2HSV).astype(np.float32) / 255.0
+    hsv = cv2.cvtColor(tensor_to_numpy(img.clamp(0, 1), True, np.float32), cv2.COLOR_RGB2HSV)
+    hue, saturation = hsv[..., 0], hsv[..., 1]
 
-    h, s, v = cv2.split(hsv)
-    delta = intensity * (1.0 - s)
+    push = 2 * abs(intensity)
+    room = saturation if intensity < 0 else 1 - saturation
+    # both curves are the same at an intensity of 0.5, where the push just reaches full colour
+    left = room ** (1 + push) if clip_soft else np.maximum(room - push * room * (1 - room), 0)
+    moved = room - left
     if protect_skin:
-        skin = ((h*360 >= 15) & (h*360 <= 50)).astype(np.float32)
-        delta *= (1.0 - 0.7*skin)
-    s = s + delta
-    if clip_soft:
-        s = np.clip(s, 0, 1)
-        s = s - (s**4)*(s-1)
-    hsv_boost = cv2.merge([h, s, v]) * 255
-    out = cv2.cvtColor(hsv_boost.astype(np.uint8), cv2.COLOR_HSV2BGR)
-    
-    return as_bhwc_result(numpy_to_tensor(out), img)
+        moved *= 1 - 0.7 * np.clip(np.minimum(hue - 5, 60 - hue) / 10, 0, 1)
+
+    hsv[..., 1] = saturation + np.sign(intensity) * moved
+    return as_bhwc_result(torch.from_numpy(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)), img)
 # endregion

@@ -1,292 +1,119 @@
 import ast
 import math
+import operator
 import re
 
+from numbers import Real
+
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import ANY, FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_input_list, normalize_list_to_value, not_none
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import lf_schema, tell, ui_widget
+
+_OPERATORS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow,
+    ast.UAdd: operator.pos, ast.USub: operator.neg,
+}
+
+# region calculate
+def calculate(formula: str, values: dict[str, float | None]) -> float:
+    """What ``formula`` gives for ``values``, each a variable of it and None where nothing is connected.
+
+    A formula holds numbers, those variables, ``+ - * / // % **``, brackets, and the constants and functions of Python's
+    ``math``: ``"math.sqrt(a ** 2 + b ** 2) / math.pi"``. Nothing else in it is ever run, and a formula that has no
+    answer raises ValueError with the reason.
+    """
+
+    def value_of(node: ast.expr) -> float:
+        match node:
+            case ast.Constant(value=int() | float() as number):
+                return float(number)
+            case ast.Name(id=name) if name in values:
+                if values[name] is None:
+                    raise ValueError(f"it uses {name}, and nothing comes in there")
+                return values[name]
+            case ast.UnaryOp(op=op, operand=operand) if type(op) in _OPERATORS:
+                return _OPERATORS[type(op)](value_of(operand))
+            case ast.BinOp(op=op, left=left, right=right) if type(op) in _OPERATORS:
+                return _OPERATORS[type(op)](value_of(left), value_of(right))
+            case ast.Attribute(value=ast.Name(id="math"), attr=name) if isinstance(getattr(math, name, None), float):
+                return getattr(math, name)
+            case ast.Call(func=ast.Attribute(value=ast.Name(id="math"), attr=name), args=args, keywords=[]) if (
+                    not name.startswith("_") and callable(getattr(math, name, None))):
+                given = [value_of(arg) for arg in args]  # math.gcd and its like want whole numbers as such
+                return getattr(math, name)(*(int(one) if float(one).is_integer() else one for one in given))
+        raise ValueError(f"it knows numbers, {', '.join(values)}, + - * / // % **, brackets and what Python's math has "
+                         f"(math.pi, math.sqrt(a)), and not {ast.unparse(node)}")
+
+    try:
+        result = value_of(ast.parse(formula.strip(), mode="eval").body)
+        if not isinstance(result, Real):
+            raise ValueError(f"it comes to {result}, which is no real number")
+        return result
+    except (SyntaxError, ArithmeticError, TypeError, ValueError) as error:
+        raise ValueError(f"The formula {formula!r} has no answer: {error}") from error
+# endregion
 
 # region LF_MathOperation
-class LF_MathOperation:
+class LF_MathOperation(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(self):
-        return {
-            "required": {
-                "operation": (Input.STRING, {
-                    "default": "a * b / c + d",
-                    "tooltip": "Math operation to execute. Use variables like 'a', 'b', 'c', 'd'."
-                }),
-            },
-            "optional": {
-                "a": (ANY, {
-                    "tooltip": "Value or list of values for 'a'."
-                }),
-                "b": (ANY, {
-                    "tooltip": "Value or list of values for 'b'."
-                }),
-                "c": (ANY, {
-                    "tooltip": "Value or list of values for 'c'."
-                }),
-                "d": (ANY, {
-                    "tooltip": "Value or list of values for 'd'."
-                }),
-                "ui_widget": (Input.LF_CODE, {
-                    "default": ""
-                })
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID"
-            }
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_MathOperation", "Math operation", CATEGORY,
+            inputs=[
+                io.String.Input("operation", default="a * b / c + d",
+                                tooltip="Math operation to execute. Use variables like 'a', 'b', 'c', 'd'."),
+                io.AnyType.Input("a", optional=True, tooltip="Value or list of values for 'a'."),
+                io.AnyType.Input("b", optional=True, tooltip="Value or list of values for 'b'."),
+                io.AnyType.Input("c", optional=True, tooltip="Value or list of values for 'c'."),
+                io.AnyType.Input("d", optional=True, tooltip="Value or list of values for 'd'."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.Int.Output(display_name="int_result", tooltip="Final result as integer."),
+                io.Float.Output(display_name="float_result", tooltip="Final result as float."),
+            ],
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Final result as integer.",
-        "Final result as float."
-    )
-    RETURN_NAMES = ("int_result", "float_result")
-    RETURN_TYPES = (Input.INTEGER, Input.FLOAT)
+    @classmethod
+    def execute(cls, operation, a=None, b=None, c=None, d=None, **_) -> io.NodeOutput:
+        operation = normalize_list_to_value(operation)
 
-    def on_exec(self, **kwargs: dict):
-        def safe_eval(expr: str, variables: dict):
-            """Safely evaluate a math expression consisting of:
-            - numeric literals
-            - variables: a, b, c, d (may be None)
-            - math.<function> calls (whitelisted from Python's math module)
-            - math.<constant> numeric constants (pi, e, tau, inf, nan, etc.)
-            - arithmetic operators: +, -, *, /, //, %, **
-            - unary + and -
-            - parentheses
+        def total(given):
+            """A variable's value, for a list its sum, and the words that say so."""
+            given = normalize_input_list(given)
+            numbers = [int(one) if isinstance(one, bool) else one for one in given]
+            if len(numbers) == 1:
+                return float(numbers[0]), f"**{numbers[0]}** <{type(numbers[0]).__name__}>"
+            rows = [f"    {i}. *{one}* <{type(was).__name__}>" for i, (one, was) in enumerate(zip(numbers, given), 1)]
+            return sum(numbers), "\n".join([f"**{sum(numbers)}** <list>", *rows])
 
-            Any other construct raises a ValueError. If evaluation fails, float('NaN') is returned.
-            This mitigates S307 (unsafe eval) while preserving existing UX.
-            """
-            # Examples (documentation only):
-            #   OK: "a * b / c + d"
-            #   OK: "math.sin(a) + math.sqrt(b)"
-            #   OK: "-(a ** 2) + math.fabs(b)"
-            #   Rejected: "__import__('os').system('rm -rf /')"
-            #   Rejected: "(lambda x: x)(1)" (lambda)
-            #   Rejected: "[a,b]" (list literals not allowed)
-            #   Rejected: "open('file')" (non-math call)
-            allowed_bin_ops = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)
-            allowed_unary_ops = (ast.UAdd, ast.USub)
+        totals = {name: total(given) if not_none(given) else (None, "N/A")
+                  for name, given in {"a": a, "b": b, "c": c, "d": d}.items()}
+        values = {name: value for name, (value, _words) in totals.items()}
 
-            allowed_math_funcs = {
-                name: getattr(math, name)
-                for name in dir(math)
-                if not name.startswith('_') and callable(getattr(math, name))
-            }
-            # Allow numeric constants (ints/floats only) from math
-            allowed_math_constants = {
-                name: getattr(math, name)
-                for name in dir(math)
-                if not name.startswith('_') and isinstance(getattr(math, name), (int, float))
-            }
+        result = calculate(operation, values)
 
-            class Validator(ast.NodeVisitor):
-                def visit_Expression(self, node):
-                    self.visit(node.body)
-
-                def visit_BinOp(self, node):
-                    if not isinstance(node.op, allowed_bin_ops):
-                        raise ValueError("Operator not allowed")
-                    self.visit(node.left)
-                    self.visit(node.right)
-
-                def visit_UnaryOp(self, node):
-                    if not isinstance(node.op, allowed_unary_ops):
-                        raise ValueError("Unary operator not allowed")
-                    self.visit(node.operand)
-
-                def visit_Name(self, node):
-                    if node.id not in {"a", "b", "c", "d", "math"}:
-                        raise ValueError(f"Variable '{node.id}' not allowed")
-
-                def visit_Constant(self, node):  # numbers / simple constants
-                    if not isinstance(node.value, (int, float)):  # disallow other constant types
-                        raise ValueError("Only int/float literals allowed")
-
-                def visit_Call(self, node):
-                    # Allow math.<func>(...)
-                    if not isinstance(node.func, ast.Attribute) or not isinstance(node.func.value, ast.Name):
-                        raise ValueError("Only math.<func>() calls allowed")
-                    if node.func.value.id != 'math':
-                        raise ValueError("Only math module calls allowed")
-                    if node.func.attr not in allowed_math_funcs:
-                        raise ValueError(f"math.{node.func.attr} not allowed")
-                    for arg in node.args:
-                        self.visit(arg)
-                    if node.keywords:
-                        raise ValueError("Keyword args not allowed")
-
-                # Disallow ALL other nodes explicitly
-                def generic_visit(self, node):
-                    allowed = (
-                        ast.Expression,
-                        ast.BinOp,
-                        ast.UnaryOp,
-                        ast.Name,
-                        ast.Constant,
-                        ast.Call,
-                        ast.Load,
-                        ast.Attribute,
-                    )
-                    if isinstance(node, allowed):
-                        super().generic_visit(node)
-                    else:
-                        raise ValueError(f"Node type {type(node).__name__} not allowed")
-
-                def visit_Attribute(self, node):
-                    # Allow math.<func> (validated in visit_Call) and math.<constant>
-                    if not (isinstance(node.value, ast.Name) and node.value.id == 'math'):
-                        raise ValueError("Attribute access restricted to math.*")
-                    # If attribute is a constant, ensure it's in allowed set
-                    if node.attr in allowed_math_constants:
-                        return  # constant access is fine
-                    # If attribute is a function, it'll be validated in visit_Call context. Standalone function reference disallowed.
-                    if node.attr in allowed_math_funcs:
-                        # We don't allow using a bare function object as a value.
-                        raise ValueError("Bare math function reference not allowed; call it e.g. math.sin(x)")
-                    # Anything else is invalid
-                    raise ValueError(f"math.{node.attr} not allowed")
-
-            try:
-                allowed_names = {"a", "b", "c", "d"}
-                cleaned_vars = {k: (v if v is not None else float('NaN')) for k, v in variables.items() if k in allowed_names}
-
-                parsed = ast.parse(expr, mode='eval')
-                Validator().visit(parsed)
-
-                def evaluate(node):
-                    if isinstance(node, ast.Expression):
-                        return evaluate(node.body)
-                    if isinstance(node, ast.Constant):
-                        return float(node.value)
-                    if isinstance(node, ast.Name):
-                        if node.id == 'math':
-                            return math
-                        if node.id in cleaned_vars:
-                            return cleaned_vars[node.id]
-                        raise ValueError(f"Undefined variable: {node.id}")
-                    if isinstance(node, ast.UnaryOp):
-                        val = evaluate(node.operand)
-                        if isinstance(node.op, ast.UAdd):
-                            return +val
-                        if isinstance(node.op, ast.USub):
-                            return -val
-                        raise ValueError('Unsupported unary op')
-                    if isinstance(node, ast.BinOp):
-                        left = evaluate(node.left)
-                        right = evaluate(node.right)
-                        op = node.op
-                        try:
-                            if isinstance(op, ast.Add):
-                                result_val = left + right
-                            elif isinstance(op, ast.Sub):
-                                result_val = left - right
-                            elif isinstance(op, ast.Mult):
-                                result_val = left * right
-                            elif isinstance(op, ast.Div):
-                                result_val = left / right
-                            elif isinstance(op, ast.FloorDiv):
-                                result_val = left // right
-                            elif isinstance(op, ast.Mod):
-                                result_val = left % right
-                            elif isinstance(op, ast.Pow):
-                                result_val = left ** right
-                            else:
-                                raise ValueError('Unsupported binary op')
-                            if isinstance(result_val, complex):
-                                return float('NaN')
-                            return result_val
-                        except (ZeroDivisionError, OverflowError, ValueError, TypeError):
-                            return float('NaN')
-                    if isinstance(node, ast.Attribute):
-                        # Only numeric constants allowed here (validated earlier)
-                        if isinstance(node.value, ast.Name) and node.value.id == 'math' and node.attr in allowed_math_constants:
-                            return float(allowed_math_constants[node.attr])
-                        raise ValueError('Bare attribute access not allowed')
-                    raise ValueError(f'Unexpected node: {type(node).__name__}')
-
-                return evaluate(parsed)
-            except Exception:
-                # Any validation or evaluation error results in NaN
-                return float('NaN')
-
-        def normalize_and_sum_with_log(variable):
-            normalized = normalize_input_list(variable)
-
-            if len(normalized) > 1:
-                itemized_log = "\n".join(
-                    [f"    {i+1}. *{1 if val is True else 0 if val is False else val}* <{type(val).__name__}>"
-                     for i, val in enumerate(normalized)]
-                )
-                total_sum = sum(1 if val is True else 0 if val is False else val for val in normalized)
-                return total_sum, f"**{total_sum}** <list>\n{itemized_log}"
-
-            single_value = 1 if normalized[0] is True else 0 if normalized[0] is False else normalized[0]
-            return float(single_value), f"**{single_value}** <{type(single_value).__name__}>"
-
-        operation: str = normalize_list_to_value(kwargs.get("operation"))
-        a = kwargs.get("a", None)
-        b = kwargs.get("b", None)
-        c = kwargs.get("c", None)
-        d = kwargs.get("d", None)
-
-        na_placeholder = "N/A"
-
-        a_sum, a_log = normalize_and_sum_with_log(a) if not_none(a) else (None, na_placeholder)
-        b_sum, b_log = normalize_and_sum_with_log(b) if not_none(b) else (None, na_placeholder)
-        c_sum, c_log = normalize_and_sum_with_log(c) if not_none(c) else (None, na_placeholder)
-        d_sum, d_log = normalize_and_sum_with_log(d) if not_none(d) else (None, na_placeholder)
-
-        # Build a human-readable substituted operation without corrupting identifiers like 'math'
-        def _subst(expr: str, var: str, value):
-            pattern = rf'\b{var}\b'
-            return re.sub(pattern, str(value), expr)
-        str_operation = operation
-        for _v in ("a", "b", "c", "d"):
-            str_operation = _subst(str_operation, _v, locals().get(f"{_v}_sum"))
-
-        result = safe_eval(operation, {"a": a_sum, "b": b_sum, "c": c_sum, "d": d_sum})
-
-        log = f"""## Result:
-  **{str(result)}**
+        variables = "\n".join(f"  {name}: {words}" for name, (_value, words) in totals.items())
+        filled_in = re.sub(r"\b[abcd]\b", lambda name: str(values[name[0]]), operation)
+        tell(cls, {"value": f"""## Result:
+  **{result}**
 
 ## Variables:
-  a: {a_log}
-  b: {b_log}
-  c: {c_log}
-  d: {d_log}
+{variables}
 
 ## Full operation:
-  {str_operation}
-        """
+  {filled_in}
+        """})
 
-        safe_send_sync("mathoperation", {
-            "value": log,
-        }, kwargs.get("node_id"))
-
-        int_result: int
-        if isinstance(result, (int, float)):
-            try:
-                if isinstance(result, float) and (math.isnan(result) or math.isinf(result)):
-                    int_result = 0
-                else:
-                    int_result = int(result)
-            except Exception:
-                int_result = 0
-        else:
-            int_result = 0
-
-        return (int_result, result)
+        return io.NodeOutput(int(result) if isinstance(result, int) or math.isfinite(result) else 0, result)
 
     @classmethod
-    def VALIDATE_INPUTS(self, **kwargs):
-         return True
+    def validate_inputs(cls, **kwargs):
+        return True
 # endregion
 
 # region Mappings

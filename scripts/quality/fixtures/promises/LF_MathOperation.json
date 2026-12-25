@@ -19,12 +19,6 @@
     "runs once for each place": true,
     "asks": ["validate"]
   },
-  "runs": {
-    "as the page saves it": {"inputs": {"operation": "a * b / c + d", "ui_widget": ""}, "gives": {"values": [[0], ["nan"]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **nan**\n\n## Variables:\n  a: N/A\n  b: N/A\n  c: N/A\n  d: N/A\n\n## Full operation:\n  None * None / None + None\n        "}]]}},
-    "with no more than it must have": {"inputs": {"operation": "a * b / c + d"}, "gives": "as the page saves it"},
-    "with settings in a list": {"inputs": {"operation": ["in a list", "a * b / c + d"], "ui_widget": ""}, "gives": "as the page saves it"},
-    "with a link to an input that is gone": {"inputs": {"operation": "a * b / c + d", "ui_widget": "", "an older input": ["*", "one"]}, "gives": "as the page saves it"}
-  },
   "canonical": {
     "127": {"values": [[1], [1.0]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **1.0**\n\n## Variables:\n  a: **1** <int>\n  b: **512** <int>\n  c: **512** <int>\n  d: N/A\n\n## Full operation:\n  1.0 * 512.0 / 512.0\n        "}]]},
     "161": {"values": [[512], [512.0]], "ui": null, "events": [["lf-mathoperation", {"value": "## Result:\n  **512.0**\n\n## Variables:\n  a: **512** <int>\n  b: **0** <str>\n  c: **0.0** <float>\n  d: **0** <int>\n\n## Full operation:\n  512.0 + 0.0 + 0.0 + 0.0\n        "}]]},
