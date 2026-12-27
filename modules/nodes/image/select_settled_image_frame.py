@@ -6,14 +6,16 @@ from typing import Any
 import torch
 from torch.nn import functional
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import (
     normalize_input_image_batches,
     normalize_list_to_value,
 )
-from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ...utils.helpers.ui import create_cached_masonry_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 SETTLED_FRAME_RECEIPT_SCHEMA = "lf.select_settled_image_frame.receipt.v1"
@@ -109,6 +111,32 @@ def _visual_analysis_frames(
     return torch.cat(chunks, dim=0), analysis_height, analysis_width
 
 
+def _score_candidates(
+    analysis: torch.Tensor,
+    transition_scores: torch.Tensor,
+    candidate_start: int,
+    source_frame_count: int,
+    analysis_start: int,
+) -> list[tuple[int, float]]:
+    """Each candidate's source index and the mean of its transitions to its neighbours."""
+
+    raw_candidate_scores: list[tuple[int, float]] = []
+    for source_index in range(candidate_start, source_frame_count):
+        local_index = source_index - analysis_start
+        adjacent_scores: list[torch.Tensor] = []
+        if local_index > 0:
+            adjacent_scores.append(transition_scores[local_index - 1])
+        if local_index < int(analysis.shape[0]) - 1:
+            adjacent_scores.append(transition_scores[local_index])
+        score = (
+            float(torch.stack(adjacent_scores).mean())
+            if adjacent_scores
+            else 0.0
+        )
+        raw_candidate_scores.append((source_index, score))
+    return raw_candidate_scores
+
+
 def select_settled_image_frame(
     image: Any,
     *,
@@ -141,20 +169,9 @@ def select_settled_image_frame(
     )
     transition_scores = analysis[1:].sub(analysis[:-1]).abs().mean(dim=(1, 2, 3))
 
-    raw_candidate_scores: list[tuple[int, float]] = []
-    for source_index in range(candidate_start, source_frame_count):
-        local_index = source_index - analysis_start
-        adjacent_scores: list[torch.Tensor] = []
-        if local_index > 0:
-            adjacent_scores.append(transition_scores[local_index - 1])
-        if local_index < int(analysis.shape[0]) - 1:
-            adjacent_scores.append(transition_scores[local_index])
-        score = (
-            float(torch.stack(adjacent_scores).mean())
-            if adjacent_scores
-            else 0.0
-        )
-        raw_candidate_scores.append((source_index, score))
+    raw_candidate_scores = _score_candidates(
+        analysis, transition_scores, candidate_start, source_frame_count, analysis_start
+    )
 
     selected_index, selected_score = min(
         raw_candidate_scores,
@@ -200,97 +217,65 @@ def select_settled_image_frame(
     return selected, selected_index, receipt
 
 
-class LF_SelectSettledImageFrame:
+class LF_SelectSettledImageFrame(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {
-                        "tooltip": (
-                            "Ordered coherent RGB or RGBA frames. The selector "
-                            "measures image change only; it does not recognize the "
-                            "correct angle, pose, anatomy, or identity."
-                        )
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SelectSettledImageFrame", "Select settled image frame", CATEGORY,
+            inputs=[
+                io.Image.Input(
+                    "image",
+                    tooltip=(
+                        "Ordered coherent RGB or RGBA frames. The selector "
+                        "measures image change only; it does not recognize the "
+                        "correct angle, pose, anatomy, or identity."
+                    ),
                 ),
-                "tail_fraction": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.25,
-                        "min": 0.01,
-                        "max": 1.0,
-                        "step": 0.01,
-                        "tooltip": (
-                            "Final fraction of the sequence eligible for selection. "
-                            "For example, 0.25 searches only the last quarter."
-                        ),
-                    },
+                io.Float.Input(
+                    "tail_fraction", default=0.25, min=0.01, max=1.0, step=0.01,
+                    tooltip=(
+                        "Final fraction of the sequence eligible for selection. "
+                        "For example, 0.25 searches only the last quarter."
+                    ),
                 ),
-                "analysis_max_edge": (
-                    Input.INTEGER,
-                    {
-                        "default": 96,
-                        "min": _MIN_ANALYSIS_MAX_EDGE,
-                        "max": _MAX_ANALYSIS_MAX_EDGE,
-                        "step": 8,
-                        "tooltip": (
-                            "Longest edge used only for motion analysis. Higher values "
-                            "notice smaller pixel changes but require more work; the "
-                            "selected output keeps its original pixels."
-                        ),
-                    },
+                io.Int.Input(
+                    "analysis_max_edge", default=96, min=_MIN_ANALYSIS_MAX_EDGE, max=_MAX_ANALYSIS_MAX_EDGE, step=8,
+                    tooltip=(
+                        "Longest edge used only for motion analysis. Higher values "
+                        "notice smaller pixel changes but require more work; the "
+                        "selected output keeps its original pixels."
+                    ),
                 ),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(
+                    display_name="image",
+                    tooltip="Exact selected source frame as a one-image batch; RGB/RGBA pixels are unchanged.",
+                ),
+                io.Image.Output(display_name="image_list",
+                                tooltip="Authoritative one-item list containing the exact selected source frame.",
+                                is_output_list=True),
+                io.Int.Output(display_name="selected_index", tooltip="Zero-based selected source-frame index."),
+                JSON.Output(
+                    display_name="receipt",
+                    tooltip="Deterministic motion scores and selection policy; no semantic validation is performed.",
+                ),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False, False)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Exact selected source frame as a one-image batch; RGB/RGBA pixels are unchanged.",
-        "Authoritative one-item list containing the exact selected source frame.",
-        "Zero-based selected source-frame index.",
-        "Deterministic motion scores and selection policy; no semantic validation is performed.",
-    )
-    RETURN_NAMES = ("image", "image_list", "selected_index", "receipt")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.INTEGER, Input.JSON)
-
-    def on_exec(
-        self,
-        image: Any,
-        tail_fraction: Any,
-        analysis_max_edge: Any,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
+    @classmethod
+    def execute(cls, image, tail_fraction, analysis_max_edge, **_) -> io.NodeOutput:
         selected, selected_index, receipt = select_settled_image_frame(
             image,
             tail_fraction=normalize_list_to_value(tail_fraction),
             analysis_max_edge=normalize_list_to_value(analysis_max_edge),
         )
-
-        preview = cache_generated_preview(selected)
-        label = f"Selected frame {selected_index}"
-        dataset = {
-            "nodes": [create_masonry_node(label, preview.url, 0)],
-        }
-        payload = {"dataset": dataset, "receipt": receipt}
-        safe_send_sync(
-            "selectsettledimageframe",
-            payload,
-            normalize_list_to_value(kwargs.get("node_id")),
-        )
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (selected, [selected], selected_index, receipt),
-        }
+        cell = create_cached_masonry_node(selected, index=0, label=f"Selected frame {selected_index}")
+        payload = {"dataset": {"nodes": [cell]}, "receipt": receipt}
+        return io.NodeOutput(selected, [selected], selected_index, receipt, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {

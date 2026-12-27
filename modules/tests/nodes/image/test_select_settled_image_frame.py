@@ -32,6 +32,9 @@ if "comfy.samplers" not in sys.modules:
     sys.modules["comfy.samplers"] = comfy_samplers
 
 from modules.nodes.image import select_settled_image_frame as selector_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.helpers.ui import generated_preview
 
 
 def _constant_frames(
@@ -51,9 +54,8 @@ def _constant_frames(
 
 
 @pytest.fixture
-def preview_runtime(monkeypatch: pytest.MonkeyPatch):
+def preview_runtime(monkeypatch: pytest.MonkeyPatch, heard):
     previews: list[torch.Tensor] = []
-    sent: list[tuple[str, dict, object]] = []
 
     def cache_generated_preview(image: torch.Tensor):
         previews.append(image.clone())
@@ -62,16 +64,11 @@ def preview_runtime(monkeypatch: pytest.MonkeyPatch):
         )
 
     monkeypatch.setattr(
-        selector_module,
+        generated_preview,
         "cache_generated_preview",
         cache_generated_preview,
     )
-    monkeypatch.setattr(
-        selector_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-    return {"previews": previews, "sent": sent}
+    return {"previews": previews, "sent": heard}
 
 
 def test_selects_the_locally_least_moving_frame_in_the_tail() -> None:
@@ -287,11 +284,12 @@ def test_node_publishes_restart_stable_preview_and_authoritative_image_list(
 ) -> None:
     source = _constant_frames([0.0, 0.75, 0.75])
 
-    response = selector_module.LF_SelectSettledImageFrame().on_exec(
+    response = run_node(
+        selector_module.LF_SelectSettledImageFrame,
         image=[source],
         tail_fraction=[1.0],
         analysis_max_edge=[8],
-        node_id=["selector-4"],
+        node_id="selector-4",
     )
 
     selected, image_list, selected_index, receipt = response["result"]
@@ -309,7 +307,7 @@ def test_node_publishes_restart_stable_preview_and_authoritative_image_list(
         "lfValue"
     ].startswith("/view?")
     assert preview_runtime["sent"] == [
-        ("selectsettledimageframe", payload, "selector-4")
+        ("lf-selectsettledimageframe", {**payload, "node": "selector-4"})
     ]
     assert len(preview_runtime["previews"]) == 1
     assert torch.equal(preview_runtime["previews"][0], selected)
@@ -327,17 +325,18 @@ def test_node_schema_and_public_mappings_are_exact_and_domain_neutral() -> None:
     assert schema["required"]["tail_fraction"][1]["default"] == 0.25
     assert schema["required"]["analysis_max_edge"][1]["default"] == 96
     assert schema["optional"] == {"ui_widget": ("LF_MASONRY", {"default": {}})}
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {
+        "unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert node_class.INPUT_IS_LIST is True
     assert node_class.OUTPUT_NODE is True
-    assert node_class.RETURN_TYPES == ("IMAGE", "IMAGE", "INT", "JSON")
-    assert node_class.RETURN_NAMES == (
+    assert tuple(node_class.RETURN_TYPES) == ("IMAGE", "IMAGE", "INT", "JSON")
+    assert tuple(node_class.RETURN_NAMES) == (
         "image",
         "image_list",
         "selected_index",
         "receipt",
     )
-    assert node_class.OUTPUT_IS_LIST == (False, True, False, False)
+    assert tuple(node_class.OUTPUT_IS_LIST) == (False, True, False, False)
     assert selector_module.NODE_CLASS_MAPPINGS == {
         "LF_SelectSettledImageFrame": node_class,
     }

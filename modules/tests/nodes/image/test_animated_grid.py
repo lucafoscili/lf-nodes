@@ -11,6 +11,8 @@ import pytest
 import torch
 
 from modules.nodes.image import animated_grid as grid_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 
 COLOURS = [(220, 30, 30), (30, 200, 30), (30, 30, 220), (220, 220, 30), (30, 220, 220), (220, 30, 220)]
 
@@ -175,10 +177,8 @@ def test_a_board_too_large_to_hold_is_refused_before_it_is_drawn(monkeypatch):
         grid_module.compose_animated_grid([_atlas(3, 2)], atlases="3x2", cell_width=64, cell_height=64)
 
 
-def test_the_node_saves_each_format_asked_and_shows_the_webp(tmp_path, monkeypatch):
-    sent = []
+def test_the_node_saves_each_format_asked_and_shows_the_webp(tmp_path, monkeypatch, heard):
     monkeypatch.setattr(grid_module, "get_comfy_dir", lambda kind: str(tmp_path))
-    monkeypatch.setattr(grid_module, "safe_send_sync", lambda event, payload, node_id: sent.append((event, payload)))
 
     def resolve(*, filename_prefix, base_output_path, extension, **_):
         folder = Path(base_output_path) / Path(filename_prefix).parent
@@ -187,12 +187,12 @@ def test_the_node_saves_each_format_asked_and_shows_the_webp(tmp_path, monkeypat
         return str(folder / name), Path(filename_prefix).parent.as_posix(), name
 
     monkeypatch.setattr(grid_module, "resolve_filepath", resolve)
-    node = grid_module.LF_AnimatedGrid()
-    result = node.on_exec(image=[_atlas(3, 2), _frames(4)], atlases=["3x2\n"], captions=["walk\nidle"],
-                          title=["two loops"], fps=[12.0], pad=["loop"], length=["longest"], frame_count=[0],
-                          columns=[0], cell_width=[0], cell_height=[0], gap_px=[4], background=["#000000"],
-                          placement=["fit"], stand_height=[256], save_webp=[True], webp_quality=[90],
-                          save_gif=[True], save_mp4=[False], filename_prefix=["boards/walk"], node_id=["7"])
+    result = run_node(grid_module.LF_AnimatedGrid, image=[_atlas(3, 2), _frames(4)], atlases=["3x2\n"],
+                      captions=["walk\nidle"],
+                      title=["two loops"], fps=[12.0], pad=["loop"], length=["longest"], frame_count=[0],
+                      columns=[0], cell_width=[0], cell_height=[0], gap_px=[4], background=["#000000"],
+                      placement=["fit"], stand_height=[256], save_webp=[True], webp_quality=[90],
+                      save_gif=[True], save_mp4=[False], filename_prefix=["boards/walk"], node_id="7")
     first, receipt, file_names = result["result"]
     assert file_names == ["boards/walk_00001_.webp", "boards/walk_00001_.gif"]
     assert set(receipt["files"]) == {"webp", "gif"} and receipt["files"]["webp"]["bytes"] > 0
@@ -201,11 +201,12 @@ def test_the_node_saves_each_format_asked_and_shows_the_webp(tmp_path, monkeypat
     assert first.shape == (1, receipt["size"][1], receipt["size"][0], 3)
     assert [cell["caption"] for cell in receipt["cells"]] == ["walk", "idle"] and receipt["title"] == "two loops"
     payload = result["ui"]["lf_output"][0]
-    assert sent == [("animatedgrid", payload)] and payload["file_names"] == file_names
+    assert heard == [("lf-animatedgrid", {**payload, "node": "7"})] and payload["file_names"] == file_names
     shown = payload["dataset"]["nodes"][0]["cells"]["lfImage"]["lfValue"]
     assert "walk_00001_.webp" in shown and "type=output" in shown and "subfolder=boards" in shown
     with pytest.raises(ValueError, match="saved nowhere"):
-        node.on_exec(image=[_frames(2)], save_webp=[False], save_gif=[False], save_mp4=[False])
+        run_node(grid_module.LF_AnimatedGrid, image=[_frames(2)], save_webp=[False], save_gif=[False],
+                 save_mp4=[False])
 
 
 def test_the_published_schema_holds():
@@ -216,5 +217,6 @@ def test_the_published_schema_holds():
     assert list(types["optional"]) == ["atlases", "captions", "title", "ui_widget"]
     node = grid_module.LF_AnimatedGrid
     assert node.INPUT_IS_LIST is True and node.OUTPUT_NODE is True
-    assert node.RETURN_NAMES == ("image", "receipt", "file_names")
-    assert node.RETURN_TYPES == ("IMAGE", "JSON", "STRING") and node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_NAMES) == ("image", "receipt", "file_names")
+    assert tuple(node.RETURN_TYPES) == ("IMAGE", "JSON", "STRING")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)

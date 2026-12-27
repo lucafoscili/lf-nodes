@@ -6,9 +6,10 @@ from typing import Any
 
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import (
     normalize_input_image,
     normalize_list_to_value,
@@ -24,6 +25,7 @@ from ...utils.helpers.torch.image_composite import (
     validate_composite_integer,
 )
 from ...utils.helpers.ui import cache_generated_preview
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 GRID_RECEIPT_SCHEMA = "lf.image_grid.receipt.v1"
@@ -219,39 +221,20 @@ def parse_captions(text: Any, image_count: int) -> list[str] | None:
     return lines
 
 
-def compose_image_grid(
-    image: Any,
+def _checked_settings(
     *,
-    dataset: Any = None,
-    title: str = "",
-    cell_width: int = 512,
-    cell_height: int = 512,
-    gap_px: int = 8,
-    background: str = "black",
-    show_headers: bool = True,
-    captions: list[str] | None = None,
-    caption_position: str = "overlay",
-    footer: str = "",
-    row_header_position: str = "side",
-    resize_filter: str = "bicubic",
-) -> tuple[torch.Tensor, dict, dict]:
-    """Render an ordered image list using an LfDataDataset as its matrix schema.
-
-    ``captions`` holds one line per image (blank for none): ``caption_position`` "overlay" burns each into its
-    picture's upper-left corner; "below" sets it in a strip under its cell, wrapped to the cell's width, every row as
-    tall as its strip, so no caption covers a picture. Column headers wrap to their cell's width.
-    ``row_header_position`` "above" sets each row's label in a band over its row, wrapped to the matrix's width,
-    every band as tall as the tallest. ``footer`` is wrapped under the grid. ``resize_filter`` "nearest" keeps each
-    source texel whole (a texel map scaled up for inspection).
-    """
-    images = normalize_input_image(image)
-    if not images:
-        raise ValueError("image must contain at least one image.")
-    if captions is not None and len(captions) != len(images):
-        raise ValueError(
-            f"captions hold {len(captions)} lines for {len(images)} images: give one line per image."
-        )
-
+    cell_width: Any,
+    cell_height: Any,
+    gap_px: Any,
+    background: str,
+    caption_position: str,
+    row_header_position: str,
+    resize_filter: str,
+    show_headers: bool,
+    title: str,
+    footer: str,
+) -> tuple[int, int, int, str, str]:
+    """Refuse a setting the grid cannot honour; give the sizes as checked and the two texts on one line each."""
     cell_width = validate_composite_integer(cell_width, "cell_width", minimum=32)
     cell_height = validate_composite_integer(cell_height, "cell_height", minimum=32)
     gap_px = validate_composite_integer(gap_px, "gap_px", minimum=0)
@@ -283,7 +266,11 @@ def compose_image_grid(
         raise ValueError("footer must be a string.")
     title = _normalize_text(title, maximum=_MAX_TITLE_LENGTH)
     footer = _normalize_text(footer, maximum=_MAX_FOOTER_LENGTH)
+    return cell_width, cell_height, gap_px, title, footer
 
+
+def _validated_images(images: list[torch.Tensor]) -> tuple[list[torch.Tensor], torch.device]:
+    """Each picture checked and moved to the first one's device, and that device."""
     validated: list[torch.Tensor] = []
     device: torch.device | None = None
     for index, candidate in enumerate(images):
@@ -294,21 +281,22 @@ def compose_image_grid(
             device = normalized.device
         validated.append(normalized.to(device=device))
     assert device is not None
+    return validated, device
 
-    matrix = _parse_matrix_dataset(dataset, len(validated))
-    columns = matrix["columns"]
-    nodes = matrix["nodes"]
-    column_count = len(columns)
-    row_count = len(nodes)
-    output_channels = (
-        4
-        if background == "transparent"
-        or any(candidate.shape[-1] == 4 for candidate in validated)
-        else 3
-    )
 
-    matrix_width = column_count * cell_width + (column_count - 1) * gap_px
-    banded = row_header_position == "above"
+def _header_chips(
+    columns: list[dict],
+    nodes: list[dict],
+    *,
+    show_headers: bool,
+    banded: bool,
+    matrix_width: int,
+    cell_width: int,
+    cell_height: int,
+    output_channels: int,
+) -> tuple[list[torch.Tensor | None], list[torch.Tensor | None], int, int, int]:
+    """The column titles and row labels as chips, and the room they take: the column header's height, the
+    row header's width beside the rows or the row band's height over each."""
     row_label_length = _MAX_CAPTION_LENGTH if banded else _MAX_HEADER_LENGTH
     column_chips: list[torch.Tensor | None] = []
     row_chips: list[torch.Tensor | None] = []
@@ -358,10 +346,20 @@ def compose_image_grid(
                 (int(chip.shape[1]) for chip in row_chips if chip is not None),
                 default=16,
             ) + 16
+    return column_chips, row_chips, column_header_height, row_header_width, row_band_height
 
+
+def _caption_chips(
+    captions: list[str] | None,
+    *,
+    cell_width: int,
+    cell_height: int,
+    output_channels: int,
+) -> tuple[list[torch.Tensor | None], int]:
+    """The chips of the captions that stand under their cells, and the height of their strip."""
     caption_chips: list[torch.Tensor | None] = []
     caption_height = 0
-    if caption_position == "below" and captions is not None:
+    if captions is not None:
         caption_chips = [
             render_label_chip(
                 caption,
@@ -380,81 +378,53 @@ def compose_image_grid(
             default=0,
         )
         caption_height = tallest + _CAPTION_STRIP_MARGIN * 2 if tallest else 0
-    row_pitch = row_band_height + cell_height + caption_height
+    return caption_chips, caption_height
 
-    matrix_height = row_count * row_pitch + (row_count - 1) * gap_px
-    row_header_gap = gap_px if row_header_width else 0
-    column_header_gap = gap_px if column_header_height else 0
-    body_width = row_header_width + row_header_gap + matrix_width
-    body_height = column_header_height + column_header_gap + matrix_height
 
-    title_chip = None
-    title_height = 0
-    if title:
-        title_chip = render_label_chip(
-            title,
+def _banner_chip(
+    text: str,
+    *,
+    body_width: int,
+    cell_height: int,
+    channels: int,
+    max_length: int,
+    padding: int,
+) -> tuple[torch.Tensor | None, int]:
+    """A title's or footer's chip, wrapped to the body, and the height of its strip: the chip's and
+    ``padding``."""
+    chip = None
+    height = 0
+    if text:
+        chip = render_label_chip(
+            text,
             max_width=max(1, body_width - 32),
             max_height=max(64, cell_height),
-            channels=output_channels,
-            max_length=_MAX_TITLE_LENGTH,
+            channels=channels,
+            max_length=max_length,
             wrap=True,
         )
-        if title_chip is not None:
-            title_height = int(title_chip.shape[0]) + 24
-    title_gap = gap_px if title_height else 0
-    footer_chip = None
-    footer_height = 0
-    if footer:
-        footer_chip = render_label_chip(
-            footer,
-            max_width=max(1, body_width - 32),
-            max_height=max(64, cell_height),
-            channels=output_channels,
-            max_length=_MAX_FOOTER_LENGTH,
-            wrap=True,
-        )
-        if footer_chip is not None:
-            footer_height = int(footer_chip.shape[0]) + 16
-    footer_gap = gap_px if footer_height else 0
-    grid_height = title_height + title_gap + body_height + footer_gap + footer_height
-    grid_width = body_width
-    if grid_width * grid_height > _MAX_OUTPUT_PIXELS:
-        raise ValueError(
-            "LF_ImageGrid output exceeds the 64-megapixel safety limit; reduce "
-            "the matrix or cell dimensions."
-        )
-
-    grid = _background_canvas(
-        height=grid_height,
-        width=grid_width,
-        channels=output_channels,
-        background=background,
-        device=device,
-    )
-    def paste(chip: torch.Tensor | None, x: int, y: int) -> None:
         if chip is not None:
-            grid[:, y : y + chip.shape[0], x : x + chip.shape[1], :] = chip.to(
-                device=device, dtype=grid.dtype
-            ).unsqueeze(0)
+            height = int(chip.shape[0]) + padding
+    return chip, height
 
-    if title_height:
-        _paint_opaque_black(
-            grid,
-            x=0,
-            y=0,
-            width=grid_width,
-            height=title_height,
-        )
-        assert title_chip is not None
-        paste(
-            title_chip,
-            (grid_width - int(title_chip.shape[1])) // 2,
-            (title_height - int(title_chip.shape[0])) // 2,
-        )
 
-    header_y = title_height + title_gap
-    matrix_x = row_header_width + row_header_gap
-    matrix_y = header_y + column_header_height + column_header_gap
+def _paste_chip(grid: torch.Tensor, chip: torch.Tensor | None, x: int, y: int) -> None:
+    if chip is not None:
+        grid[:, y : y + chip.shape[0], x : x + chip.shape[1], :] = chip.to(
+            device=grid.device, dtype=grid.dtype
+        ).unsqueeze(0)
+
+
+def _paint_column_headers(
+    grid: torch.Tensor,
+    column_chips: list[torch.Tensor | None],
+    *,
+    matrix_x: int,
+    header_y: int,
+    cell_width: int,
+    gap_px: int,
+    column_header_height: int,
+) -> None:
     if column_header_height:
         for column, chip in enumerate(column_chips):
             x = matrix_x + column * (cell_width + gap_px)
@@ -466,12 +436,26 @@ def compose_image_grid(
                 height=column_header_height,
             )
             if chip is not None:
-                paste(
+                _paste_chip(
+                    grid,
                     chip,
                     x + (cell_width - int(chip.shape[1])) // 2,
                     header_y + (column_header_height - int(chip.shape[0])) // 2,
                 )
 
+
+def _paint_row_headers(
+    grid: torch.Tensor,
+    row_chips: list[torch.Tensor | None],
+    *,
+    matrix_x: int,
+    matrix_y: int,
+    matrix_width: int,
+    row_pitch: int,
+    gap_px: int,
+    row_header_width: int,
+    row_band_height: int,
+) -> None:
     if row_header_width or row_band_height:
         for row, chip in enumerate(row_chips):
             y = matrix_y + row * (row_pitch + gap_px)
@@ -484,7 +468,8 @@ def compose_image_grid(
                     height=row_band_height,
                 )
                 if chip is not None:
-                    paste(
+                    _paste_chip(
+                        grid,
                         chip,
                         matrix_x + _ROW_BAND_MARGIN,
                         y + (row_band_height - int(chip.shape[0])) // 2,
@@ -498,12 +483,35 @@ def compose_image_grid(
                 height=row_pitch,
             )
             if chip is not None:
-                paste(
+                _paste_chip(
+                    grid,
                     chip,
                     (row_header_width - int(chip.shape[1])) // 2,
                     y + (row_pitch - int(chip.shape[0])) // 2,
                 )
 
+
+def _place_pictures(
+    grid: torch.Tensor,
+    validated: list[torch.Tensor],
+    *,
+    nodes: list[dict],
+    columns: list[dict],
+    captions: list[str] | None,
+    caption_chips: list[torch.Tensor | None],
+    matrix_x: int,
+    matrix_y: int,
+    row_pitch: int,
+    gap_px: int,
+    cell_width: int,
+    cell_height: int,
+    row_band_height: int,
+    caption_height: int,
+    output_channels: int,
+    resize_filter: str,
+) -> list[dict]:
+    """Fit each picture into its cell, its caption with it; one receipt item a picture."""
+    column_count = len(columns)
     receipt_items: list[dict] = []
     for index, source in enumerate(validated):
         row = index // column_count
@@ -536,7 +544,8 @@ def compose_image_grid(
         if caption_chips:
             chip = caption_chips[index]
             if chip is not None:
-                paste(
+                _paste_chip(
+                    grid,
                     chip,
                     cell_x + (cell_width - int(chip.shape[1])) // 2,
                     cell_y + cell_height + (caption_height - int(chip.shape[0])) // 2,
@@ -549,7 +558,7 @@ def compose_image_grid(
                 max_height=max(1, target_height - margin * 2),
                 channels=output_channels,
             )
-            paste(chip, image_x + margin, image_y + margin)
+            _paste_chip(grid, chip, image_x + margin, image_y + margin)
 
         receipt_items.append(
             {
@@ -572,6 +581,180 @@ def compose_image_grid(
                 },
             }
         )
+    return receipt_items
+
+
+def compose_image_grid(
+    image: Any,
+    *,
+    dataset: Any = None,
+    title: str = "",
+    cell_width: int = 512,
+    cell_height: int = 512,
+    gap_px: int = 8,
+    background: str = "black",
+    show_headers: bool = True,
+    captions: list[str] | None = None,
+    caption_position: str = "overlay",
+    footer: str = "",
+    row_header_position: str = "side",
+    resize_filter: str = "bicubic",
+) -> tuple[torch.Tensor, dict, dict]:
+    """Render an ordered image list using an LfDataDataset as its matrix schema.
+
+    ``captions`` holds one line per image (blank for none): ``caption_position`` "overlay" burns each into its
+    picture's upper-left corner; "below" sets it in a strip under its cell, wrapped to the cell's width, every row as
+    tall as its strip, so no caption covers a picture. Column headers wrap to their cell's width.
+    ``row_header_position`` "above" sets each row's label in a band over its row, wrapped to the matrix's width,
+    every band as tall as the tallest. ``footer`` is wrapped under the grid. ``resize_filter`` "nearest" keeps each
+    source texel whole (a texel map scaled up for inspection).
+    """
+    images = normalize_input_image(image)
+    if not images:
+        raise ValueError("image must contain at least one image.")
+    if captions is not None and len(captions) != len(images):
+        raise ValueError(
+            f"captions hold {len(captions)} lines for {len(images)} images: give one line per image."
+        )
+
+    cell_width, cell_height, gap_px, title, footer = _checked_settings(
+        cell_width=cell_width,
+        cell_height=cell_height,
+        gap_px=gap_px,
+        background=background,
+        caption_position=caption_position,
+        row_header_position=row_header_position,
+        resize_filter=resize_filter,
+        show_headers=show_headers,
+        title=title,
+        footer=footer,
+    )
+
+    validated, device = _validated_images(images)
+
+    matrix = _parse_matrix_dataset(dataset, len(validated))
+    columns = matrix["columns"]
+    nodes = matrix["nodes"]
+    column_count = len(columns)
+    row_count = len(nodes)
+    output_channels = (
+        4
+        if background == "transparent"
+        or any(candidate.shape[-1] == 4 for candidate in validated)
+        else 3
+    )
+
+    matrix_width = column_count * cell_width + (column_count - 1) * gap_px
+    banded = row_header_position == "above"
+    column_chips, row_chips, column_header_height, row_header_width, row_band_height = _header_chips(
+        columns,
+        nodes,
+        show_headers=show_headers,
+        banded=banded,
+        matrix_width=matrix_width,
+        cell_width=cell_width,
+        cell_height=cell_height,
+        output_channels=output_channels,
+    )
+
+    caption_chips, caption_height = _caption_chips(
+        captions if caption_position == "below" else None,
+        cell_width=cell_width,
+        cell_height=cell_height,
+        output_channels=output_channels,
+    )
+    row_pitch = row_band_height + cell_height + caption_height
+
+    matrix_height = row_count * row_pitch + (row_count - 1) * gap_px
+    row_header_gap = gap_px if row_header_width else 0
+    column_header_gap = gap_px if column_header_height else 0
+    body_width = row_header_width + row_header_gap + matrix_width
+    body_height = column_header_height + column_header_gap + matrix_height
+
+    title_chip, title_height = _banner_chip(
+        title, body_width=body_width, cell_height=cell_height, channels=output_channels,
+        max_length=_MAX_TITLE_LENGTH, padding=24,
+    )
+    title_gap = gap_px if title_height else 0
+    footer_chip, footer_height = _banner_chip(
+        footer, body_width=body_width, cell_height=cell_height, channels=output_channels,
+        max_length=_MAX_FOOTER_LENGTH, padding=16,
+    )
+    footer_gap = gap_px if footer_height else 0
+    grid_height = title_height + title_gap + body_height + footer_gap + footer_height
+    grid_width = body_width
+    if grid_width * grid_height > _MAX_OUTPUT_PIXELS:
+        raise ValueError(
+            "LF_ImageGrid output exceeds the 64-megapixel safety limit; reduce "
+            "the matrix or cell dimensions."
+        )
+
+    grid = _background_canvas(
+        height=grid_height,
+        width=grid_width,
+        channels=output_channels,
+        background=background,
+        device=device,
+    )
+    if title_height:
+        _paint_opaque_black(
+            grid,
+            x=0,
+            y=0,
+            width=grid_width,
+            height=title_height,
+        )
+        assert title_chip is not None
+        _paste_chip(
+            grid,
+            title_chip,
+            (grid_width - int(title_chip.shape[1])) // 2,
+            (title_height - int(title_chip.shape[0])) // 2,
+        )
+
+    header_y = title_height + title_gap
+    matrix_x = row_header_width + row_header_gap
+    matrix_y = header_y + column_header_height + column_header_gap
+    _paint_column_headers(
+        grid,
+        column_chips,
+        matrix_x=matrix_x,
+        header_y=header_y,
+        cell_width=cell_width,
+        gap_px=gap_px,
+        column_header_height=column_header_height,
+    )
+
+    _paint_row_headers(
+        grid,
+        row_chips,
+        matrix_x=matrix_x,
+        matrix_y=matrix_y,
+        matrix_width=matrix_width,
+        row_pitch=row_pitch,
+        gap_px=gap_px,
+        row_header_width=row_header_width,
+        row_band_height=row_band_height,
+    )
+
+    receipt_items = _place_pictures(
+        grid,
+        validated,
+        nodes=nodes,
+        columns=columns,
+        captions=captions,
+        caption_chips=caption_chips,
+        matrix_x=matrix_x,
+        matrix_y=matrix_y,
+        row_pitch=row_pitch,
+        gap_px=gap_px,
+        cell_width=cell_width,
+        cell_height=cell_height,
+        row_band_height=row_band_height,
+        caption_height=caption_height,
+        output_channels=output_channels,
+        resize_filter=resize_filter,
+    )
 
     if footer_height:
         footer_y = grid_height - footer_height
@@ -583,7 +766,7 @@ def compose_image_grid(
             height=footer_height,
         )
         assert footer_chip is not None
-        paste(footer_chip, 16, footer_y + (footer_height - int(footer_chip.shape[0])) // 2)
+        _paste_chip(grid, footer_chip, 16, footer_y + (footer_height - int(footer_chip.shape[0])) // 2)
 
     receipt = {
         "schema": GRID_RECEIPT_SCHEMA,
@@ -657,159 +840,100 @@ def _populate_image_cells(
 
 
 # region LF_ImageGrid
-class LF_ImageGrid:
+class LF_ImageGrid(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {
-                        "tooltip": "Images in row-major order. The LfDataDataset columns define matrix columns and nodes define rows."
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_ImageGrid", "Image grid", CATEGORY,
+            inputs=[
+                io.Image.Input(
+                    "image",
+                    tooltip="Images in row-major order. The LfDataDataset columns define matrix columns and nodes "
+                            "define rows.",
                 ),
-                "cell_width": (
-                    Input.INTEGER,
-                    {
-                        "default": 512,
-                        "min": 32,
-                        "max": 4096,
-                        "step": 8,
-                        "tooltip": "Width of every comparison cell. Images are fitted without cropping or stretching.",
-                    },
+                io.Int.Input("cell_width", default=512, min=32, max=4096, step=8,
+                             tooltip="Width of every comparison cell. "
+                                     "Images are fitted without cropping or stretching."),
+                io.Int.Input("cell_height", default=512, min=32, max=4096, step=8,
+                             tooltip="Height of every comparison cell. "
+                                     "Images are centered and letterboxed when needed."),
+                io.Int.Input("gap_px", default=8, min=0, max=1024, step=1,
+                             tooltip="Spacing between matrix cells and headers, in pixels."),
+                io.Combo.Input("background", options=GRID_BACKGROUNDS, default="black",
+                               tooltip="Letterbox and gap background. Transparent produces RGBA output."),
+                io.Boolean.Input("show_headers", default=True,
+                                 tooltip="Render column titles above the matrix and node values beside each row."),
+                io.String.Input("title", default="",
+                                tooltip="Optional title rendered above the complete comparison matrix."),
+                JSON.Input(
+                    "dataset", optional=True,
+                    tooltip="LfDataDataset from LF_WriteJSON. Columns are the horizontal axis, nodes are rows, and the "
+                            "node fills their cells with the ordered images. Omit for one automatic row.",
                 ),
-                "cell_height": (
-                    Input.INTEGER,
-                    {
-                        "default": 512,
-                        "min": 32,
-                        "max": 4096,
-                        "step": 8,
-                        "tooltip": "Height of every comparison cell. Images are centered and letterboxed when needed.",
-                    },
+                ui_widget(Input.LF_MASONRY),
+                io.String.Input(
+                    "captions", optional=True, default="", multiline=True,
+                    tooltip="Optional captions, one line per image in order (blank lines leave a cell bare), placed as "
+                            "caption_position says.",
                 ),
-                "gap_px": (
-                    Input.INTEGER,
-                    {
-                        "default": 8,
-                        "min": 0,
-                        "max": 1024,
-                        "step": 1,
-                        "tooltip": "Spacing between matrix cells and headers, in pixels.",
-                    },
+                io.Combo.Input(
+                    "caption_position", optional=True, options=CAPTION_POSITIONS, default="overlay",
+                    tooltip="overlay burns each caption into its picture's upper-left corner; below sets it in a strip "
+                            "under its cell, wrapped, so no caption covers a picture.",
                 ),
-                "background": (
-                    GRID_BACKGROUNDS,
-                    {
-                        "default": "black",
-                        "tooltip": "Letterbox and gap background. Transparent produces RGBA output.",
-                    },
+                io.String.Input(
+                    "footer", optional=True, default="", multiline=True,
+                    tooltip="Optional note under the complete matrix, wrapped to its width (what the pictures are and "
+                            "are not).",
                 ),
-                "show_headers": (
-                    Input.BOOLEAN,
-                    {
-                        "default": True,
-                        "tooltip": "Render column titles above the matrix and node values beside each row.",
-                    },
+                io.Combo.Input(
+                    "row_header_position", optional=True, options=ROW_HEADER_POSITIONS, default="side",
+                    tooltip="side sets each row's label in a column beside it; above sets it in a band over its row, "
+                            "wrapped to the matrix's width, for labels that are sentences.",
                 ),
-                "title": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "tooltip": "Optional title rendered above the complete comparison matrix.",
-                    },
+                io.Combo.Input(
+                    "resize_filter", optional=True, options=RESIZE_FILTER_NAMES, default="bicubic",
+                    tooltip="bicubic (antialiased) smooths pictures into their cells; nearest keeps each source pixel "
+                            "whole, for texel maps scaled up for inspection.",
                 ),
-            },
-            "optional": {
-                "dataset": (
-                    Input.JSON,
-                    {
-                        "tooltip": "LfDataDataset from LF_WriteJSON. Columns are the horizontal axis, nodes are rows, and the node fills their cells with the ordered images. Omit for one automatic row."
-                    },
-                ),
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-                "captions": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "multiline": True,
-                        "tooltip": "Optional captions, one line per image in order (blank lines leave a cell bare), placed as caption_position says.",
-                    },
-                ),
-                "caption_position": (
-                    CAPTION_POSITIONS,
-                    {
-                        "default": "overlay",
-                        "tooltip": "overlay burns each caption into its picture's upper-left corner; below sets it in a strip under its cell, wrapped, so no caption covers a picture.",
-                    },
-                ),
-                "footer": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "multiline": True,
-                        "tooltip": "Optional note under the complete matrix, wrapped to its width (what the pictures are and are not).",
-                    },
-                ),
-                "row_header_position": (
-                    ROW_HEADER_POSITIONS,
-                    {
-                        "default": "side",
-                        "tooltip": "side sets each row's label in a column beside it; above sets it in a band over its row, wrapped to the matrix's width, for labels that are sentences.",
-                    },
-                ),
-                "resize_filter": (
-                    RESIZE_FILTER_NAMES,
-                    {
-                        "default": "bicubic",
-                        "tooltip": "bicubic (antialiased) smooths pictures into their cells; nearest keeps each source pixel whole, for texel maps scaled up for inspection.",
-                    },
-                ),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Rendered comparison matrix."),
+                JSON.Output(display_name="dataset",
+                            tooltip="LfDataDataset whose cells are the images that compose the matrix."),
+                JSON.Output(display_name="receipt", tooltip="lf.image_grid.receipt.v1 layout receipt."),
+                io.Image.Output(display_name="image_list",
+                                tooltip="Rendered comparison matrix as a one-item image list.", is_output_list=True),
+            ],
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Rendered comparison matrix.",
-        "LfDataDataset whose cells are the images that compose the matrix.",
-        "lf.image_grid.receipt.v1 layout receipt.",
-        "Rendered comparison matrix as a one-item image list.",
-    )
-    OUTPUT_IS_LIST = (False, False, False, True)
-    RETURN_NAMES = ("image", "dataset", "receipt", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.JSON, Input.JSON, Input.IMAGE)
-
-    def on_exec(self, **kwargs: dict) -> dict:
-        raw_images = kwargs.get("image")
+    @classmethod
+    def execute(cls, image, cell_width=512, cell_height=512, gap_px=8, background="black", show_headers=True, title="",
+                dataset=None, captions="", caption_position="overlay", footer="", row_header_position="side",
+                resize_filter="bicubic", **_) -> io.NodeOutput:
         grid, matrix, receipt = compose_image_grid(
-            raw_images,
-            dataset=kwargs.get("dataset"),
-            title=normalize_list_to_value(kwargs.get("title", "")),
-            cell_width=normalize_list_to_value(kwargs.get("cell_width", 512)),
-            cell_height=normalize_list_to_value(kwargs.get("cell_height", 512)),
-            gap_px=normalize_list_to_value(kwargs.get("gap_px", 8)),
-            background=normalize_list_to_value(kwargs.get("background", "black")),
-            show_headers=normalize_list_to_value(kwargs.get("show_headers", True)),
-            caption_position=normalize_list_to_value(
-                kwargs.get("caption_position", "overlay")
-            ),
+            image,
+            dataset=dataset,
+            title=normalize_list_to_value(title),
+            cell_width=normalize_list_to_value(cell_width),
+            cell_height=normalize_list_to_value(cell_height),
+            gap_px=normalize_list_to_value(gap_px),
+            background=normalize_list_to_value(background),
+            show_headers=normalize_list_to_value(show_headers),
+            caption_position=normalize_list_to_value(caption_position),
             captions=parse_captions(
-                normalize_list_to_value(kwargs.get("captions", "")) or "",
-                len(normalize_input_image(raw_images)),
+                normalize_list_to_value(captions) or "",
+                len(normalize_input_image(image)),
             ),
-            footer=normalize_list_to_value(kwargs.get("footer", "")) or "",
-            row_header_position=normalize_list_to_value(
-                kwargs.get("row_header_position", "side")
-            ),
-            resize_filter=normalize_list_to_value(kwargs.get("resize_filter", "bicubic")),
+            footer=normalize_list_to_value(footer) or "",
+            row_header_position=normalize_list_to_value(row_header_position),
+            resize_filter=normalize_list_to_value(resize_filter),
         )
         images = [
             validate_composite_image(candidate, f"image[{index}]")
-            for index, candidate in enumerate(normalize_input_image(raw_images))
+            for index, candidate in enumerate(normalize_input_image(image))
         ]
 
         def resolve_image(image: torch.Tensor, row: int, column: int):
@@ -827,13 +951,9 @@ class LF_ImageGrid:
             "dataset": populated,
             "receipt": receipt,
         }
-        node_id = normalize_list_to_value(kwargs.get("node_id"))
-        safe_send_sync("imagegrid", payload, node_id)
+        ui = show(cls, payload)
         _, image_list = normalize_output_image(grid)
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (grid, populated, receipt, image_list),
-        }
+        return io.NodeOutput(grid, populated, receipt, image_list, ui=ui)
 
 
 # endregion

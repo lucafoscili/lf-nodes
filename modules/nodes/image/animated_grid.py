@@ -20,11 +20,13 @@ import numpy as np
 from PIL import Image
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
 from .image_grid import parse_captions
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.helpers.api import get_resource_url
-from ...utils.helpers.comfy import get_comfy_dir, resolve_filepath, safe_send_sync
+from ...utils.helpers.comfy import get_comfy_dir, resolve_filepath
 from ...utils.helpers.logic import normalize_input_image_batches, normalize_list_to_value
 from ...utils.helpers.torch.image_composite import (
     promote_to_rgba,
@@ -33,6 +35,7 @@ from ...utils.helpers.torch.image_composite import (
     validate_composite_image,
 )
 from ...utils.helpers.ui import create_cached_masonry_node, create_masonry_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 ANIMATED_GRID_RECEIPT_SCHEMA = "lf.animated_grid.receipt.v1"
@@ -138,6 +141,185 @@ def _chip_picture(chip: torch.Tensor) -> Image.Image:
     return Image.fromarray((chip[..., :3].clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).cpu().numpy(), "RGB")
 
 
+def _check_settings(
+    *,
+    fps: Any,
+    pad: str,
+    length: str,
+    placement: str,
+    mp4: bool,
+    columns: Any,
+    cell_width: Any,
+    cell_height: Any,
+    gap_px: Any,
+    stand_height: Any,
+    frame_count: Any,
+) -> None:
+    """Refuse a setting the board cannot honour, by name."""
+    if pad not in PADS:
+        raise ValueError(f"pad must be one of {', '.join(PADS)}, not {pad!r}.")
+    if length not in LENGTHS:
+        raise ValueError(f"length must be one of {', '.join(LENGTHS)}, not {length!r}.")
+    if placement not in PLACEMENTS:
+        raise ValueError(f"placement must be one of {', '.join(PLACEMENTS)}, not {placement!r}.")
+    if isinstance(fps, bool) or not isinstance(fps, (int, float)):
+        raise ValueError(f"fps must be a number, not {fps!r}.")
+    fastest = MAX_MP4_FPS if mp4 else MAX_ANIMATION_FPS
+    if not 1 <= fps <= fastest:
+        raise ValueError(f"fps is 1 to {MAX_MP4_FPS} with an MP4, not {fps:g}." if mp4 else
+                         f"fps is 1 to {MAX_ANIMATION_FPS} (no WebP or GIF frame plays faster; an MP4 plays up to "
+                         f"{MAX_MP4_FPS}), not {fps:g}.")
+    for name, value, low in (("columns", columns, 0), ("cell_width", cell_width, 0), ("cell_height", cell_height, 0),
+                             ("gap_px", gap_px, 0), ("stand_height", stand_height, 8), ("frame_count", frame_count, 0)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < low:
+            raise ValueError(f"{name} must be a whole number from {low}, not {value!r}.")
+    if (cell_width == 0) != (cell_height == 0):
+        raise ValueError("cell_width and cell_height are both 0 (the cell from the frames) or both set, not "
+                         f"{cell_width} x {cell_height}.")
+    if cell_width and not (MIN_CELL <= cell_width <= 4096 and MIN_CELL <= cell_height <= 4096):
+        raise ValueError(f"cell_width and cell_height are {MIN_CELL} to 4096 px, not {cell_width} x {cell_height}.")
+
+
+def _cells(batches: list[torch.Tensor], specs: list[str]) -> list[torch.Tensor]:
+    """Each cell's frames as one batch, an atlas split into them."""
+    cells: list[torch.Tensor] = []
+    for index, (batch, spec) in enumerate(zip(batches, specs)):
+        batch = validate_composite_image(batch, f"image[{index}]")
+        cells.append(split_atlas(batch, spec, index) if spec else batch)
+    return cells
+
+
+def _board_length(lengths: list[int], length: str, frame_count: int) -> int:
+    """The board's number of frames, from its cells' and the length asked."""
+    board_frames = (max(lengths) if length == "longest" else math.lcm(*lengths) if length == "lcm" else frame_count)
+    if length == "frames" and not 1 <= frame_count <= MAX_FRAMES:
+        raise ValueError(f"frame_count is 1 to {MAX_FRAMES} when length is frames, not {frame_count}.")
+    if board_frames > MAX_FRAMES:
+        raise ValueError(f"length {length} is {board_frames} frames ({', '.join(map(str, lengths))} a cell), past "
+                         f"{MAX_FRAMES}: give fewer frames.")
+    return board_frames
+
+
+def _stand(
+    cells: list[torch.Tensor],
+    scales: list[float | None],
+    *,
+    cell_width: int,
+    cell_height: int,
+    stand_height: int,
+) -> tuple[list[torch.Tensor], tuple[int, int]]:
+    """Each cell scaled so that its first frame's figure stands at stand_height, its factor written into
+    ``scales``, and the cell that holds them all."""
+    stood = []
+    for index, frames in enumerate(cells):
+        box = _opaque_box(frames[0])
+        if box is None:
+            raise ValueError(f"cell {index + 1}'s first frame has no opaque pixel to stand at stand_height.")
+        factor = stand_height / (box[3] - box[1])
+        size = (max(1, round(frames.shape[2] * factor)), max(1, round(frames.shape[1] * factor)))
+        stood.append(_resized(frames, *size))
+        scales[index] = factor
+    widest = max(int(frames.shape[2]) for frames in stood)
+    tallest = max(int(frames.shape[1]) for frames in stood)
+    cell = (cell_width, cell_height) if cell_width else (max(MIN_CELL, widest), max(MIN_CELL, tallest))
+    if widest > cell[0] or tallest > cell[1]:
+        raise ValueError(f"stand_height {stand_height} stands a figure {widest} x {tallest} px, past the "
+                         f"{cell[0]} x {cell[1]} cell: give a larger cell or none.")
+    return stood, cell
+
+
+def _fit(
+    cells: list[torch.Tensor], *, cell_width: int, cell_height: int
+) -> tuple[list[torch.Tensor], tuple[int, int]]:
+    """Each cell's frames fitted into the cell, and the cell."""
+    first = (int(cells[0].shape[2]), int(cells[0].shape[1]))
+    cell = (cell_width, cell_height) if cell_width else tuple(
+        max(MIN_CELL, round(side * AUTO_LONGEST / max(first))) for side in first)
+    placed = [_resized(frames, *_fit_size(int(frames.shape[2]), int(frames.shape[1]), cell)) for frames in cells]
+    return placed, cell
+
+
+def _still_board(
+    placed: list[torch.Tensor],
+    chips: list[torch.Tensor | None],
+    title_chip: torch.Tensor | None,
+    *,
+    colour: tuple[int, int, int],
+    size: tuple[int, int],
+    cell: tuple[int, int],
+    column_count: int,
+    gap_px: int,
+    title_height: int,
+    caption_height: int,
+) -> tuple[Image.Image, list[list[int]], list[list[Image.Image]]]:
+    """What stays through the whole board (ground, title, captions), each cell's box and each cell's frames
+    as pictures."""
+    width, height = size
+    still = Image.new("RGB", (width, height), colour)
+    if title_chip is not None:
+        still.paste((0, 0, 0), (0, 0, width, title_height))
+        chip = _chip_picture(title_chip)
+        still.paste(chip, ((width - chip.width) // 2, (title_height - chip.height) // 2))
+    boxes, pictures = [], []
+    for index, frames in enumerate(placed):
+        x = gap_px + (index % column_count) * (cell[0] + gap_px)
+        y = title_height + gap_px + (index // column_count) * (cell[1] + caption_height + gap_px)
+        boxes.append([x, y, x + cell[0], y + cell[1]])
+        if chips[index] is not None:
+            chip = _chip_picture(chips[index])
+            still.paste(chip, (x + (cell[0] - chip.width) // 2, y + cell[1] + (caption_height - chip.height) // 2))
+        pictures.append(_pictures(frames))
+    return still, boxes, pictures
+
+
+def _play(
+    still: Image.Image,
+    boxes: list[list[int]],
+    pictures: list[list[Image.Image]],
+    *,
+    board_frames: int,
+    cell: tuple[int, int],
+    pad: str,
+    placement: str,
+) -> list[Image.Image]:
+    """The board's frames: each cell's picture of that step laid on the still board."""
+    board = []
+    for step in range(board_frames):
+        frame = still.copy()
+        for box, frames in zip(boxes, pictures):
+            picture = frames[step % len(frames) if pad == "loop" else min(step, len(frames) - 1)]
+            down = cell[1] - picture.height if placement == "stand" else (cell[1] - picture.height) // 2
+            frame.paste(picture, (box[0] + (cell[0] - picture.width) // 2, box[1] + down), picture)
+        board.append(frame)
+    return board
+
+
+def _cell_items(
+    cells: list[torch.Tensor],
+    boxes: list[list[int]],
+    scales: list[float | None],
+    *,
+    names: list[str],
+    specs: list[str],
+    board_frames: int,
+    pad: str,
+) -> list[dict]:
+    """The receipt's word on each cell."""
+    items = []
+    for index, (frames, box, scale) in enumerate(zip(cells, boxes, scales)):
+        frame_total = int(frames.shape[0])
+        item = {"index": index, "caption": names[index], "frames": frame_total,
+                "size": [int(frames.shape[2]), int(frames.shape[1])], "box": box,
+                "plays": "loops" if pad == "loop" else "holds", "loops": round(board_frames / frame_total, 4),
+                "wholeLoops": board_frames % frame_total == 0}
+        if specs[index]:
+            item["atlas"] = specs[index]
+        if scale is not None:
+            item["scale"] = round(scale, 5)
+        items.append(item)
+    return items
+
+
 def compose_animated_grid(
     image: Any,
     *,
@@ -162,28 +344,10 @@ def compose_animated_grid(
     if not batches:
         raise ValueError("image must hold at least one cell.")
     count = len(batches)
-    if pad not in PADS:
-        raise ValueError(f"pad must be one of {', '.join(PADS)}, not {pad!r}.")
-    if length not in LENGTHS:
-        raise ValueError(f"length must be one of {', '.join(LENGTHS)}, not {length!r}.")
-    if placement not in PLACEMENTS:
-        raise ValueError(f"placement must be one of {', '.join(PLACEMENTS)}, not {placement!r}.")
-    if isinstance(fps, bool) or not isinstance(fps, (int, float)):
-        raise ValueError(f"fps must be a number, not {fps!r}.")
-    fastest = MAX_MP4_FPS if mp4 else MAX_ANIMATION_FPS
-    if not 1 <= fps <= fastest:
-        raise ValueError(f"fps is 1 to {MAX_MP4_FPS} with an MP4, not {fps:g}." if mp4 else
-                         f"fps is 1 to {MAX_ANIMATION_FPS} (no WebP or GIF frame plays faster; an MP4 plays up to "
-                         f"{MAX_MP4_FPS}), not {fps:g}.")
-    for name, value, low in (("columns", columns, 0), ("cell_width", cell_width, 0), ("cell_height", cell_height, 0),
-                             ("gap_px", gap_px, 0), ("stand_height", stand_height, 8), ("frame_count", frame_count, 0)):
-        if isinstance(value, bool) or not isinstance(value, int) or value < low:
-            raise ValueError(f"{name} must be a whole number from {low}, not {value!r}.")
-    if (cell_width == 0) != (cell_height == 0):
-        raise ValueError("cell_width and cell_height are both 0 (the cell from the frames) or both set, not "
-                         f"{cell_width} x {cell_height}.")
-    if cell_width and not (MIN_CELL <= cell_width <= 4096 and MIN_CELL <= cell_height <= 4096):
-        raise ValueError(f"cell_width and cell_height are {MIN_CELL} to 4096 px, not {cell_width} x {cell_height}.")
+    _check_settings(
+        fps=fps, pad=pad, length=length, placement=placement, mp4=mp4, columns=columns, cell_width=cell_width,
+        cell_height=cell_height, gap_px=gap_px, stand_height=stand_height, frame_count=frame_count,
+    )
     colour = parse_background(background)
     names = parse_captions(captions, count) or [""] * count
     if len(names) != count:
@@ -191,41 +355,16 @@ def compose_animated_grid(
     specs = _lines(atlases, count, "atlases")
     title = str(title).replace("\r", " ").replace("\n", " ").strip()[:_MAX_TITLE_LENGTH]
 
-    cells: list[torch.Tensor] = []
-    for index, (batch, spec) in enumerate(zip(batches, specs)):
-        batch = validate_composite_image(batch, f"image[{index}]")
-        cells.append(split_atlas(batch, spec, index) if spec else batch)
+    cells = _cells(batches, specs)
     lengths = [int(frames.shape[0]) for frames in cells]
-    board_frames = (max(lengths) if length == "longest" else math.lcm(*lengths) if length == "lcm" else frame_count)
-    if length == "frames" and not 1 <= frame_count <= MAX_FRAMES:
-        raise ValueError(f"frame_count is 1 to {MAX_FRAMES} when length is frames, not {frame_count}.")
-    if board_frames > MAX_FRAMES:
-        raise ValueError(f"length {length} is {board_frames} frames ({', '.join(map(str, lengths))} a cell), past "
-                         f"{MAX_FRAMES}: give fewer frames.")
+    board_frames = _board_length(lengths, length, frame_count)
 
     scales: list[float | None] = [None] * count
     if placement == "stand":
-        stood = []
-        for index, frames in enumerate(cells):
-            box = _opaque_box(frames[0])
-            if box is None:
-                raise ValueError(f"cell {index + 1}'s first frame has no opaque pixel to stand at stand_height.")
-            factor = stand_height / (box[3] - box[1])
-            size = (max(1, round(frames.shape[2] * factor)), max(1, round(frames.shape[1] * factor)))
-            stood.append(_resized(frames, *size))
-            scales[index] = factor
-        widest = max(int(frames.shape[2]) for frames in stood)
-        tallest = max(int(frames.shape[1]) for frames in stood)
-        cell = (cell_width, cell_height) if cell_width else (max(MIN_CELL, widest), max(MIN_CELL, tallest))
-        if widest > cell[0] or tallest > cell[1]:
-            raise ValueError(f"stand_height {stand_height} stands a figure {widest} x {tallest} px, past the "
-                             f"{cell[0]} x {cell[1]} cell: give a larger cell or none.")
-        placed = stood
+        placed, cell = _stand(cells, scales, cell_width=cell_width, cell_height=cell_height,
+                              stand_height=stand_height)
     else:
-        first = (int(cells[0].shape[2]), int(cells[0].shape[1]))
-        cell = (cell_width, cell_height) if cell_width else tuple(
-            max(MIN_CELL, round(side * AUTO_LONGEST / max(first))) for side in first)
-        placed = [_resized(frames, *_fit_size(int(frames.shape[2]), int(frames.shape[1]), cell)) for frames in cells]
+        placed, cell = _fit(cells, cell_width=cell_width, cell_height=cell_height)
 
     column_count = min(columns or min(count, 4), count)
     row_count = math.ceil(count / column_count)
@@ -243,43 +382,15 @@ def compose_animated_grid(
                          f"{MAX_BOARD_PIXELS // 1_000_000} million pixels held at once: give fewer frames or a "
                          "smaller cell.")
 
-    still = Image.new("RGB", (width, height), colour)
-    if title_chip is not None:
-        still.paste((0, 0, 0), (0, 0, width, title_height))
-        chip = _chip_picture(title_chip)
-        still.paste(chip, ((width - chip.width) // 2, (title_height - chip.height) // 2))
-    boxes, pictures = [], []
-    for index, frames in enumerate(placed):
-        x = gap_px + (index % column_count) * (cell[0] + gap_px)
-        y = title_height + gap_px + (index // column_count) * (cell[1] + caption_height + gap_px)
-        boxes.append([x, y, x + cell[0], y + cell[1]])
-        if chips[index] is not None:
-            chip = _chip_picture(chips[index])
-            still.paste(chip, (x + (cell[0] - chip.width) // 2, y + cell[1] + (caption_height - chip.height) // 2))
-        pictures.append(_pictures(frames))
+    still, boxes, pictures = _still_board(
+        placed, chips, title_chip, colour=colour, size=(width, height), cell=cell, column_count=column_count,
+        gap_px=gap_px, title_height=title_height, caption_height=caption_height,
+    )
 
-    board = []
-    for step in range(board_frames):
-        frame = still.copy()
-        for box, frames in zip(boxes, pictures):
-            picture = frames[step % len(frames) if pad == "loop" else min(step, len(frames) - 1)]
-            down = cell[1] - picture.height if placement == "stand" else (cell[1] - picture.height) // 2
-            frame.paste(picture, (box[0] + (cell[0] - picture.width) // 2, box[1] + down), picture)
-        board.append(frame)
+    board = _play(still, boxes, pictures, board_frames=board_frames, cell=cell, pad=pad, placement=placement)
 
     frame_ms = round(1000 / fps)
-    items = []
-    for index, (frames, box, scale) in enumerate(zip(cells, boxes, scales)):
-        frame_total = int(frames.shape[0])
-        item = {"index": index, "caption": names[index], "frames": frame_total,
-                "size": [int(frames.shape[2]), int(frames.shape[1])], "box": box,
-                "plays": "loops" if pad == "loop" else "holds", "loops": round(board_frames / frame_total, 4),
-                "wholeLoops": board_frames % frame_total == 0}
-        if specs[index]:
-            item["atlas"] = specs[index]
-        if scale is not None:
-            item["scale"] = round(scale, 5)
-        items.append(item)
+    items = _cell_items(cells, boxes, scales, names=names, specs=specs, board_frames=board_frames, pad=pad)
     receipt = {"schema": ANIMATED_GRID_RECEIPT_SCHEMA, "title": title, "frames": board_frames, "fps": fps,
                "frameMs": frame_ms, "durationMs": frame_ms * board_frames, "pad": pad,
                "length": frame_count if length == "frames" else length, "placement": placement,
@@ -356,159 +467,131 @@ def _save(board: list[Image.Image], receipt: dict, *, prefix: str, formats: dict
 
 
 # region LF_AnimatedGrid
-class LF_AnimatedGrid:
+class LF_AnimatedGrid(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "The cells, one list item each: a batch of frames, or one atlas its atlases line "
-                               "splits into frames.",
-                }),
-                "fps": (Input.FLOAT, {
-                    "default": 12.0, "min": 1.0, "max": float(MAX_MP4_FPS), "step": 1.0,
-                    "tooltip": f"The board's frames a second: up to {MAX_ANIMATION_FPS} for WebP and GIF, "
-                               f"{MAX_MP4_FPS} with an MP4.",
-                }),
-                "pad": (PADS, {
-                    "default": "loop",
-                    "tooltip": "A cell shorter than the board loops on its own, or holds its last frame.",
-                }),
-                "length": (LENGTHS, {
-                    "default": "longest",
-                    "tooltip": "The board's frames: the longest cell's, the cells' least common multiple (every "
-                               "loop whole), or frame_count.",
-                }),
-                "frame_count": (Input.INTEGER, {
-                    "default": 0, "min": 0, "max": MAX_FRAMES,
-                    "tooltip": "The board's frames when length is frames.",
-                }),
-                "columns": (Input.INTEGER, {
-                    "default": 0, "min": 0, "max": 64,
-                    "tooltip": "Cells a row; 0 for up to four.",
-                }),
-                "cell_width": (Input.INTEGER, {
-                    "default": 0, "min": 0, "max": 4096,
-                    "tooltip": "Each cell's width; 0 (with cell_height 0) takes the first frame's shape, 512 px on "
-                               "its longer side, or with stand the widest stood figure.",
-                }),
-                "cell_height": (Input.INTEGER, {
-                    "default": 0, "min": 0, "max": 4096,
-                    "tooltip": "Each cell's height; 0 (with cell_width 0) from the frames.",
-                }),
-                "gap_px": (Input.INTEGER, {
-                    "default": 4, "min": 0, "max": 256,
-                    "tooltip": "Spacing between and around the cells, in pixels.",
-                }),
-                "background": (Input.STRING, {
-                    "default": "#000000",
-                    "tooltip": "The board's ground under transparent pixels and between cells: #rrggbb or r,g,b.",
-                }),
-                "placement": (PLACEMENTS, {
-                    "default": "fit",
-                    "tooltip": "fit scales each frame into its cell, centred; stand scales each cell by the one "
-                               "factor that stands its first frame's opaque height at stand_height, on the cell's "
-                               "floor.",
-                }),
-                "stand_height": (Input.INTEGER, {
-                    "default": 256, "min": 8, "max": 4096,
-                    "tooltip": "The height in pixels each cell's first-frame figure stands at, with stand.",
-                }),
-                "save_webp": (Input.BOOLEAN, {
-                    "default": True,
-                    "tooltip": "Save the board as an animated WebP, every shade of its cells kept.",
-                }),
-                "webp_quality": (Input.INTEGER, {
-                    "default": 90, "min": 1, "max": 100,
-                    "tooltip": "The WebP's quality.",
-                }),
-                "save_gif": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Save a GIF too: 256 colours a frame, for a viewer that plays no WebP.",
-                }),
-                "save_mp4": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": f"Save an H.264 MP4 too, at the board's rate up to {MAX_MP4_FPS} a second.",
-                }),
-                "filename_prefix": (Input.STRING, {
-                    "default": "LF_Nodes/AnimatedGrid",
-                    "tooltip": "Output-relative path and filename prefix; a counter and each format's extension "
-                               "are added.",
-                }),
-            },
-            "optional": {
-                "atlases": (Input.STRING, {
-                    "default": "", "multiline": True,
-                    "tooltip": "One line per cell: COLUMNSxROWS (or 6x4:22 for its first 22 frames) splits that "
-                               "cell's image row-major; a blank line keeps the cell's frames as given.",
-                }),
-                "captions": (Input.STRING, {
-                    "default": "", "multiline": True,
-                    "tooltip": "One caption per cell, in a strip under it; blank lines leave a cell bare.",
-                }),
-                "title": (Input.STRING, {
-                    "default": "",
-                    "tooltip": "Optional title above the board.",
-                }),
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_AnimatedGrid", "Animated grid", CATEGORY,
+            inputs=[
+                io.Image.Input(
+                    "image",
+                    tooltip="The cells, one list item each: a batch of frames, or one atlas its atlases line "
+                            "splits into frames.",
+                ),
+                io.Float.Input(
+                    "fps", default=12.0, min=1.0, max=float(MAX_MP4_FPS), step=1.0,
+                    tooltip=f"The board's frames a second: up to {MAX_ANIMATION_FPS} for WebP and GIF, "
+                            f"{MAX_MP4_FPS} with an MP4.",
+                ),
+                io.Combo.Input("pad", options=PADS, default="loop",
+                               tooltip="A cell shorter than the board loops on its own, or holds its last frame."),
+                io.Combo.Input(
+                    "length", options=LENGTHS, default="longest",
+                    tooltip="The board's frames: the longest cell's, the cells' least common multiple (every "
+                            "loop whole), or frame_count.",
+                ),
+                io.Int.Input("frame_count", default=0, min=0, max=MAX_FRAMES,
+                             tooltip="The board's frames when length is frames."),
+                io.Int.Input("columns", default=0, min=0, max=64, tooltip="Cells a row; 0 for up to four."),
+                io.Int.Input(
+                    "cell_width", default=0, min=0, max=4096,
+                    tooltip="Each cell's width; 0 (with cell_height 0) takes the first frame's shape, 512 px on "
+                            "its longer side, or with stand the widest stood figure.",
+                ),
+                io.Int.Input("cell_height", default=0, min=0, max=4096,
+                             tooltip="Each cell's height; 0 (with cell_width 0) from the frames."),
+                io.Int.Input("gap_px", default=4, min=0, max=256,
+                             tooltip="Spacing between and around the cells, in pixels."),
+                io.String.Input(
+                    "background", default="#000000",
+                    tooltip="The board's ground under transparent pixels and between cells: #rrggbb or r,g,b.",
+                ),
+                io.Combo.Input(
+                    "placement", options=PLACEMENTS, default="fit",
+                    tooltip="fit scales each frame into its cell, centred; stand scales each cell by the one "
+                            "factor that stands its first frame's opaque height at stand_height, on the cell's "
+                            "floor.",
+                ),
+                io.Int.Input("stand_height", default=256, min=8, max=4096,
+                             tooltip="The height in pixels each cell's first-frame figure stands at, with stand."),
+                io.Boolean.Input("save_webp", default=True,
+                                 tooltip="Save the board as an animated WebP, every shade of its cells kept."),
+                io.Int.Input("webp_quality", default=90, min=1, max=100, tooltip="The WebP's quality."),
+                io.Boolean.Input("save_gif", default=False,
+                                 tooltip="Save a GIF too: 256 colours a frame, for a viewer that plays no WebP."),
+                io.Boolean.Input("save_mp4", default=False,
+                                 tooltip=f"Save an H.264 MP4 too, at the board's rate up to {MAX_MP4_FPS} a second."),
+                io.String.Input(
+                    "filename_prefix", default="LF_Nodes/AnimatedGrid",
+                    tooltip="Output-relative path and filename prefix; a counter and each format's extension "
+                            "are added.",
+                ),
+                io.String.Input(
+                    "atlases", optional=True, default="", multiline=True,
+                    tooltip="One line per cell: COLUMNSxROWS (or 6x4:22 for its first 22 frames) splits that "
+                            "cell's image row-major; a blank line keeps the cell's frames as given.",
+                ),
+                io.String.Input("captions", optional=True, default="", multiline=True,
+                                tooltip="One caption per cell, in a strip under it; blank lines leave a cell bare."),
+                io.String.Input("title", optional=True, default="", tooltip="Optional title above the board."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="The board's first frame."),
+                JSON.Output(
+                    display_name="receipt",
+                    tooltip="lf.animated_grid.receipt.v1: the layout, each cell's box and frames, how it plays, and "
+                            "the saved files.",
+                ),
+                io.String.Output(display_name="file_names", tooltip="Ordered output-relative names of the saved files.",
+                                 is_output_list=True),
+            ],
+            description=("Play several frame batches or atlases side by side, each a captioned cell, in step, and save "
+                         "the board as an animated WebP, a GIF or an MP4."),
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = ("Play several frame batches or atlases side by side, each a captioned cell, in step, and save the "
-                   "board as an animated WebP, a GIF or an MP4.")
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, False, True)
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "The board's first frame.",
-        "lf.animated_grid.receipt.v1: the layout, each cell's box and frames, how it plays, and the saved files.",
-        "Ordered output-relative names of the saved files.",
-    )
-    RETURN_NAMES = ("image", "receipt", "file_names")
-    RETURN_TYPES = (Input.IMAGE, Input.JSON, Input.STRING)
-
-    def on_exec(self, **kwargs: dict) -> dict:
-        formats = {"webp": bool(_scalar(kwargs, "save_webp", True)), "gif": bool(_scalar(kwargs, "save_gif", False)),
-                   "mp4": bool(_scalar(kwargs, "save_mp4", False))}
+    @classmethod
+    def execute(cls, image, **settings: Any) -> io.NodeOutput:
+        formats = {"webp": bool(_scalar(settings, "save_webp", True)),
+                   "gif": bool(_scalar(settings, "save_gif", False)),
+                   "mp4": bool(_scalar(settings, "save_mp4", False))}
         if not any(formats.values()):
             raise ValueError("save_webp, save_gif and save_mp4 are all off: the board would be saved nowhere.")
-        quality = _scalar(kwargs, "webp_quality", 90)
+        quality = _scalar(settings, "webp_quality", 90)
         if isinstance(quality, bool) or not isinstance(quality, int) or not 1 <= quality <= 100:
             raise ValueError(f"webp_quality is 1 to 100, not {quality!r}.")
-        prefix = str(_scalar(kwargs, "filename_prefix", "LF_Nodes/AnimatedGrid")).strip()
+        prefix = str(_scalar(settings, "filename_prefix", "LF_Nodes/AnimatedGrid")).strip()
         if not prefix:
             raise ValueError("filename_prefix is required.")
         board, receipt = compose_animated_grid(
-            kwargs.get("image"),
-            atlases=_scalar(kwargs, "atlases", ""),
-            captions=_scalar(kwargs, "captions", ""),
-            title=_scalar(kwargs, "title", ""),
-            fps=_scalar(kwargs, "fps", 12.0),
-            pad=_scalar(kwargs, "pad", "loop"),
-            length=_scalar(kwargs, "length", "longest"),
-            frame_count=_scalar(kwargs, "frame_count", 0),
-            columns=_scalar(kwargs, "columns", 0),
-            cell_width=_scalar(kwargs, "cell_width", 0),
-            cell_height=_scalar(kwargs, "cell_height", 0),
-            gap_px=_scalar(kwargs, "gap_px", 4),
-            background=_scalar(kwargs, "background", "#000000"),
-            placement=_scalar(kwargs, "placement", "fit"),
-            stand_height=_scalar(kwargs, "stand_height", 256),
+            image,
+            atlases=_scalar(settings, "atlases", ""),
+            captions=_scalar(settings, "captions", ""),
+            title=_scalar(settings, "title", ""),
+            fps=_scalar(settings, "fps", 12.0),
+            pad=_scalar(settings, "pad", "loop"),
+            length=_scalar(settings, "length", "longest"),
+            frame_count=_scalar(settings, "frame_count", 0),
+            columns=_scalar(settings, "columns", 0),
+            cell_width=_scalar(settings, "cell_width", 0),
+            cell_height=_scalar(settings, "cell_height", 0),
+            gap_px=_scalar(settings, "gap_px", 4),
+            background=_scalar(settings, "background", "#000000"),
+            placement=_scalar(settings, "placement", "fit"),
+            stand_height=_scalar(settings, "stand_height", 256),
             mp4=formats["mp4"],
         )
         file_names, files = _save(board, receipt, prefix=prefix, formats=formats, quality=quality)
         receipt["files"] = files
         first = torch.from_numpy(np.asarray(board[0], dtype=np.float32) / 255.0).unsqueeze(0)
         shown = files.get("webp") or files.get("gif")
-        node = (create_masonry_node(shown["filename"], get_resource_url(shown["subfolder"], shown["filename"],
+        cell = (create_masonry_node(shown["filename"], get_resource_url(shown["subfolder"], shown["filename"],
                                                                         "output", cache_bust=False), 0)
                 if shown else create_cached_masonry_node(first, index=0, label="Animated grid, first frame"))
-        payload = {"dataset": {"nodes": [node]}, "file_names": file_names, "receipt": receipt}
-        safe_send_sync("animatedgrid", payload, normalize_list_to_value(kwargs.get("node_id")))
-        return {"ui": {"lf_output": [payload]}, "result": (first, receipt, file_names)}
+        payload = {"dataset": {"nodes": [cell]}, "file_names": file_names, "receipt": receipt}
+        return io.NodeOutput(first, receipt, file_names, ui=show(cls, payload))
 
 
 # endregion

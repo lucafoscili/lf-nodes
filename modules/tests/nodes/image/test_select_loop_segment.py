@@ -157,5 +157,5 @@ def test_node_declares_its_contract() -> None:
         "motion_floor",
     }
     assert "analysis_max_edge" in types["optional"]
-    assert module.LF_SelectLoopSegment.RETURN_NAMES == ("image", "receipt", "image_list")
+    assert tuple(module.LF_SelectLoopSegment.RETURN_NAMES) == ("image", "receipt", "image_list")
     assert module.NODE_CLASS_MAPPINGS["LF_SelectLoopSegment"] is module.LF_SelectLoopSegment

@@ -6,11 +6,11 @@ from PIL import Image, ImageDraw, ImageFont
 from typing import List
 
 from comfy import model_management
+from comfy_api.latest import io
 
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
+from ...utils.constants import Input
 from ...utils.filters.unsharp_mask import unsharp_mask_effect
-from ...utils.helpers.comfy import safe_send_sync
 from ...utils.helpers.logic import (
     normalize_input_image,
     normalize_list_to_value,
@@ -21,68 +21,167 @@ from ...utils.helpers.torch.image_composite import resize_composite_image
 from ...utils.helpers.comfy import resolve_filepath
 from ...utils.helpers.conversion import pil_to_tensor, tensor_to_pil
 from ...utils.helpers.ui import ComparePreviewStream, cache_generated_preview
+from ...utils.node import JSON, lf_schema, show, ui_widget
+
+def _effective_scale(height: int, width: int, target_long_edge: int, scale: float) -> float:
+    """The scale that brings the longer side to target_long_edge, never under the model's own."""
+    if target_long_edge > 0 and max(height, width) > 0:
+        target_scale = target_long_edge / max(height, width)
+        return max(scale, target_scale)
+    return scale
+
+
+def _memory_required(
+    upscale_model,
+    images: List[torch.Tensor],
+    *,
+    model_channels: int,
+    tile_count: int,
+    target_long_edge: int,
+    scale: float,
+) -> int:
+    """The bytes a run may need on the device: the model, the largest tile in and out, two canvases at the
+    model's scale, the largest output and a margin."""
+    dtype_bytes = images[0].element_size()
+    output_channels = max(int(img.shape[-1]) for img in images)
+    max_h = max(int(img.shape[1]) for img in images)
+    max_w = max(int(img.shape[2]) for img in images)
+    sample_plan = plan_input_tiles(max_w, max_h, tile_count)
+    max_tile_pixels = max(spec.width * spec.height for spec in sample_plan.tiles)
+    max_input_tile_bytes = max_tile_pixels * model_channels * dtype_bytes
+    max_upscaled_tile_pixels = int(round(max_tile_pixels * (scale ** 2)))
+    max_upscaled_tile_bytes = (
+        max_upscaled_tile_pixels * model_channels * dtype_bytes
+    )
+
+    canvas_h = int(round(max_h * scale))
+    canvas_w = int(round(max_w * scale))
+    canvas_bytes = canvas_h * canvas_w * model_channels * dtype_bytes
+
+    effective_scale = _effective_scale(max_h, max_w, target_long_edge, scale)
+
+    output_h = int(round(max_h * effective_scale))
+    output_w = int(round(max_w * effective_scale))
+    output_bytes = output_h * output_w * output_channels * dtype_bytes
+
+    safety_margin = 64 * 1024 * 1024
+    model_module = getattr(upscale_model, "model", upscale_model)
+    try:
+        model_bytes = model_management.module_size(model_module)
+    except Exception:
+        model_bytes = 0
+
+    memory_required = (
+        model_bytes
+        + max_input_tile_bytes
+        + max_upscaled_tile_bytes
+        + (canvas_bytes * 2)
+        + output_bytes
+        + safety_margin
+    )
+    return memory_required
+
+
+def _upscale_tile(upscale_model, patch_chw: torch.Tensor, device: torch.device) -> torch.Tensor:
+    """One patch through the model, its answer brought to 0..1: once more in float32 where it is no number, the
+    patch itself where it still is none."""
+    with torch.autocast(device.type, enabled=device.type == "cuda"):
+        upscaled = upscale_model(patch_chw)
+
+    if torch.isnan(upscaled).any() or torch.isinf(upscaled).any():
+        patch_fp32 = patch_chw.to(dtype=torch.float32)
+        with torch.autocast(device.type, enabled=False):
+            upscaled_retry = upscale_model(patch_fp32)
+
+        if torch.isnan(upscaled_retry).any() or torch.isinf(upscaled_retry).any():
+            upscaled = patch_fp32
+        else:
+            upscaled = upscaled_retry
+
+    upscaled = torch.nan_to_num(upscaled, nan=0.0, posinf=1.0, neginf=0.0)
+    if torch.is_floating_point(upscaled):
+        min_val = float(upscaled.amin().item())
+        max_val = float(upscaled.amax().item())
+
+        is_bipolar = min_val < -0.01 and max_val <= 1.05
+        is_near_zero = max_val <= 0.01
+
+        if is_bipolar:
+            upscaled = (upscaled + 1.0) * 0.5
+        elif is_near_zero and min_val < 0.0:
+            upscaled = torch.sigmoid(upscaled)
+
+    upscaled = upscaled.clamp(0.0, 1.0)
+    return upscaled
+
+
+def _sharpen(blended: torch.Tensor, sharpen_amount: float) -> torch.Tensor:
+    """An unsharp mask over each sample, on the CPU, handed back where it came from."""
+    sharpened_samples: List[torch.Tensor] = []
+    original_device = blended.device
+    original_dtype = blended.dtype
+    blended_cpu = blended.detach().to(torch.float32).cpu()
+
+    for sample in blended_cpu:
+        sample_batch = sample.unsqueeze(0)
+        sharpened = unsharp_mask_effect(
+            sample_batch,
+            amount=sharpen_amount,
+            radius=5,
+            sigma=1.0,
+            threshold=0.0,
+        )
+
+        if sharpened.dim() == 3:
+            sharpened = sharpened.unsqueeze(0)
+        sharpened_samples.append(sharpened)
+
+    if sharpened_samples:
+        blended = torch.cat(sharpened_samples, dim=0).to(
+            device=original_device,
+            dtype=original_dtype,
+        )
+    return blended
+
 
 # region LF_TiledSuperRes
-class LF_TiledSuperRes:
+class LF_TiledSuperRes(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Image or image list to upscale."
-                }),
-                "upscale_model": (Input.UPSCALE_MODEL, {
-                    "tooltip": "Preloaded spandrel upscaling model."
-                }),
-                "target_long_edge": (Input.INTEGER, {
-                    "default": 2048,
-                    "max": 16384,
-                    "min": 0,
-                    "step": 64,
-                    "tooltip": "Desired longest edge after upscaling. Set 0 to use the model's native scale.",
-                }),
-                "tile_count": (Input.INTEGER, {
-                    "default": 4,
-                    "min": 1,
-                    "max": 32,
-                    "tooltip": "Approximate number of tiles to process. Collapses to a single tile when the whole image fits in memory.",
-                }),
-                "sharpen": (Input.FLOAT, {
-                    "default": 0.0,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.05,
-                    "tooltip": "Optional unsharp-mask amount applied after blending.",
-                }),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {}
-                }),
-            },
-            "hidden": {
-                "node_id": "UNIQUE_ID",
-            },
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_TiledSuperRes", "Tiled Super Resolution", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Image or image list to upscale."),
+                io.UpscaleModel.Input("upscale_model", tooltip="Preloaded spandrel upscaling model."),
+                io.Int.Input(
+                    "target_long_edge", default=2048, max=16384, min=0, step=64,
+                    tooltip="Desired longest edge after upscaling. Set 0 to use the model's native scale.",
+                ),
+                io.Int.Input(
+                    "tile_count", default=4, min=1, max=32,
+                    tooltip="Approximate number of tiles to process. Collapses to a single tile when the whole image "
+                            "fits in memory.",
+                ),
+                io.Float.Input("sharpen", default=0.0, min=0.0, max=1.0, step=0.05,
+                               tooltip="Optional unsharp-mask amount applied after blending."),
+                ui_widget(Input.LF_COMPARE),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image", tooltip="Upscaled image tensor."),
+                io.Image.Output(display_name="image_list", tooltip="List of upscaled image tensors.",
+                                is_output_list=True),
+                JSON.Output(display_name="stats", tooltip="Statistics about the upscaling process."),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False)
-    OUTPUT_TOOLTIPS = (
-        "Upscaled image tensor.",
-        "List of upscaled image tensors.",
-        "Statistics about the upscaling process."
-    )
-    RETURN_NAMES = ("image", "image_list", "stats")
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON)
-
-    def on_exec(self, **kwargs: dict):
-        images = normalize_input_image(kwargs.get("image"))
-        upscale_model = normalize_list_to_value(kwargs.get("upscale_model"))
-        target_long_edge = int(normalize_list_to_value(kwargs.get("target_long_edge")))
-        tile_count = int(normalize_list_to_value(kwargs.get("tile_count")))
-        sharpen_amount = float(normalize_list_to_value(kwargs.get("sharpen")))
+    @classmethod
+    def execute(cls, image, upscale_model, target_long_edge, tile_count, sharpen, **_) -> io.NodeOutput:
+        images = normalize_input_image(image)
+        upscale_model = normalize_list_to_value(upscale_model)
+        target_long_edge = int(normalize_list_to_value(target_long_edge))
+        tile_count = int(normalize_list_to_value(tile_count))
+        sharpen_amount = float(normalize_list_to_value(sharpen))
 
         if upscale_model is None:
             raise RuntimeError("Upscale model is required.")
@@ -97,48 +196,15 @@ class LF_TiledSuperRes:
 
         device = model_management.get_torch_device()
 
-        dtype_bytes = images[0].element_size()
-        model_channels = 3
-        output_channels = max(int(img.shape[-1]) for img in images)
-        max_h = max(int(img.shape[1]) for img in images)
-        max_w = max(int(img.shape[2]) for img in images)
-        sample_plan = plan_input_tiles(max_w, max_h, tile_count)
-        max_tile_pixels = max(spec.width * spec.height for spec in sample_plan.tiles)
-        max_input_tile_bytes = max_tile_pixels * model_channels * dtype_bytes
         scale = float(getattr(upscale_model, "scale", 1.0))
-        max_upscaled_tile_pixels = int(round(max_tile_pixels * (scale ** 2)))
-        max_upscaled_tile_bytes = (
-            max_upscaled_tile_pixels * model_channels * dtype_bytes
-        )
-
-        canvas_h = int(round(max_h * scale))
-        canvas_w = int(round(max_w * scale))
-        canvas_bytes = canvas_h * canvas_w * model_channels * dtype_bytes
-
-        if target_long_edge > 0 and max(max_h, max_w) > 0:
-            target_scale = target_long_edge / max(max_h, max_w)
-            effective_scale = max(scale, target_scale)
-        else:
-            effective_scale = scale
-
-        output_h = int(round(max_h * effective_scale))
-        output_w = int(round(max_w * effective_scale))
-        output_bytes = output_h * output_w * output_channels * dtype_bytes
-
-        safety_margin = 64 * 1024 * 1024
-        model_module = getattr(upscale_model, "model", upscale_model)
-        try:
-            model_bytes = model_management.module_size(model_module)
-        except Exception:
-            model_bytes = 0
-
-        memory_required = (
-            model_bytes
-            + max_input_tile_bytes
-            + max_upscaled_tile_bytes
-            + (canvas_bytes * 2)
-            + output_bytes
-            + safety_margin
+        model_channels = 3
+        memory_required = _memory_required(
+            upscale_model,
+            images,
+            model_channels=model_channels,
+            tile_count=tile_count,
+            target_long_edge=target_long_edge,
+            scale=scale,
         )
 
         if model_management.get_free_memory(device) < memory_required:
@@ -150,7 +216,7 @@ class LF_TiledSuperRes:
         upscaled_images: List[torch.Tensor] = []
         stats_rows: List[dict] = []
         compare_nodes: List[dict] = []
-        node_id = kwargs.get("node_id")
+        node_id = cls.hidden.unique_id
         dataset = {"nodes": compare_nodes}
 
         for index, image in enumerate(images):
@@ -160,11 +226,7 @@ class LF_TiledSuperRes:
             source_has_alpha = image.shape[-1] == 4
             plan = plan_input_tiles(w, h, tile_count)
 
-            if target_long_edge > 0 and max(h, w) > 0:
-                target_scale_image = target_long_edge / max(h, w)
-                effective_scale_image = max(scale, target_scale_image)
-            else:
-                effective_scale_image = scale
+            effective_scale_image = _effective_scale(h, w, target_long_edge, scale)
 
             target_h = max(1, int(round(h * effective_scale_image)))
             target_w = max(1, int(round(w * effective_scale_image)))
@@ -195,38 +257,12 @@ class LF_TiledSuperRes:
                 patch = rgb_image[:, spec.y0:spec.y1, spec.x0:spec.x1, :]
                 patch_chw = patch.permute(0, 3, 1, 2).to(device)
 
-                with torch.autocast(device.type, enabled=device.type == "cuda"):
-                    upscaled = upscale_model(patch_chw)
-
-                if torch.isnan(upscaled).any() or torch.isinf(upscaled).any():
-                    patch_fp32 = patch_chw.to(dtype=torch.float32)
-                    with torch.autocast(device.type, enabled=False):
-                        upscaled_retry = upscale_model(patch_fp32)
-
-                    if torch.isnan(upscaled_retry).any() or torch.isinf(upscaled_retry).any():
-                        upscaled = patch_fp32
-                    else:
-                        upscaled = upscaled_retry
-
-                upscaled = torch.nan_to_num(upscaled, nan=0.0, posinf=1.0, neginf=0.0)
-                if torch.is_floating_point(upscaled):
-                    min_val = float(upscaled.amin().item())
-                    max_val = float(upscaled.amax().item())
-
-                    is_bipolar = min_val < -0.01 and max_val <= 1.05
-                    is_near_zero = max_val <= 0.01
-
-                    if is_bipolar:
-                        upscaled = (upscaled + 1.0) * 0.5
-                    elif is_near_zero and min_val < 0.0:
-                        upscaled = torch.sigmoid(upscaled)
-
-                upscaled = upscaled.clamp(0.0, 1.0)
+                upscaled = _upscale_tile(upscale_model, patch_chw, device)
                 tile = upscaled.permute(0, 2, 3, 1).detach().to(device=device, dtype=canvas.dtype)
 
-                self._accumulate_tile(canvas, weights, tile, spec, scale)
+                cls._accumulate_tile(canvas, weights, tile, spec, scale)
 
-                preview_tensor = self._compose_from_accumulator(canvas, weights)
+                preview_tensor = cls._compose_from_accumulator(canvas, weights)
                 preview_url = preview_stream.save_preview(
                     preview_tensor,
                     target_size=(target_h, target_w),
@@ -234,7 +270,7 @@ class LF_TiledSuperRes:
                 preview_stream.update_compare(preview_url)
                 preview_stream.emit()
 
-            blended = self._compose_from_accumulator(canvas, weights)
+            blended = cls._compose_from_accumulator(canvas, weights)
             blended = torch.nan_to_num(blended, nan=0.0, posinf=1.0, neginf=0.0)
 
             if blended.shape[1] != target_h or blended.shape[2] != target_w:
@@ -247,30 +283,7 @@ class LF_TiledSuperRes:
                 ).permute(0, 2, 3, 1)
 
             if sharpen_amount > 0:
-                sharpened_samples: List[torch.Tensor] = []
-                original_device = blended.device
-                original_dtype = blended.dtype
-                blended_cpu = blended.detach().to(torch.float32).cpu()
-
-                for sample in blended_cpu:
-                    sample_batch = sample.unsqueeze(0)
-                    sharpened = unsharp_mask_effect(
-                        sample_batch,
-                        amount=sharpen_amount,
-                        radius=5,
-                        sigma=1.0,
-                        threshold=0.0,
-                    )
-
-                    if sharpened.dim() == 3:
-                        sharpened = sharpened.unsqueeze(0)
-                    sharpened_samples.append(sharpened)
-
-                if sharpened_samples:
-                    blended = torch.cat(sharpened_samples, dim=0).to(
-                        device=original_device,
-                        dtype=original_dtype,
-                    )
+                blended = _sharpen(blended, sharpen_amount)
 
             if source_has_alpha:
                 resized_source = resize_composite_image(
@@ -292,7 +305,7 @@ class LF_TiledSuperRes:
                 target_size=(target_h, target_w),
             )
 
-            clean_url, debug_url = self._save_compare_images(
+            clean_url, debug_url = cls._save_compare_images(
                 blended_cpu,
                 plan,
                 base_width=w,
@@ -324,12 +337,7 @@ class LF_TiledSuperRes:
         batch_list, image_list = normalize_output_image(upscaled_images)
 
         payload = {"dataset": dataset}
-        safe_send_sync("tiledsuperres", payload, node_id)
-
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (batch_list[0], image_list, {"runs": stats_rows}),
-        }
+        return io.NodeOutput(batch_list[0], image_list, {"runs": stats_rows}, ui=show(cls, payload))
 
     @staticmethod
     def _compose_from_accumulator(canvas: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
@@ -411,8 +419,9 @@ class LF_TiledSuperRes:
         canvas[..., y0:y1, x0:x1, :] += tile * mask
         weights[..., y0:y1, x0:x1, :] += mask
 
+    @classmethod
     def _save_compare_images(
-        self,
+        cls,
         image: torch.Tensor,
         plan: TilePlan,
         *,
@@ -433,7 +442,7 @@ class LF_TiledSuperRes:
         """
         image = torch.nan_to_num(image, nan=0.0, posinf=1.0, neginf=0.0)
         clean_pil = tensor_to_pil(image)
-        debug_image = self._render_tile_overlay(
+        debug_image = cls._render_tile_overlay(
             clean_pil.copy(),
             plan,
             base_width=base_width,

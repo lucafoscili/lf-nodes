@@ -10,6 +10,7 @@ from PIL import Image
 import torch
 
 from modules.nodes.image import animated_grid
+from modules.tests.run_node import run_node
 from modules.tests.titanic_specimen import assert_named_values, case as manifest_case, generator, single, widgets
 
 GRID = generator("animated_grid")
@@ -35,7 +36,6 @@ def test_specimen_settings_produce_the_case_expectations(monkeypatch, tmp_path):
     case = manifest_case("cpu.animated-grid")
     assert case == GRID.CASE
     monkeypatch.setattr(animated_grid, "get_comfy_dir", lambda _kind: str(tmp_path))
-    monkeypatch.setattr(animated_grid, "safe_send_sync", lambda *_args: None)
 
     def resolve(*, filename_prefix, base_output_path, extension, **_):
         folder = Path(base_output_path) / Path(filename_prefix).parent
@@ -45,7 +45,7 @@ def test_specimen_settings_produce_the_case_expectations(monkeypatch, tmp_path):
 
     monkeypatch.setattr(animated_grid, "resolve_filepath", resolve)
     cells = [composited(723, 724, 725), empty(726)]
-    outputs = {"728": animated_grid.LF_AnimatedGrid().on_exec(image=cells, **widgets(728))}
+    outputs = {"728": run_node(animated_grid.LF_AnimatedGrid, image=cells, **widgets(728))}
     _, receipt, file_names = outputs["728"]["result"]
     assert [cell["frames"] for cell in receipt["cells"]] == [2, 1]
     assert [cell["caption"] for cell in receipt["cells"]] == ["atlas", "still"]

@@ -69,5 +69,5 @@ def test_invalid_controls_are_refused(kwargs: dict) -> None:
 def test_node_declares_its_contract() -> None:
     types = module.LF_IsoDiamondTiles.INPUT_TYPES()
     assert set(types["required"]) == {"image", "tile_width", "tile_height", "variants", "seed", "texture_scale"}
-    assert module.LF_IsoDiamondTiles.RETURN_NAMES == ("tiles", "atlas", "receipt", "tile_list")
+    assert tuple(module.LF_IsoDiamondTiles.RETURN_NAMES) == ("tiles", "atlas", "receipt", "tile_list")
     assert module.NODE_CLASS_MAPPINGS["LF_IsoDiamondTiles"] is module.LF_IsoDiamondTiles

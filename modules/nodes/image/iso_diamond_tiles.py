@@ -6,11 +6,13 @@ from typing import Any
 import torch
 from torch.nn import functional
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value, normalize_output_image
-from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ...utils.helpers.ui import create_cached_masonry_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 ISO_DIAMOND_RECEIPT_SCHEMA = "lf.iso_diamond_tiles.receipt.v1"
@@ -110,71 +112,39 @@ def render_iso_diamond_tiles(
     return stacked, atlas, receipt
 
 
-class LF_IsoDiamondTiles:
+class LF_IsoDiamondTiles(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {"tooltip": "One seamless top-down texture; only the first image is used."},
-                ),
-                "tile_width": (
-                    Input.INTEGER,
-                    {"default": 128, "min": 8, "max": _MAX_TILE_EDGE, "step": 2, "tooltip": "Diamond tile width in pixels."},
-                ),
-                "tile_height": (
-                    Input.INTEGER,
-                    {"default": 64, "min": 4, "max": _MAX_TILE_EDGE, "step": 2, "tooltip": "Diamond tile height in pixels (half the width for 2:1)."},
-                ),
-                "variants": (
-                    Input.INTEGER,
-                    {"default": 4, "min": 1, "max": _MAX_VARIANTS, "step": 1, "tooltip": "How many differently offset diamonds to cut."},
-                ),
-                "seed": (
-                    Input.INTEGER,
-                    {"default": 42, "min": 0, "max": 2**31 - 1, "step": 1, "tooltip": "Seed for the variant offsets."},
-                ),
-                "texture_scale": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.5,
-                        "min": 0.05,
-                        "max": 4.0,
-                        "step": 0.05,
-                        "tooltip": "Fraction of the texture one diamond spans along its diagonal.",
-                    },
-                ),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_IsoDiamondTiles", "Iso diamond tiles", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="One seamless top-down texture; only the first image is used."),
+                io.Int.Input("tile_width", default=128, min=8, max=_MAX_TILE_EDGE, step=2,
+                             tooltip="Diamond tile width in pixels."),
+                io.Int.Input("tile_height", default=64, min=4, max=_MAX_TILE_EDGE, step=2,
+                             tooltip="Diamond tile height in pixels (half the width for 2:1)."),
+                io.Int.Input("variants", default=4, min=1, max=_MAX_VARIANTS, step=1,
+                             tooltip="How many differently offset diamonds to cut."),
+                io.Int.Input("seed", default=42, min=0, max=2**31 - 1, step=1,
+                             tooltip="Seed for the variant offsets."),
+                io.Float.Input("texture_scale", default=0.5, min=0.05, max=4.0, step=0.05,
+                               tooltip="Fraction of the texture one diamond spans along its diagonal."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="tiles",
+                                tooltip="RGBA diamond tiles, one per variant, at the requested tile size."),
+                io.Image.Output(display_name="atlas", tooltip="All variants side by side in one RGBA atlas row."),
+                JSON.Output(display_name="receipt",
+                            tooltip="Receipt with tile geometry, variant offsets and atlas size."),
+                io.Image.Output(display_name="tile_list", tooltip="The same tiles as an authoritative list.",
+                                is_output_list=True),
+            ],
+            description="Cut isometric diamond tiles from a seamless top-down texture.",
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = "Cut isometric diamond tiles from a seamless top-down texture."
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, False, True)
-    RETURN_NAMES = ("tiles", "atlas", "receipt", "tile_list")
-    OUTPUT_TOOLTIPS = (
-        "RGBA diamond tiles, one per variant, at the requested tile size.",
-        "All variants side by side in one RGBA atlas row.",
-        "Receipt with tile geometry, variant offsets and atlas size.",
-        "The same tiles as an authoritative list.",
-    )
-    RETURN_TYPES = (Input.IMAGE, Input.IMAGE, Input.JSON, Input.IMAGE)
-
-    def on_exec(
-        self,
-        image: torch.Tensor,
-        tile_width: int,
-        tile_height: int,
-        variants: int,
-        seed: int,
-        texture_scale: float,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
+    @classmethod
+    def execute(cls, image, tile_width, tile_height, variants, seed, texture_scale, **_) -> io.NodeOutput:
         tiles, atlas, receipt = render_iso_diamond_tiles(
             image,
             tile_width=normalize_list_to_value(tile_width),
@@ -183,16 +153,11 @@ class LF_IsoDiamondTiles:
             seed=normalize_list_to_value(seed),
             texture_scale=normalize_list_to_value(texture_scale),
         )
-        nodes: list[dict[str, Any]] = []
-        for index in range(min(int(tiles.shape[0]), 16)):
-            preview = cache_generated_preview(tiles[index].unsqueeze(0))
-            node = create_masonry_node(f"Tile {index}", preview.url, index)
-            node["cells"]["lfImage"]["htmlProps"]["title"] = f"Tile {index}"
-            nodes.append(node)
-        payload = {"dataset": {"nodes": nodes}, "receipt": receipt}
-        safe_send_sync("isodiamondtiles", payload, normalize_list_to_value(kwargs.get("node_id")))
+        cells = [create_cached_masonry_node(tiles[index].unsqueeze(0), index=index, label=f"Tile {index}")
+                 for index in range(min(int(tiles.shape[0]), 16))]
+        payload = {"dataset": {"nodes": cells}, "receipt": receipt}
         _, tile_list = normalize_output_image(tiles)
-        return {"ui": {"lf_output": [payload]}, "result": (tiles, atlas, receipt, tile_list)}
+        return io.NodeOutput(tiles, atlas, receipt, tile_list, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {

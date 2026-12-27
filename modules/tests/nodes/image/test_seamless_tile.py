@@ -65,5 +65,5 @@ def test_tiny_or_malformed_images_are_refused() -> None:
 def test_node_declares_its_contract() -> None:
     types = module.LF_SeamlessTile.INPUT_TYPES()
     assert set(types["required"]) == {"image", "blend_fraction"}
-    assert module.LF_SeamlessTile.RETURN_NAMES == ("image", "receipt", "image_list")
+    assert tuple(module.LF_SeamlessTile.RETURN_NAMES) == ("image", "receipt", "image_list")
     assert module.NODE_CLASS_MAPPINGS["LF_SeamlessTile"] is module.LF_SeamlessTile

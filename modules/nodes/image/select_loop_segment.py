@@ -6,16 +6,17 @@ from typing import Any
 import torch
 from torch.nn import functional
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.helpers.logic import normalize_list_to_value, normalize_output_image
-from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ._frames import show_frames
 from .periodic_image_batch_sampler import periodic_sample_indices
+from ...utils.constants import Input
+from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import JSON, lf_schema, ui_widget
 
 
 LOOP_SEGMENT_RECEIPT_SCHEMA = "lf.select_loop_segment.receipt.v1"
-_MAX_PREVIEWS = 64
 _TOP_CANDIDATES = 5
 _DEFAULT_ANALYSIS_MAX_EDGE = 96
 
@@ -190,130 +191,62 @@ def select_loop_segment(
     return sampled, receipt
 
 
-def _preview_indices(count: int) -> list[int]:
-    if count <= _MAX_PREVIEWS:
-        return list(range(count))
-    return [round(index * (count - 1) / (_MAX_PREVIEWS - 1)) for index in range(_MAX_PREVIEWS)]
-
-
-class LF_SelectLoopSegment:
+class LF_SelectLoopSegment(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {
-                        "tooltip": (
-                            "Ordered frames of one shot (for example a decoded video). The "
-                            "best self-closing segment is chosen and resampled to target_count "
-                            "frames, excluding the final endpoint so the loop closes."
-                        )
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SelectLoopSegment", "Select loop segment", CATEGORY,
+            inputs=[
+                io.Image.Input(
+                    "image",
+                    tooltip=(
+                        "Ordered frames of one shot (for example a decoded video). The "
+                        "best self-closing segment is chosen and resampled to target_count "
+                        "frames, excluding the final endpoint so the loop closes."
+                    ),
                 ),
-                "source_fps": (
-                    Input.FLOAT,
-                    {
-                        "default": 24.0,
-                        "min": 0.01,
-                        "max": 1000.0,
-                        "step": 0.01,
-                        "tooltip": "Frame rate of the source frames; derives cycle seconds.",
-                    },
+                io.Float.Input("source_fps", default=24.0, min=0.01, max=1000.0, step=0.01,
+                               tooltip="Frame rate of the source frames; derives cycle seconds."),
+                io.Int.Input(
+                    "target_count", default=24, min=0, max=4096, step=1,
+                    tooltip=(
+                        "Frames in the output loop. Periods shorter than this are ignored. "
+                        "0 keeps every source frame of the chosen cycle, at the source's own rate."
+                    ),
                 ),
-                "target_count": (
-                    Input.INTEGER,
-                    {
-                        "default": 24,
-                        "min": 0,
-                        "max": 4096,
-                        "step": 1,
-                        "tooltip": (
-                            "Frames in the output loop. Periods shorter than this are ignored. "
-                            "0 keeps every source frame of the chosen cycle, at the source's own rate."
-                        ),
-                    },
+                io.Int.Input("min_period_frames", default=12, min=2, max=4096, step=1,
+                             tooltip="Shortest cycle to consider, in source frames."),
+                io.Int.Input("max_period_frames", default=96, min=2, max=4096, step=1,
+                             tooltip="Longest cycle to consider, in source frames (clamped to the shot)."),
+                io.Float.Input(
+                    "motion_floor", default=0.6, min=0.0, max=4.0, step=0.05,
+                    tooltip=(
+                        "Minimum mean inter-frame motion inside a candidate, as a "
+                        "multiple of the shot's median step. Keeps frozen stretches from winning."
+                    ),
                 ),
-                "min_period_frames": (
-                    Input.INTEGER,
-                    {
-                        "default": 12,
-                        "min": 2,
-                        "max": 4096,
-                        "step": 1,
-                        "tooltip": "Shortest cycle to consider, in source frames.",
-                    },
-                ),
-                "max_period_frames": (
-                    Input.INTEGER,
-                    {
-                        "default": 96,
-                        "min": 2,
-                        "max": 4096,
-                        "step": 1,
-                        "tooltip": "Longest cycle to consider, in source frames (clamped to the shot).",
-                    },
-                ),
-                "motion_floor": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.6,
-                        "min": 0.0,
-                        "max": 4.0,
-                        "step": 0.05,
-                        "tooltip": (
-                            "Minimum mean inter-frame motion inside a candidate, as a "
-                            "multiple of the shot's median step. Keeps frozen stretches from winning."
-                        ),
-                    },
-                ),
-            },
-            "optional": {
-                "analysis_max_edge": (
-                    Input.INTEGER,
-                    {
-                        "default": _DEFAULT_ANALYSIS_MAX_EDGE,
-                        "min": 8,
-                        "max": 1024,
-                        "step": 1,
-                        "tooltip": "Longest edge of the grey analysis copies.",
-                    },
-                ),
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
-
-    CATEGORY = CATEGORY
-    DESCRIPTION = (
-        "Pick the best self-closing loop out of a shot by seam versus motion, then "
-        "resample it to a fixed frame count for a sprite atlas, or keep every frame of it."
-    )
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, True)
-    RETURN_NAMES = ("image", "receipt", "image_list")
-    OUTPUT_TOOLTIPS = (
-        "Sampled loop frames as one batch, in playback order; pixels are unchanged.",
-        "Loop-selection receipt: chosen start/period, seam and motion scores, sampled indices.",
-        "The same sampled frames as an authoritative list.",
-    )
-    RETURN_TYPES = (Input.IMAGE, Input.JSON, Input.IMAGE)
-
-    def on_exec(
-        self,
-        image: torch.Tensor,
-        source_fps: float,
-        target_count: int,
-        min_period_frames: int,
-        max_period_frames: int,
-        motion_floor: float,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
-        analysis_max_edge = (
-            normalize_list_to_value(kwargs["analysis_max_edge"])
-            if "analysis_max_edge" in kwargs
-            else _DEFAULT_ANALYSIS_MAX_EDGE
+                io.Int.Input("analysis_max_edge", optional=True, default=_DEFAULT_ANALYSIS_MAX_EDGE, min=8, max=1024,
+                             step=1, tooltip="Longest edge of the grey analysis copies."),
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image",
+                                tooltip="Sampled loop frames as one batch, in playback order; pixels are unchanged."),
+                JSON.Output(display_name="receipt",
+                            tooltip="Loop-selection receipt: chosen start/period, seam and motion scores, "
+                                    "sampled indices."),
+                io.Image.Output(display_name="image_list", tooltip="The same sampled frames as an authoritative list.",
+                                is_output_list=True),
+            ],
+            description=(
+                "Pick the best self-closing loop out of a shot by seam versus motion, then "
+                "resample it to a fixed frame count for a sprite atlas, or keep every frame of it."
+            ),
         )
+
+    @classmethod
+    def execute(cls, image, source_fps, target_count, min_period_frames, max_period_frames, motion_floor,
+                analysis_max_edge=_DEFAULT_ANALYSIS_MAX_EDGE, **_) -> io.NodeOutput:
         sampled, receipt = select_loop_segment(
             image,
             source_fps=normalize_list_to_value(source_fps),
@@ -321,43 +254,10 @@ class LF_SelectLoopSegment:
             min_period_frames=normalize_list_to_value(min_period_frames),
             max_period_frames=normalize_list_to_value(max_period_frames),
             motion_floor=normalize_list_to_value(motion_floor),
-            analysis_max_edge=analysis_max_edge,
+            analysis_max_edge=normalize_list_to_value(analysis_max_edge),
         )
-
-        displayed_indices = _preview_indices(int(sampled.shape[0]))
-        nodes: list[dict[str, Any]] = []
-        dataset = {"nodes": nodes}
-        for masonry_index, output_frame_index in enumerate(displayed_indices):
-            frame = sampled[output_frame_index].unsqueeze(0)
-            preview = cache_generated_preview(frame)
-            node = create_masonry_node(
-                f"Loop frame {output_frame_index}",
-                preview.url,
-                masonry_index,
-            )
-            node["cells"]["lfImage"]["htmlProps"]["title"] = f"Loop frame {output_frame_index}"
-            nodes.append(node)
-
-        payload = {
-            "dataset": dataset,
-            "receipt": receipt,
-            "preview": {
-                "displayedOutputFrameIndices": displayed_indices,
-                "displayedFrameCount": len(displayed_indices),
-                "totalOutputFrameCount": int(sampled.shape[0]),
-                "truncated": len(displayed_indices) < int(sampled.shape[0]),
-            },
-        }
-        safe_send_sync(
-            "selectloopsegment",
-            payload,
-            normalize_list_to_value(kwargs.get("node_id")),
-        )
-        _, image_list = normalize_output_image(sampled)
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (sampled, receipt, image_list),
-        }
+        return show_frames(cls, sampled, receipt, label="Loop frame",
+                           indices_key="displayedOutputFrameIndices", total_key="totalOutputFrameCount")
 
 
 NODE_CLASS_MAPPINGS = {

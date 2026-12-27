@@ -7,6 +7,8 @@ import pytest
 import torch
 
 from modules.nodes.image import image_grid as image_grid_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 
 
 def _solid(
@@ -262,8 +264,8 @@ def test_output_safety_limit_is_checked_before_allocation(
 def test_node_populates_lf_dataset_cells_and_publishes_masonry_history(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
+    heard,
 ) -> None:
-    node = image_grid_module.LF_ImageGrid()
     saved_paths = []
 
     def cache_generated_preview(image):
@@ -275,16 +277,10 @@ def test_node_populates_lf_dataset_cells_and_publishes_masonry_history(
             url=f"/view?filename={path.name}&type=input&subfolder=preview",
         )
 
-    sent = []
     monkeypatch.setattr(
         image_grid_module,
         "cache_generated_preview",
         cache_generated_preview,
-    )
-    monkeypatch.setattr(
-        image_grid_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
     )
     matrix = _matrix_2x2()
     matrix["nodes"][0]["cells"] = {
@@ -292,7 +288,8 @@ def test_node_populates_lf_dataset_cells_and_publishes_masonry_history(
         "low": {"htmlProps": {"title": "Pinned cell title"}},
     }
 
-    response = node.on_exec(
+    response = run_node(
+        image_grid_module.LF_ImageGrid,
         image=[_solid(32, 32, (0.2, 0.4, 0.6), batch=4)],
         dataset=[matrix],
         cell_width=[32],
@@ -301,7 +298,7 @@ def test_node_populates_lf_dataset_cells_and_publishes_masonry_history(
         background=["black"],
         show_headers=[False],
         title=[""],
-        node_id=["grid-node"],
+        node_id="grid-node",
     )
 
     grid, populated, receipt, image_list = response["result"]
@@ -323,7 +320,7 @@ def test_node_populates_lf_dataset_cells_and_publishes_masonry_history(
     assert cells[0]["htmlProps"]["title"] == "Pinned cell title"
     assert cells[1]["description"] == "Pre-existing high cell"
     assert all(list(node["cells"]) == ["low", "high"] for node in populated["nodes"])
-    assert sent == [("imagegrid", payload, "grid-node")]
+    assert heard == [("lf-imagegrid", {**payload, "node": "grid-node"})]
     assert len(saved_paths) == 4
     for path in saved_paths:
         with Image.open(path) as preview:
@@ -346,19 +343,19 @@ def test_public_schema_and_mapping_use_lf_dataset_vocabulary() -> None:
     assert schema["optional"]["dataset"][0] == "JSON"
     assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
     assert image_grid_module.LF_ImageGrid.INPUT_IS_LIST is True
-    assert image_grid_module.LF_ImageGrid.RETURN_TYPES == (
+    assert tuple(image_grid_module.LF_ImageGrid.RETURN_TYPES) == (
         "IMAGE",
         "JSON",
         "JSON",
         "IMAGE",
     )
-    assert image_grid_module.LF_ImageGrid.RETURN_NAMES == (
+    assert tuple(image_grid_module.LF_ImageGrid.RETURN_NAMES) == (
         "image",
         "dataset",
         "receipt",
         "image_list",
     )
-    assert image_grid_module.LF_ImageGrid.OUTPUT_IS_LIST == (
+    assert tuple(image_grid_module.LF_ImageGrid.OUTPUT_IS_LIST) == (
         False,
         False,
         False,
@@ -599,15 +596,14 @@ def test_the_node_passes_footer_bands_and_filter_through(monkeypatch: pytest.Mon
         return real(image, **kwargs)
 
     monkeypatch.setattr(image_grid_module, "compose_image_grid", spy)
-    monkeypatch.setattr(image_grid_module, "safe_send_sync", lambda *args, **kwargs: None)
     monkeypatch.setattr(image_grid_module, "cache_generated_preview",
                         lambda image: SimpleNamespace(url="/view?filename=x.png"))
     schema = image_grid_module.LF_ImageGrid.INPUT_TYPES()["optional"]
-    assert schema["row_header_position"][0] == ["side", "above"]
-    assert schema["resize_filter"][0] == ["bicubic", "nearest"]
-    result = image_grid_module.LF_ImageGrid().on_exec(
-        image=[_solid(32, 32, (0.5, 0.5, 0.5))], cell_width=[32], cell_height=[32], gap_px=[0],
+    assert schema["row_header_position"][1]["options"] == ["side", "above"]
+    assert schema["resize_filter"][1]["options"] == ["bicubic", "nearest"]
+    result = run_node(
+        image_grid_module.LF_ImageGrid, image=[_solid(32, 32, (0.5, 0.5, 0.5))], cell_width=[32], cell_height=[32], gap_px=[0],
         background=["black"], show_headers=[True], title=[""], footer=["A note."],
-        row_header_position=["above"], resize_filter=["nearest"], node_id=["1"])
+        row_header_position=["above"], resize_filter=["nearest"])
     assert (seen["footer"], seen["row_header_position"], seen["resize_filter"]) == ("A note.", "above", "nearest")
     assert result["result"][2]["layout"]["footerHeight"] > 0

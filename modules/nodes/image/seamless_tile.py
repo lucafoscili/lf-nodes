@@ -5,11 +5,13 @@ from typing import Any
 
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.constants import Input
 from ...utils.helpers.logic import normalize_list_to_value, normalize_output_image
-from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ...utils.helpers.ui import create_cached_masonry_node
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 SEAMLESS_TILE_RECEIPT_SCHEMA = "lf.seamless_tile.receipt.v1"
@@ -78,61 +80,43 @@ def make_seamless_tile(
     return result.contiguous(), receipt
 
 
-class LF_SeamlessTile:
+class LF_SeamlessTile(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {"tooltip": "Texture(s) to make tileable. Output keeps the input size."},
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_SeamlessTile", "Seamless tile", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Texture(s) to make tileable. Output keeps the input size."),
+                io.Float.Input(
+                    "blend_fraction", default=0.25, min=_MIN_BLEND, max=_MAX_BLEND, step=0.01,
+                    tooltip=(
+                        "Width of the blend band as a fraction of the image size. Wider hides "
+                        "the seam better and softens more of the centre."
+                    ),
                 ),
-                "blend_fraction": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.25,
-                        "min": _MIN_BLEND,
-                        "max": _MAX_BLEND,
-                        "step": 0.01,
-                        "tooltip": (
-                            "Width of the blend band as a fraction of the image size. Wider hides "
-                            "the seam better and softens more of the centre."
-                        ),
-                    },
-                ),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(display_name="image",
+                                tooltip="Seamlessly wrapping texture batch at the source size."),
+                JSON.Output(display_name="receipt",
+                            tooltip="Receipt with the blend fraction and per-image dimensions."),
+                io.Image.Output(display_name="image_list",
+                                tooltip="The same wrapped textures as an authoritative list.", is_output_list=True),
+            ],
+            description="Make a texture wrap seamlessly with a deterministic half-roll blend.",
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = "Make a texture wrap seamlessly with a deterministic half-roll blend."
-    FUNCTION = FUNCTION
-    OUTPUT_IS_LIST = (False, False, True)
-    RETURN_NAMES = ("image", "receipt", "image_list")
-    OUTPUT_TOOLTIPS = (
-        "Seamlessly wrapping texture batch at the source size.",
-        "Receipt with the blend fraction and per-image dimensions.",
-        "The same wrapped textures as an authoritative list.",
-    )
-    RETURN_TYPES = (Input.IMAGE, Input.JSON, Input.IMAGE)
-
-    def on_exec(self, image: torch.Tensor, blend_fraction: float, **kwargs: Any) -> dict[str, Any]:
+    @classmethod
+    def execute(cls, image, blend_fraction, **_) -> io.NodeOutput:
         result, receipt = make_seamless_tile(
             image, blend_fraction=normalize_list_to_value(blend_fraction)
         )
-        nodes: list[dict[str, Any]] = []
-        for index in range(min(int(result.shape[0]), 16)):
-            preview = cache_generated_preview(result[index].unsqueeze(0))
-            node = create_masonry_node(f"Seamless {index}", preview.url, index)
-            node["cells"]["lfImage"]["htmlProps"]["title"] = f"Seamless {index}"
-            nodes.append(node)
-        payload = {"dataset": {"nodes": nodes}, "receipt": receipt}
-        safe_send_sync("seamlesstile", payload, normalize_list_to_value(kwargs.get("node_id")))
+        cells = [create_cached_masonry_node(result[index].unsqueeze(0), index=index, label=f"Seamless {index}")
+                 for index in range(min(int(result.shape[0]), 16))]
+        payload = {"dataset": {"nodes": cells}, "receipt": receipt}
         _, image_list = normalize_output_image(result)
-        return {"ui": {"lf_output": [payload]}, "result": (result, receipt, image_list)}
+        return io.NodeOutput(result, receipt, image_list, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {

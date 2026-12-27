@@ -53,7 +53,7 @@ def test_specimen_settings_produce_the_case_expectations():
     shot = composited(708, 709, 710)
     cutout = torch.cat([shot, matte().expand(shot.shape[0], -1, -1)[..., None]], dim=-1)
 
-    outputs = {"715": clean_loop_cutout.LF_CleanLoopCutout().on_exec(image=[cutout], **widgets(715))}
+    outputs = {"715": run_node(clean_loop_cutout.LF_CleanLoopCutout, image=[cutout], **widgets(715))}
     cleaned, cleaning = outputs["715"]["result"][:2]
     figure_pixels = SPRITE.FIGURE_WIDTH * SPRITE.FIGURE_HEIGHT
     assert [frame["subjectPixels"] for frame in cleaning["frames"]] == [figure_pixels] * SPRITE.FRAMES

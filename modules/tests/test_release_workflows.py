@@ -19,23 +19,10 @@ def test_canonical_titanic_reaches_or_explicitly_exempts_every_published_lf_node
 
 
 def _lf_output_node_types():
-    """The published LF node types whose class declares ``OUTPUT_NODE = True``, read from source like the metadata
-    contract reads them."""
-    import ast
-
-    from modules.tests.nodes.test_output_metadata_contract import (NODES_ROOT, _assignment_value,
-                                                                   _class_scope_statements, _published_classes)
-
-    found = set()
-    for path in sorted(NODES_ROOT.rglob("*.py")):
-        if path.name == "__init__.py" or "tests" in path.parts or path.name.startswith("test_"):
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
-        for public_name, node_class in _published_classes(tree, path):
-            if any(isinstance(value := _assignment_value(statement, "OUTPUT_NODE"), ast.Constant)
-                   and value.value is True for statement in _class_scope_statements(node_class.body)):
-                found.add(public_name)
-    return found
+    """The published LF nodes that end a graph, from the record saved_workflows.py holds each of them to."""
+    records = (REPO_ROOT / "scripts/quality/fixtures/promises").glob("*.json")
+    return {path.stem for path in records
+            if json.loads(path.read_text(encoding="utf-8"))["promise"]["ends a graph"]}
 
 
 def test_every_active_lf_output_node_is_a_coverage_target():

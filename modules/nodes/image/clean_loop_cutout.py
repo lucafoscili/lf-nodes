@@ -59,15 +59,13 @@ import cv2
 import numpy as np
 import torch
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.helpers.logic import (
-    normalize_input_image,
-    normalize_list_to_value,
-    normalize_output_image,
-)
-from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ._frames import show_frames
+from ...utils.constants import Input
+from ...utils.helpers.logic import normalize_input_image, normalize_list_to_value
+from ...utils.node import JSON, lf_schema, ui_widget
 
 
 CLEAN_LOOP_CUTOUT_RECEIPT_SCHEMA = "lf.clean_loop_cutout.receipt.v1"
@@ -252,24 +250,8 @@ def _ring(
     return table
 
 
-def _decide_islands(
-    labels: list[np.ndarray],
-    counts: list[int],
-    big: list[np.ndarray],
-    boxes: list[np.ndarray],
-    rings: list[np.ndarray],
-    outside: np.ndarray,
-    alpha: np.ndarray,
-    loop: bool,
-    hold: float,
-) -> tuple[list[np.ndarray], list[dict[str, Any]], int]:
-    """Per frame a lookup (label -> FOLD, KEEP or CLEAR) for its islands, the largest tracks' summaries and the
-    count of tracks. Islands of at least _MIN_ISLAND_PIXELS are joined into tracks by overlap with the next frame's,
-    and a track is decided once: kept when the matte held it over the loop and none of its islands opens to the
-    outside by a quarter of its area in a neighbouring frame. A smaller island (a speck, a highlight) is read with the light
-    pixels around it. BOXES are each frame's islands' x, y, width and height (OpenCV's stats); a summary names the box
-    its track spans over the loop. RINGS are each frame's _ring tables; a summary names its track's light share of
-    its ring, its thinnest wall and its mean distance in levels from the background."""
+def _join_tracks(labels: list[np.ndarray], counts: list[int], big: list[np.ndarray], loop: bool) -> _Tracks:
+    """Every frame's islands, those of at least _MIN_ISLAND_PIXELS joined to the next frame's they overlap."""
     frames = len(labels)
     tracks = _Tracks([count - 1 for count in counts])
     steps = range(frames if loop and frames > 1 else frames - 1)
@@ -282,7 +264,23 @@ def _decide_islands(
         pairs = np.unique(np.stack([a[both], b[both]], axis=1), axis=0)
         for la, lb in pairs:
             tracks.union(int(tracks.offsets[t] + la - 1), int(tracks.offsets[u] + lb - 1))
+    return tracks
 
+
+def _measure_islands(
+    tracks: _Tracks,
+    labels: list[np.ndarray],
+    counts: list[int],
+    big: list[np.ndarray],
+    boxes: list[np.ndarray],
+    rings: list[np.ndarray],
+    outside: np.ndarray,
+    alpha: np.ndarray,
+    loop: bool,
+) -> tuple[np.ndarray, ...]:
+    """Per island of every frame: its pixels, the matte summed over them, the most of it that opens to the outside
+    in a neighbouring frame, whether it is big, its box's corners and its _ring row."""
+    frames = len(labels)
     total = int(tracks.offsets[-1])
     size = np.zeros(total)
     held = np.zeros(total)
@@ -310,6 +308,34 @@ def _decide_islands(
                 continue
             share = np.bincount(index, weights=outside[s].ravel()[inside], minlength=counts[t] - 1)
             opened[base:stop] = np.maximum(opened[base:stop], share / np.maximum(node_size, 1.0))
+    return size, held, opened, is_big, corner, ring
+
+
+def _decide_islands(
+    labels: list[np.ndarray],
+    counts: list[int],
+    big: list[np.ndarray],
+    boxes: list[np.ndarray],
+    rings: list[np.ndarray],
+    outside: np.ndarray,
+    alpha: np.ndarray,
+    loop: bool,
+    hold: float,
+) -> tuple[list[np.ndarray], list[dict[str, Any]], int]:
+    """Per frame a lookup (label -> FOLD, KEEP or CLEAR) for its islands, the largest tracks' summaries and the
+    count of tracks. Islands of at least _MIN_ISLAND_PIXELS are joined into tracks by overlap with the next frame's,
+    and a track is decided once: kept when the matte held it over the loop and none of its islands opens to the
+    outside by a quarter of its area in a neighbouring frame. A smaller island (a speck, a highlight) is read with the light
+    pixels around it. BOXES are each frame's islands' x, y, width and height (OpenCV's stats); a summary names the box
+    its track spans over the loop. RINGS are each frame's _ring tables; a summary names its track's light share of
+    its ring, its thinnest wall and its mean distance in levels from the background."""
+    frames = len(labels)
+    tracks = _join_tracks(labels, counts, big, loop)
+
+    size, held, opened, is_big, corner, ring = _measure_islands(
+        tracks, labels, counts, big, boxes, rings, outside, alpha, loop
+    )
+    total = len(size)
 
     roots = np.array([tracks.find(i) for i in range(total)], dtype=np.int64)
     track_size = np.bincount(roots, weights=np.where(is_big, size, 0.0), minlength=total)
@@ -518,21 +544,12 @@ class _Loop:
             if border["key"]:
                 self.state[t][1:] = CLEAR
 
-    def clean(self, t: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Frame t's alpha (0..1), straight colour (0..255) and class map."""
-        labels = self.labels[t]
-        state = self.state[t][labels]
-        kept = state == KEEP
-        dropped = state == CLEAR
-        cleared = self.outside[t] | dropped
-        subject = ~cleared & ~kept
-        classes = np.full(labels.shape, SUBJECT, dtype=np.uint8)
-        classes[self.outside[t]] = OUTSIDE
-        classes[kept] = ISLAND_KEPT
-        classes[dropped] = ISLAND_CLEARED
-
+    def _steady_alpha(
+        self, t: int, cleared: np.ndarray, kept: np.ndarray, light_subject: np.ndarray
+    ) -> np.ndarray:
+        """Frame t's matte with its light pixels steadied over the neighbouring frames, the KEPT islands opaque
+        and what was CLEARED clear."""
         a = self.alpha[t].copy()
-        light_subject = subject & self.light[t]
         stable = _temporal_median(self.alpha, t, self.temporal_radius, self.loop)
         # the median lowers a light pixel only where light pixels join it to what was cleared: a light part inside the
         # subject's own outline (a frill that moves between frames) keeps the matte this frame gives it
@@ -544,7 +561,18 @@ class _Loop:
         a[steady] = stable[steady]
         a[kept] = 1.0
         a[cleared] = 0.0
+        return a
 
+    def _edge_band(
+        self,
+        t: int,
+        a: np.ndarray,
+        subject: np.ndarray,
+        cleared: np.ndarray,
+        light_subject: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]:
+        """The soft edge's band against what was cleared; the key's bleed; all the ground reaches beyond what was
+        cleared; and on a key each pixel's keyness, else None."""
         # the background's own light pixels (blended into a narrow gap, or noise) are joined to what was cleared
         # through pixels nearly its colour, never across an outline
         faint = light_subject & (self.distance[t] <= _REACH_FACTOR * self.tolerance)
@@ -563,7 +591,22 @@ class _Loop:
         ring = cv2.dilate((cleared | reached).astype(np.uint8), _KERNEL3, iterations=_EDGE_RADIUS).astype(bool)
         supported = cv2.dilate((a > _HALF).astype(np.uint8), _KERNEL3).astype(bool)
         band = subject & (reached | ring) & supported
+        return band, bleed, reached, keyed
 
+    def _edge_from_color(
+        self,
+        t: int,
+        a: np.ndarray,
+        classes: np.ndarray,
+        subject: np.ndarray,
+        cleared: np.ndarray,
+        reached: np.ndarray,
+        band: np.ndarray,
+        keyed: np.ndarray | None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Give the BAND's pixels their alpha and class, written into A and CLASSES. Returns the frame's colour
+        (despilled on a key), which band pixels are a blend, the band's coordinates and each one's reference
+        colour."""
         # a reference stands clear of the background, past light_levels, and outside the band (a colour of the band is
         # a blend too); on a key, untinted by it (its key channel leading the other two by at most
         # _KEY_LEAD: teal, grey and dark are references, the key's bleed is not), its colour read despilled; a band
@@ -603,6 +646,28 @@ class _Loop:
         classes[ys[blend], xs[blend]] = EDGE_FROM_COLOR
         classes[ys[own], xs[own]] = EDGE_OWN_COLOR
         classes[ys[~valid], xs[~valid]] = EDGE_CLEARED
+        return pure, blend, ys, xs, reference
+
+    def clean(self, t: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Frame t's alpha (0..1), straight colour (0..255) and class map."""
+        labels = self.labels[t]
+        state = self.state[t][labels]
+        kept = state == KEEP
+        dropped = state == CLEAR
+        cleared = self.outside[t] | dropped
+        subject = ~cleared & ~kept
+        classes = np.full(labels.shape, SUBJECT, dtype=np.uint8)
+        classes[self.outside[t]] = OUTSIDE
+        classes[kept] = ISLAND_KEPT
+        classes[dropped] = ISLAND_CLEARED
+
+        light_subject = subject & self.light[t]
+        a = self._steady_alpha(t, cleared, kept, light_subject)
+        band, bleed, reached, keyed = self._edge_band(t, a, subject, cleared, light_subject)
+        pure, blend, ys, xs, reference = self._edge_from_color(
+            t, a, classes, subject, cleared, reached, band, keyed
+        )
+        color, background = self.color[t], self.backgrounds[t]
         ground = bleed & ~band  # bleed with nothing opaque beside it is the ground
         a[ground] = 0.0
         classes[ground] = EDGE_CLEARED
@@ -724,6 +789,107 @@ def _say_held_cleared(frame_receipts: list[dict[str, Any]], counts: list[int]) -
 # endregion
 
 
+def _frame_receipt(
+    t: int,
+    state: _Loop,
+    classes: np.ndarray,
+    held: list[dict[str, Any]],
+    before: np.ndarray,
+    after: np.ndarray,
+    color: np.ndarray,
+    alpha: np.ndarray,
+    rgb: np.ndarray,
+    a: np.ndarray,
+    light_levels: int,
+) -> dict[str, Any]:
+    """What cleaning did to frame t; its light flicker is known once every frame is cleaned."""
+    return {
+        "index": t,
+        "background": state.borders[t],
+        "outsidePixels": int((classes == OUTSIDE).sum()),
+        "clearedPixels": int((before & ~after).sum()),
+        "clearedOutsidePixels": int((before & (classes == OUTSIDE)).sum()),
+        "heldClearedPixels": sum(region["pixels"] for region in held),
+        "heldClearedRegions": held[:_HELD_REPORT_LIMIT],
+        "restoredPixels": int((~before & after).sum()),
+        "islands": int(state.counts[t] - 1),
+        "islandPixelsKept": int((classes == ISLAND_KEPT).sum()),
+        "islandPixelsCleared": int((classes == ISLAND_CLEARED).sum()),
+        "edgePixelsFromColor": int((classes == EDGE_FROM_COLOR).sum()),
+        "edgePixelsCleared": int((classes == EDGE_CLEARED).sum()),
+        "edgePixelsOwnColor": int((classes == EDGE_OWN_COLOR).sum()),
+        "holesFilledPixels": int((classes == HOLE_FILLED).sum()),
+        "subjectPixels": int(after.sum()),
+        "haloBefore": _halo(color[t], alpha[t], state.backgrounds[t], light_levels),
+        "haloAfter": _halo(rgb, a, state.backgrounds[t], light_levels),
+    }
+
+
+def _loop_receipt(
+    state: _Loop,
+    frame_receipts: list[dict[str, Any]],
+    held_counts: list[int],
+    *,
+    height: int,
+    width: int,
+    tolerance: int,
+    light_levels: int,
+    temporal_radius: int,
+    island_hold: float,
+    loop: bool,
+    given: np.ndarray | None,
+) -> dict[str, Any]:
+    """The receipt of the whole loop: its settings, each frame's means, its island tracks and its frames."""
+    frames = len(frame_receipts)
+
+    def mean(key: str) -> float:
+        return round(sum(entry[key] for entry in frame_receipts) / frames, 1)
+
+    return {
+        "schema": CLEAN_LOOP_CUTOUT_RECEIPT_SCHEMA,
+        "frameCount": frames,
+        "size": {"width": width, "height": height},
+        "settings": {
+            "tolerance": tolerance,
+            "lightLevels": light_levels,
+            "temporalRadius": temporal_radius,
+            "islandHold": island_hold,
+            "loop": bool(loop),
+            "backgroundColor": _hex(given) if given is not None else None,
+            "borderWidth": _BORDER_WIDTH,
+            "minimumPlainBorderShare": _MIN_PLAIN_BORDER_SHARE,
+            "edgeRadius": _EDGE_RADIUS,
+            "reachLevels": _REACH_FACTOR * tolerance,
+            "referenceRadius": _REFERENCE_RADIUS,
+            "minimumReferenceContrast": _MIN_REFERENCE_CONTRAST,
+            "maxBlendResidual": _MAX_BLEND_RESIDUAL,
+            "openPeak": _OPEN_PEAK,
+            "minimumIslandPixels": _MIN_ISLAND_PIXELS,
+            "minimumHeldAlpha": _HELD_WHOLE,
+        },
+        "summary": {
+            "lightFlickerBefore": mean("lightFlickerBefore"),
+            "lightFlickerAfter": mean("lightFlickerAfter"),
+            "haloBefore": mean("haloBefore"),
+            "haloAfter": mean("haloAfter"),
+            "clearedPixels": mean("clearedPixels"),
+            "restoredPixels": mean("restoredPixels"),
+            "heldClearedRegions": sum(held_counts),
+            "heldClearedFrames": sum(1 for count in held_counts if count),
+            "islandTracks": state.track_count,
+            "islandTracksKept": sum(1 for track in state.tracks if track["kept"]),
+            "islandPixelsKept": mean("islandPixelsKept"),
+            "islandPixelsCleared": mean("islandPixelsCleared"),
+            "edgePixelsFromColor": mean("edgePixelsFromColor"),
+            "edgePixelsCleared": mean("edgePixelsCleared"),
+            "edgePixelsOwnColor": mean("edgePixelsOwnColor"),
+            "holesFilledPixels": mean("holesFilledPixels"),
+        },
+        "tracks": state.tracks,
+        "frames": frame_receipts,
+    }
+
+
 def clean_loop_cutout(
     image: Any,
     *,
@@ -773,26 +939,7 @@ def clean_loop_cutout(
         out[t, ..., :3] = rgb / 255.0
         out[t, ..., 3] = a
         frame_receipts.append(
-            {
-                "index": t,
-                "background": state.borders[t],
-                "outsidePixels": int((classes == OUTSIDE).sum()),
-                "clearedPixels": int((before & ~after).sum()),
-                "clearedOutsidePixels": int((before & (classes == OUTSIDE)).sum()),
-                "heldClearedPixels": sum(region["pixels"] for region in held),
-                "heldClearedRegions": held[:_HELD_REPORT_LIMIT],
-                "restoredPixels": int((~before & after).sum()),
-                "islands": int(state.counts[t] - 1),
-                "islandPixelsKept": int((classes == ISLAND_KEPT).sum()),
-                "islandPixelsCleared": int((classes == ISLAND_CLEARED).sum()),
-                "edgePixelsFromColor": int((classes == EDGE_FROM_COLOR).sum()),
-                "edgePixelsCleared": int((classes == EDGE_CLEARED).sum()),
-                "edgePixelsOwnColor": int((classes == EDGE_OWN_COLOR).sum()),
-                "holesFilledPixels": int((classes == HOLE_FILLED).sum()),
-                "subjectPixels": int(after.sum()),
-                "haloBefore": _halo(color[t], alpha[t], state.backgrounds[t], light_levels),
-                "haloAfter": _halo(rgb, a, state.backgrounds[t], light_levels),
-            }
+            _frame_receipt(t, state, classes, held, before, after, color, alpha, rgb, a, light_levels)
         )
     _say_held_cleared(frame_receipts, held_counts)
     flicker_before = _light_flicker(state.light, alpha, bool(loop))
@@ -801,178 +948,96 @@ def clean_loop_cutout(
         entry["lightFlickerBefore"] = flicker_before[t]
         entry["lightFlickerAfter"] = flicker_after[t]
 
-    def mean(key: str) -> float:
-        return round(sum(entry[key] for entry in frame_receipts) / frames, 1)
-
-    receipt = {
-        "schema": CLEAN_LOOP_CUTOUT_RECEIPT_SCHEMA,
-        "frameCount": frames,
-        "size": {"width": width, "height": height},
-        "settings": {
-            "tolerance": tolerance,
-            "lightLevels": light_levels,
-            "temporalRadius": temporal_radius,
-            "islandHold": island_hold,
-            "loop": bool(loop),
-            "backgroundColor": _hex(given) if given is not None else None,
-            "borderWidth": _BORDER_WIDTH,
-            "minimumPlainBorderShare": _MIN_PLAIN_BORDER_SHARE,
-            "edgeRadius": _EDGE_RADIUS,
-            "reachLevels": _REACH_FACTOR * tolerance,
-            "referenceRadius": _REFERENCE_RADIUS,
-            "minimumReferenceContrast": _MIN_REFERENCE_CONTRAST,
-            "maxBlendResidual": _MAX_BLEND_RESIDUAL,
-            "openPeak": _OPEN_PEAK,
-            "minimumIslandPixels": _MIN_ISLAND_PIXELS,
-            "minimumHeldAlpha": _HELD_WHOLE,
-        },
-        "summary": {
-            "lightFlickerBefore": mean("lightFlickerBefore"),
-            "lightFlickerAfter": mean("lightFlickerAfter"),
-            "haloBefore": mean("haloBefore"),
-            "haloAfter": mean("haloAfter"),
-            "clearedPixels": mean("clearedPixels"),
-            "restoredPixels": mean("restoredPixels"),
-            "heldClearedRegions": sum(held_counts),
-            "heldClearedFrames": sum(1 for count in held_counts if count),
-            "islandTracks": state.track_count,
-            "islandTracksKept": sum(1 for track in state.tracks if track["kept"]),
-            "islandPixelsKept": mean("islandPixelsKept"),
-            "islandPixelsCleared": mean("islandPixelsCleared"),
-            "edgePixelsFromColor": mean("edgePixelsFromColor"),
-            "edgePixelsCleared": mean("edgePixelsCleared"),
-            "edgePixelsOwnColor": mean("edgePixelsOwnColor"),
-            "holesFilledPixels": mean("holesFilledPixels"),
-        },
-        "tracks": state.tracks,
-        "frames": frame_receipts,
-    }
+    receipt = _loop_receipt(
+        state,
+        frame_receipts,
+        held_counts,
+        height=height,
+        width=width,
+        tolerance=tolerance,
+        light_levels=light_levels,
+        temporal_radius=temporal_radius,
+        island_hold=island_hold,
+        loop=loop,
+        given=given,
+    )
     return torch.from_numpy(out), receipt
 
 
-def _preview_indices(frame_count: int) -> list[int]:
-    if frame_count <= _MAX_PREVIEWS:
-        return list(range(frame_count))
-    return [round(index * (frame_count - 1) / (_MAX_PREVIEWS - 1)) for index in range(_MAX_PREVIEWS)]
-
-
-class LF_CleanLoopCutout:
+class LF_CleanLoopCutout(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {
-                        "tooltip": (
-                            "The cutout's frames in loop order, as a batch or a list of one size: RGBA with the "
-                            "shot's own colour everywhere and the matte's alpha beside it, as a background remover "
-                            "leaves them (a plain-background shot, camera locked)."
-                        )
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_CleanLoopCutout", "Clean loop cutout", CATEGORY,
+            inputs=[
+                io.Image.Input(
+                    "image",
+                    tooltip=(
+                        "The cutout's frames in loop order, as a batch or a list of one size: RGBA with the "
+                        "shot's own colour everywhere and the matte's alpha beside it, as a background remover "
+                        "leaves them (a plain-background shot, camera locked)."
+                    ),
                 ),
-                "tolerance": (
-                    Input.INTEGER,
-                    {
-                        "default": 8,
-                        "min": 1,
-                        "max": 64,
-                        "step": 1,
-                        "tooltip": (
-                            "Levels (0-255, per channel) within which a pixel counts as the background colour. "
-                            "The flood from the border passes only these, so it stops at the subject's outline."
-                        ),
-                    },
+                io.Int.Input(
+                    "tolerance", default=8, min=1, max=64, step=1,
+                    tooltip=(
+                        "Levels (0-255, per channel) within which a pixel counts as the background colour. "
+                        "The flood from the border passes only these, so it stops at the subject's outline."
+                    ),
                 ),
-                "light_levels": (
-                    Input.INTEGER,
-                    {
-                        "default": 48,
-                        "min": 1,
-                        "max": 255,
-                        "step": 1,
-                        "tooltip": (
-                            "Levels from the background colour within which a subject pixel counts as light: its "
-                            "alpha is the matte's median over neighbouring frames, and where it touches cleared "
-                            "background its alpha comes from its colour. At least the tolerance."
-                        ),
-                    },
+                io.Int.Input(
+                    "light_levels", default=48, min=1, max=255, step=1,
+                    tooltip=(
+                        "Levels from the background colour within which a subject pixel counts as light: its "
+                        "alpha is the matte's median over neighbouring frames, and where it touches cleared "
+                        "background its alpha comes from its colour. At least the tolerance."
+                    ),
                 ),
-                "temporal_radius": (
-                    Input.INTEGER,
-                    {
-                        "default": 2,
-                        "min": 0,
-                        "max": 12,
-                        "step": 1,
-                        "tooltip": "Frames on each side whose matte a light pixel takes the median of (0: none).",
-                    },
+                io.Int.Input("temporal_radius", default=2, min=0, max=12, step=1,
+                             tooltip="Frames on each side whose matte a light pixel takes the median of (0: none)."),
+                io.Float.Input(
+                    "island_hold", default=0.5, min=0.0, max=1.0, step=0.05,
+                    tooltip=(
+                        "Mean matte alpha over a whole track at or above which an enclosed island of the "
+                        "background colour is kept as the subject's own (a white garment), in every frame."
+                    ),
                 ),
-                "island_hold": (
-                    Input.FLOAT,
-                    {
-                        "default": 0.5,
-                        "min": 0.0,
-                        "max": 1.0,
-                        "step": 0.05,
-                        "tooltip": (
-                            "Mean matte alpha over a whole track at or above which an enclosed island of the "
-                            "background colour is kept as the subject's own (a white garment), in every frame."
-                        ),
-                    },
+                io.Boolean.Input("loop", default=True,
+                                 tooltip="The frames close into a loop: the last frame's neighbour is the first."),
+                io.String.Input(
+                    "background_color", default="",
+                    tooltip="#rrggbb of the plain background, or empty to read it from each frame's border.",
                 ),
-                "loop": (
-                    Input.BOOLEAN,
-                    {
-                        "default": True,
-                        "tooltip": "The frames close into a loop: the last frame's neighbour is the first.",
-                    },
+                ui_widget(Input.LF_MASONRY),
+            ],
+            outputs=[
+                io.Image.Output(
+                    display_name="image",
+                    tooltip="Cleaned RGBA frames as one batch, in the input's order: straight colour with the "
+                            "background unblended.",
                 ),
-                "background_color": (
-                    Input.STRING,
-                    {
-                        "default": "",
-                        "tooltip": "#rrggbb of the plain background, or empty to read it from each frame's border.",
-                    },
+                JSON.Output(
+                    display_name="receipt",
+                    tooltip="lf.clean_loop_cutout.receipt.v1: per frame the background colour and spread, the pixels "
+                            "cleared, restored and decided, each region the matte held whole that was cleared (a part "
+                            "in the ground's own colour), the light flicker and halo before and after.",
                 ),
-            },
-            "optional": {
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+                io.Image.Output(display_name="image_list",
+                                tooltip="The same cleaned frames as an authoritative list.", is_output_list=True),
+            ],
+            description=(
+                "Clean a plain-background cutout batch as a loop: clear the background the flood from the border "
+                "reaches, keep or clear each enclosed background-coloured island once over the whole loop, steady "
+                "light pixels over neighbouring frames, and take the soft edge's alpha from colour with the background "
+                "unblended."
+            ),
+            is_input_list=True,
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    DESCRIPTION = (
-        "Clean a plain-background cutout batch as a loop: clear the background the flood from the border reaches, "
-        "keep or clear each enclosed background-coloured island once over the whole loop, steady light pixels over "
-        "neighbouring frames, and take the soft edge's alpha from colour with the background unblended."
-    )
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_NODE = True
-    OUTPUT_TOOLTIPS = (
-        "Cleaned RGBA frames as one batch, in the input's order: straight colour with the background unblended.",
-        "lf.clean_loop_cutout.receipt.v1: per frame the background colour and spread, the pixels cleared, restored "
-        "and decided, each region the matte held whole that was cleared (a part in the ground's own colour), the "
-        "light flicker and halo before and after.",
-        "The same cleaned frames as an authoritative list.",
-    )
-    OUTPUT_IS_LIST = (False, False, True)
-    RETURN_NAMES = ("image", "receipt", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.JSON, Input.IMAGE)
-
-    def on_exec(
-        self,
-        image: Any,
-        tolerance: Any = 8,
-        light_levels: Any = 48,
-        temporal_radius: Any = 2,
-        island_hold: Any = 0.5,
-        loop: Any = True,
-        background_color: Any = "",
-        **kwargs: Any,
-    ) -> dict[str, Any]:
+    @classmethod
+    def execute(cls, image, tolerance=8, light_levels=48, temporal_radius=2, island_hold=0.5, loop=True,
+                background_color="", **_) -> io.NodeOutput:
         cleaned, receipt = clean_loop_cutout(
             image,
             tolerance=normalize_list_to_value(tolerance),
@@ -982,27 +1047,8 @@ class LF_CleanLoopCutout:
             loop=bool(normalize_list_to_value(loop)),
             background_color=normalize_list_to_value(background_color),
         )
-
-        displayed = _preview_indices(int(cleaned.shape[0]))
-        nodes: list[dict[str, Any]] = []
-        for masonry_index, frame_index in enumerate(displayed):
-            preview = cache_generated_preview(cleaned[frame_index].unsqueeze(0))
-            node = create_masonry_node(f"Cleaned frame {frame_index}", preview.url, masonry_index)
-            node["cells"]["lfImage"]["htmlProps"]["title"] = f"Cleaned frame {frame_index}"
-            nodes.append(node)
-        payload = {
-            "dataset": {"nodes": nodes},
-            "receipt": receipt,
-            "preview": {
-                "displayedFrameIndices": displayed,
-                "displayedFrameCount": len(displayed),
-                "totalFrameCount": int(cleaned.shape[0]),
-                "truncated": len(displayed) < int(cleaned.shape[0]),
-            },
-        }
-        safe_send_sync("cleanloopcutout", payload, normalize_list_to_value(kwargs.get("node_id")))
-        _, image_list = normalize_output_image(cleaned)
-        return {"ui": {"lf_output": [payload]}, "result": (cleaned, receipt, image_list)}
+        return show_frames(cls, cleaned, receipt, label="Cleaned frame", indices_key="displayedFrameIndices",
+                           total_key="totalFrameCount", most=_MAX_PREVIEWS)
 
 
 NODE_CLASS_MAPPINGS = {

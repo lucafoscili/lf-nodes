@@ -6,17 +6,18 @@ from typing import Any
 import torch
 from torch.nn import functional
 
+from comfy_api.latest import io
+
 from . import CATEGORY
-from ...utils.constants import FUNCTION, Input
-from ...utils.helpers.comfy import safe_send_sync
-from ...utils.helpers.logic import normalize_list_to_value, normalize_output_image
-from ...utils.helpers.ui import cache_generated_preview, create_masonry_node
+from ._frames import show_frames
+from ...utils.constants import Input
+from ...utils.helpers.logic import normalize_list_to_value
+from ...utils.node import JSON, lf_schema, ui_widget
 
 
 PERIODIC_SAMPLER_RECEIPT_SCHEMA = "lf.periodic_image_batch_sampler.receipt.v1"
 LOOP_ENDPOINT_POLICIES = ["exclude_final_endpoint", "include_final_endpoint"]
 SAMPLING_BASES = ["timeline", "visual_motion"]
-_MAX_PREVIEWS = 64
 _ANALYSIS_MAX_EDGE = 96
 _ANALYSIS_CHUNK_SIZE = 8
 
@@ -236,164 +237,67 @@ def sample_periodic_image_batch(
     return sampled, receipt
 
 
-def _preview_indices(frame_count: int) -> list[int]:
-    if frame_count <= _MAX_PREVIEWS:
-        return list(range(frame_count))
-    return [
-        _nearest_index(index * (frame_count - 1), _MAX_PREVIEWS - 1)
-        for index in range(_MAX_PREVIEWS)
-    ]
-
-
-class LF_PeriodicImageBatchSampler:
+class LF_PeriodicImageBatchSampler(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (
-                    Input.IMAGE,
-                    {
-                        "tooltip": (
-                            "Ordered IMAGE batch to sample without interpolation or "
-                            "pixel conversion."
-                        )
-                    },
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_PeriodicImageBatchSampler", "Periodic image batch sampler", CATEGORY,
+            inputs=[
+                io.Image.Input(
+                    "image",
+                    tooltip="Ordered IMAGE batch to sample without interpolation or pixel conversion.",
                 ),
-                "target_count": (
-                    Input.INTEGER,
-                    {
-                        "default": 24,
-                        "min": 1,
-                        "max": 4096,
-                        "step": 1,
-                        "tooltip": "Exact number of output frames.",
-                    },
+                io.Int.Input("target_count", default=24, min=1, max=4096, step=1,
+                             tooltip="Exact number of output frames."),
+                io.Combo.Input(
+                    "loop_endpoint_policy", options=LOOP_ENDPOINT_POLICIES, default="exclude_final_endpoint",
+                    tooltip=(
+                        "Omit the source's final endpoint from the sampled batch, "
+                        "or include it. For a closed loop, reuse the opening frame "
+                        "as the ending endpoint before choosing omit."
+                    ),
                 ),
-                "loop_endpoint_policy": (
-                    LOOP_ENDPOINT_POLICIES,
-                    {
-                        "default": "exclude_final_endpoint",
-                        "tooltip": (
-                            "Omit the source's final endpoint from the sampled batch, "
-                            "or include it. For a closed loop, reuse the opening frame "
-                            "as the ending endpoint before choosing omit."
-                        ),
-                    },
+                io.Float.Input(
+                    "source_fps", default=24.0, min=0.01, max=1000.0, step=0.01,
+                    tooltip="Source timing recorded in the receipt; sampling is governed by exact frame counts.",
                 ),
-                "source_fps": (
-                    Input.FLOAT,
-                    {
-                        "default": 24.0,
-                        "min": 0.01,
-                        "max": 1000.0,
-                        "step": 0.01,
-                        "tooltip": (
-                            "Source timing recorded in the receipt; sampling is "
-                            "governed by exact frame counts."
-                        ),
-                    },
-                ),
-                "intended_fps": (
-                    Input.FLOAT,
-                    {
-                        "default": 12.0,
-                        "min": 0.01,
-                        "max": 1000.0,
-                        "step": 0.01,
-                        "tooltip": "Intended playback rate recorded in the receipt.",
-                    },
-                ),
-            },
-            "optional": {
+                io.Float.Input("intended_fps", default=12.0, min=0.01, max=1000.0, step=0.01,
+                               tooltip="Intended playback rate recorded in the receipt."),
                 # Keep the original positional widget first. Older workflows may not
                 # carry widgets_values_named, so new controls must append after it.
-                "ui_widget": (Input.LF_MASONRY, {"default": {}}),
-                "sampling_basis": (
-                    SAMPLING_BASES,
-                    {
-                        "default": "timeline",
-                        "tooltip": (
-                            "Timeline uses equal frame intervals. Visual motion uses "
-                            "equal points along the measured image-change arc, which "
-                            "compensates for pauses and uneven movement."
-                        ),
-                    },
+                ui_widget(Input.LF_MASONRY),
+                io.Combo.Input(
+                    "sampling_basis", optional=True, options=SAMPLING_BASES, default="timeline",
+                    tooltip=(
+                        "Timeline uses equal frame intervals. Visual motion uses "
+                        "equal points along the measured image-change arc, which "
+                        "compensates for pauses and uneven movement."
+                    ),
                 ),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
-
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    OUTPUT_TOOLTIPS = (
-        "Exactly target_count source frames selected by lossless tensor indexing.",
-        "Sampling indices and source/intended timing receipt.",
-        "Individual sampled frames in output order.",
-    )
-    OUTPUT_IS_LIST = (False, False, True)
-    OUTPUT_NODE = True
-    RETURN_NAMES = ("image", "receipt", "image_list")
-    RETURN_TYPES = (Input.IMAGE, Input.JSON, Input.IMAGE)
-
-    def on_exec(
-        self,
-        image: torch.Tensor,
-        target_count: int,
-        loop_endpoint_policy: str,
-        source_fps: float,
-        intended_fps: float,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
-        sampling_basis = (
-            normalize_list_to_value(kwargs["sampling_basis"])
-            if "sampling_basis" in kwargs
-            else "timeline"
+            ],
+            outputs=[
+                io.Image.Output(display_name="image",
+                                tooltip="Exactly target_count source frames selected by lossless tensor indexing."),
+                JSON.Output(display_name="receipt", tooltip="Sampling indices and source/intended timing receipt."),
+                io.Image.Output(display_name="image_list", tooltip="Individual sampled frames in output order.",
+                                is_output_list=True),
+            ],
+            is_output_node=True,
         )
+
+    @classmethod
+    def execute(cls, image, target_count, loop_endpoint_policy, source_fps, intended_fps, sampling_basis="timeline",
+                **_) -> io.NodeOutput:
         sampled, receipt = sample_periodic_image_batch(
             image,
             target_count=target_count,
             loop_endpoint_policy=loop_endpoint_policy,
             source_fps=source_fps,
             intended_fps=intended_fps,
-            sampling_basis=sampling_basis,
+            sampling_basis=normalize_list_to_value(sampling_basis),
         )
-
-        displayed_indices = _preview_indices(int(sampled.shape[0]))
-        nodes: list[dict[str, Any]] = []
-        dataset = {"nodes": nodes}
-        for masonry_index, output_frame_index in enumerate(displayed_indices):
-            frame = sampled[output_frame_index].unsqueeze(0)
-            preview = cache_generated_preview(frame)
-            node = create_masonry_node(
-                f"Output frame {output_frame_index}",
-                preview.url,
-                masonry_index,
-            )
-            node["cells"]["lfImage"]["htmlProps"]["title"] = (
-                f"Output frame {output_frame_index}"
-            )
-            nodes.append(node)
-
-        payload = {
-            "dataset": dataset,
-            "receipt": receipt,
-            "preview": {
-                "displayedOutputFrameIndices": displayed_indices,
-                "displayedFrameCount": len(displayed_indices),
-                "totalOutputFrameCount": int(sampled.shape[0]),
-                "truncated": len(displayed_indices) < int(sampled.shape[0]),
-            },
-        }
-        safe_send_sync(
-            "periodicimagebatchsampler",
-            payload,
-            normalize_list_to_value(kwargs.get("node_id")),
-        )
-        _, image_list = normalize_output_image(sampled)
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (sampled, receipt, image_list),
-        }
+        return show_frames(cls, sampled, receipt, label="Output frame",
+                           indices_key="displayedOutputFrameIndices", total_key="totalOutputFrameCount")
 
 
 NODE_CLASS_MAPPINGS = {

@@ -8,6 +8,9 @@ import pytest
 import torch
 
 from modules.nodes.image import periodic_image_batch_sampler as sampler_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.helpers.ui import generated_preview
 
 
 EXPECTED_124_TO_24 = [
@@ -39,9 +42,8 @@ EXPECTED_124_TO_24 = [
 
 
 @pytest.fixture
-def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
+def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path, heard):
     saved_paths = []
-    sent = []
 
     def cache_generated_preview(image):
         path = tmp_path / f"preview_{len(saved_paths)}.png"
@@ -53,14 +55,9 @@ def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
         )
 
     monkeypatch.setattr(
-        sampler_module, "cache_generated_preview", cache_generated_preview
+        generated_preview, "cache_generated_preview", cache_generated_preview
     )
-    monkeypatch.setattr(
-        sampler_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-    return {"saved_paths": saved_paths, "sent": sent}
+    return {"saved_paths": saved_paths, "sent": heard}
 
 
 def test_closed_124_frame_loop_selects_the_exact_24_frame_contract() -> None:
@@ -199,7 +196,8 @@ def test_supplied_malformed_sampling_basis_does_not_silently_default(
     malformed,
 ) -> None:
     with pytest.raises(ValueError, match="sampling_basis"):
-        sampler_module.LF_PeriodicImageBatchSampler().on_exec(
+        run_node(
+        sampler_module.LF_PeriodicImageBatchSampler,
             image=torch.zeros((2, 2, 2, 3)),
             target_count=1,
             loop_endpoint_policy="include_final_endpoint",
@@ -302,13 +300,14 @@ def test_node_publishes_ordered_masonry_history_without_requiring_widget(
     for index in range(4):
         source[index, ..., 0] = index / 4
 
-    response = sampler_module.LF_PeriodicImageBatchSampler().on_exec(
+    response = run_node(
+        sampler_module.LF_PeriodicImageBatchSampler,
         image=source,
         target_count=4,
         loop_endpoint_policy="include_final_endpoint",
         source_fps=24,
         intended_fps=12,
-        node_id=["sampler-17"],
+        node_id="sampler-17",
     )
 
     sampled, receipt, image_list = response["result"]
@@ -328,7 +327,7 @@ def test_node_publishes_ordered_masonry_history_without_requiring_widget(
         for node in payload["dataset"]["nodes"]
     ] == ["Output frame 0", "Output frame 1", "Output frame 2", "Output frame 3"]
     assert preview_runtime["sent"] == [
-        ("periodicimagebatchsampler", payload, "sampler-17")
+        ("lf-periodicimagebatchsampler", {**payload, "node": "sampler-17"})
     ]
     assert len(preview_runtime["saved_paths"]) == 4
     for path in preview_runtime["saved_paths"]:
@@ -342,7 +341,8 @@ def test_masonry_preview_is_bounded_without_truncating_the_sampled_batch(
 ) -> None:
     source = torch.rand((65, 2, 3, 3), dtype=torch.float32)
 
-    response = sampler_module.LF_PeriodicImageBatchSampler().on_exec(
+    response = run_node(
+        sampler_module.LF_PeriodicImageBatchSampler,
         image=source,
         target_count=65,
         loop_endpoint_policy="include_final_endpoint",
@@ -374,30 +374,31 @@ def test_public_node_schema_and_registration_are_generic() -> None:
         "source_fps",
         "intended_fps",
     ]
-    assert schema["required"]["loop_endpoint_policy"][0] == [
+    assert schema["required"]["loop_endpoint_policy"][1]["options"] == [
         "exclude_final_endpoint",
         "include_final_endpoint",
     ]
     assert list(schema["optional"]) == ["ui_widget", "sampling_basis"]
     assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
-    assert schema["optional"]["sampling_basis"][0] == [
+    assert schema["optional"]["sampling_basis"][1]["options"] == [
         "timeline",
         "visual_motion",
     ]
     assert schema["optional"]["sampling_basis"][1]["default"] == "timeline"
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {
+        "unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert sampler_module.LF_PeriodicImageBatchSampler.OUTPUT_NODE is True
-    assert sampler_module.LF_PeriodicImageBatchSampler.RETURN_TYPES == (
+    assert tuple(sampler_module.LF_PeriodicImageBatchSampler.RETURN_TYPES) == (
         "IMAGE",
         "JSON",
         "IMAGE",
     )
-    assert sampler_module.LF_PeriodicImageBatchSampler.RETURN_NAMES == (
+    assert tuple(sampler_module.LF_PeriodicImageBatchSampler.RETURN_NAMES) == (
         "image",
         "receipt",
         "image_list",
     )
-    assert sampler_module.LF_PeriodicImageBatchSampler.OUTPUT_IS_LIST == (
+    assert tuple(sampler_module.LF_PeriodicImageBatchSampler.OUTPUT_IS_LIST) == (
         False,
         False,
         True,

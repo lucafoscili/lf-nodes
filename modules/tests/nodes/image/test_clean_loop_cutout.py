@@ -25,6 +25,9 @@ if "comfy.samplers" not in sys.modules:
     sys.modules["comfy.samplers"] = comfy_samplers
 
 from modules.nodes.image import clean_loop_cutout as cleaner_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.helpers.ui import generated_preview
 
 
 WHITE = (255, 255, 255)
@@ -326,12 +329,10 @@ def test_refuses_incoherent_inputs(image, settings, message) -> None:
         cleaner_module.clean_loop_cutout(image(), **settings)
 
 
-def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.MonkeyPatch) -> None:
-    sent = []
+def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.MonkeyPatch, heard) -> None:
     monkeypatch.setattr(
-        cleaner_module, "cache_generated_preview", lambda image: SimpleNamespace(url=f"/view?n={len(sent)}")
+        generated_preview, "cache_generated_preview", lambda image: SimpleNamespace(url="/view?n=0")
     )
-    monkeypatch.setattr(cleaner_module, "safe_send_sync", lambda event, payload, node_id: sent.append((event, node_id)))
     schema = cleaner_module.LF_CleanLoopCutout.INPUT_TYPES()
     assert list(schema["required"]) == [
         "image",
@@ -343,15 +344,17 @@ def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.
         "background_color",
     ]
     assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {
+        "unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     node = cleaner_module.LF_CleanLoopCutout
     assert node.INPUT_IS_LIST is True and node.OUTPUT_NODE is True
-    assert node.RETURN_TYPES == ("IMAGE", "JSON", "IMAGE")
-    assert node.RETURN_NAMES == ("image", "receipt", "image_list")
-    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_TYPES) == ("IMAGE", "JSON", "IMAGE")
+    assert tuple(node.RETURN_NAMES) == ("image", "receipt", "image_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)
     assert cleaner_module.NODE_CLASS_MAPPINGS == {"LF_CleanLoopCutout": node}
 
-    response = node().on_exec(
+    response = run_node(
+        node,
         image=[_loop()],
         tolerance=[8],
         light_levels=[48],
@@ -359,7 +362,7 @@ def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.
         island_hold=[0.5],
         loop=[True],
         background_color=[""],
-        node_id=["clean-7"],
+        node_id="clean-7",
     )
     cleaned, receipt, frames = response["result"]
     assert cleaned.shape == (FRAMES, SIZE, SIZE, 4)
@@ -367,7 +370,7 @@ def test_node_declares_its_contract_and_previews_its_frames(monkeypatch: pytest.
     payload = response["ui"]["lf_output"][0]
     assert payload["receipt"] is receipt
     assert payload["preview"]["displayedFrameCount"] == FRAMES
-    assert sent == [("cleanloopcutout", "clean-7")]
+    assert heard == [("lf-cleanloopcutout", {**payload, "node": "clean-7"})]
 
 
 KEY = (0, 177, 64)

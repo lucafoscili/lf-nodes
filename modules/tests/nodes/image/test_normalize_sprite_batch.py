@@ -34,12 +34,14 @@ if "comfy.samplers" not in sys.modules:
     sys.modules["comfy.samplers"] = comfy_samplers
 
 from modules.nodes.image import normalize_sprite_batch as normalizer_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.helpers.ui import generated_preview
 
 
 @pytest.fixture
-def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
+def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path, heard):
     saved_paths = []
-    sent = []
 
     def cache_generated_preview(image):
         path = tmp_path / f"preview_{len(saved_paths)}.png"
@@ -51,14 +53,9 @@ def preview_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path):
         )
 
     monkeypatch.setattr(
-        normalizer_module, "cache_generated_preview", cache_generated_preview
+        generated_preview, "cache_generated_preview", cache_generated_preview
     )
-    monkeypatch.setattr(
-        normalizer_module,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
-    return {"saved_paths": saved_paths, "sent": sent}
+    return {"saved_paths": saved_paths, "sent": heard}
 
 
 def _rgba_batch(frame_count: int, height: int, width: int) -> torch.Tensor:
@@ -540,14 +537,15 @@ def test_node_publishes_masonry_history_without_requiring_widget(
     _paint(source, 0, left=2, top=2, right=5, bottom=5)
     _paint(source, 1, left=3, top=2, right=6, bottom=5)
 
-    response = normalizer_module.LF_NormalizeSpriteBatch().on_exec(
+    response = run_node(
+        normalizer_module.LF_NormalizeSpriteBatch,
         image=source,
         canvas_width=16,
         canvas_height=16,
         target_reference_alpha_height=8,
         reference_frame_index=0,
         bottom_padding=2,
-        node_id=["normalizer-9"],
+        node_id="normalizer-9",
     )
 
     normalized, receipt, image_list = response["result"]
@@ -567,7 +565,7 @@ def test_node_publishes_masonry_history_without_requiring_widget(
         for node in payload["dataset"]["nodes"]
     ] == ["Normalized frame 0", "Normalized frame 1"]
     assert preview_runtime["sent"] == [
-        ("normalizespritebatch", payload, "normalizer-9")
+        ("lf-normalizespritebatch", {**payload, "node": "normalizer-9"})
     ]
     assert len(preview_runtime["saved_paths"]) == 2
     for path in preview_runtime["saved_paths"]:
@@ -584,14 +582,15 @@ def test_node_accepts_image_list_and_list_wrapped_comfy_controls(
     _paint(front, 0, left=2, top=2, right=5, bottom=9, color=(1.0, 0.0, 0.0))
     _paint(side, 0, left=3, top=2, right=8, bottom=5, color=(0.0, 1.0, 0.0))
 
-    response = normalizer_module.LF_NormalizeSpriteBatch().on_exec(
+    response = run_node(
+        normalizer_module.LF_NormalizeSpriteBatch,
         image=[[front], [side]],
         canvas_width=[24],
         canvas_height=[24],
         target_reference_alpha_height=[16],
         reference_frame_index=[0],
         bottom_padding=[2],
-        node_id=["normalizer-list"],
+        node_id="normalizer-list",
     )
 
     normalized, receipt, image_list = response["result"]
@@ -600,7 +599,7 @@ def test_node_accepts_image_list_and_list_wrapped_comfy_controls(
     assert torch.equal(torch.cat(image_list, dim=0), normalized)
     assert [canvas["width"] for canvas in receipt["sourceCanvases"]] == [8, 12]
     assert receipt["canvasNormalization"]["frames"][1]["changed"] is True
-    assert preview_runtime["sent"][0][2] == "normalizer-list"
+    assert preview_runtime["sent"][0][1]["node"] == "normalizer-list"
 
 
 def test_receipt_and_public_node_contract_are_deterministic_and_generic() -> None:
@@ -645,20 +644,21 @@ def test_receipt_and_public_node_contract_are_deterministic_and_generic() -> Non
     ]
     assert schema["required"]["reference_frame_index"][1]["default"] == 0
     assert schema["optional"]["ui_widget"][0] == "LF_MASONRY"
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["hidden"] == {
+        "unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert normalizer_module.LF_NormalizeSpriteBatch.INPUT_IS_LIST is True
     assert normalizer_module.LF_NormalizeSpriteBatch.OUTPUT_NODE is True
-    assert normalizer_module.LF_NormalizeSpriteBatch.RETURN_TYPES == (
+    assert tuple(normalizer_module.LF_NormalizeSpriteBatch.RETURN_TYPES) == (
         "IMAGE",
         "JSON",
         "IMAGE",
     )
-    assert normalizer_module.LF_NormalizeSpriteBatch.RETURN_NAMES == (
+    assert tuple(normalizer_module.LF_NormalizeSpriteBatch.RETURN_NAMES) == (
         "image",
         "receipt",
         "image_list",
     )
-    assert normalizer_module.LF_NormalizeSpriteBatch.OUTPUT_IS_LIST == (
+    assert tuple(normalizer_module.LF_NormalizeSpriteBatch.OUTPUT_IS_LIST) == (
         False,
         False,
         True,
