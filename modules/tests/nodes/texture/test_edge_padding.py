@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from modules.nodes.texture import edge_padding as node_module
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch.texture_maps import edge_pad
 
 
@@ -22,9 +23,9 @@ def test_published_schema():
     assert inputs["required"]["mask"][0] == "MASK"
     assert inputs["optional"]["ui_widget"][0] == "LF_COMPARE"
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_TYPES == ("IMAGE", "JSON", "IMAGE")
-    assert node.RETURN_NAMES == ("image", "receipt", "image_list")
-    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_TYPES) == ("IMAGE", "JSON", "IMAGE")
+    assert tuple(node.RETURN_NAMES) == ("image", "receipt", "image_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)
     assert not getattr(node, "OUTPUT_NODE", False)
 
 
@@ -59,16 +60,15 @@ def test_odd_sizes_full_and_partial_masks():
     assert torch.equal(full, image) and receipt["padded_pixels"] == 0
 
 
-def test_node_pairs_one_mask_with_a_batch_and_reports(events):
+def test_node_pairs_one_mask_with_a_batch_and_reports(heard):
     images = torch.rand(2, 24, 40, 3, generator=torch.Generator().manual_seed(2))
-    response = node_module.LF_EdgePadding().on_exec(image=[images], mask=[_island()], node_id=["7"])
+    response = run_node(node_module.LF_EdgePadding, image=[images], mask=[_island()], node_id="7")
     batch, receipt, image_list = response["result"]
     assert batch.shape == (2, 24, 40, 3) and len(image_list) == 2
     assert receipt["schema"] == "lf.edge-padding.v1" and receipt["image_count"] == 2
     assert [row["index"] for row in receipt["images"]] == [0, 1]
-    event, payload, node_id = events[0]
-    assert (event, node_id) == ("edgepadding", "7")
-    assert response["ui"]["lf_output"] == [payload]
+    payload = response["ui"]["lf_output"][0]
+    assert heard == [("lf-edgepadding", {**payload, "node": "7"})]
     cells = payload["dataset"]["nodes"][0]["cells"]
     assert {"lfImage", "lfImage_after", "lfImage_debug"} <= set(cells)
     assert all(cell["lfValue"].startswith("/view?") for cell in cells.values())
@@ -78,10 +78,10 @@ def test_node_pairs_one_mask_with_a_batch_and_reports(events):
 def test_failures_are_loud():
     image = torch.rand(1, 8, 8, 3)
     with pytest.raises(ValueError, match="nothing to pad from"):
-        node_module.LF_EdgePadding().on_exec(image=[image], mask=[torch.zeros(1, 8, 8)])
+        run_node(node_module.LF_EdgePadding, image=[image], mask=[torch.zeros(1, 8, 8)])
     with pytest.raises(ValueError, match="does not match"):
-        node_module.LF_EdgePadding().on_exec(image=[image], mask=[torch.ones(1, 4, 8)])
+        run_node(node_module.LF_EdgePadding, image=[image], mask=[torch.ones(1, 4, 8)])
     with pytest.raises(ValueError, match="Mask count mismatch"):
-        node_module.LF_EdgePadding().on_exec(image=[torch.rand(3, 8, 8, 3)], mask=[torch.ones(2, 8, 8)])
+        run_node(node_module.LF_EdgePadding, image=[torch.rand(3, 8, 8, 3)], mask=[torch.ones(2, 8, 8)])
     with pytest.raises(ValueError, match="mask is required"):
-        node_module.LF_EdgePadding().on_exec(image=[image], mask=None)
+        run_node(node_module.LF_EdgePadding, image=[image], mask=None)

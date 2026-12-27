@@ -9,7 +9,9 @@ from PIL import Image
 import pytest
 import torch
 
-from modules.nodes.regions.image_layers import LF_LoadImageLayers, LF_ComposeImageLayers
+from modules.nodes.regions.compose_image_layers import LF_ComposeImageLayers
+from modules.nodes.regions.load_image_layers import LF_LoadImageLayers
+from modules.tests.run_node import run_node
 from modules.utils.helpers.conversion import pil_to_tensor
 from modules.utils.image_layers import load_image_layers, compose_image_layers
 from modules.utils.constants import Input
@@ -245,21 +247,22 @@ def test_compose_rejects_wrong_baseline_source_layout_and_base_bounds(tmp_path):
 def test_headless_nodes_accept_list_wrapped_controls_and_publish_list_metadata(tmp_path):
     _, manifest = fixture(tmp_path)
     _, base = base_image()
-    batch, images, layout, config, sources = LF_LoadImageLayers().on_exec(
-        [json.dumps(manifest)], [16])
+    batch, images, layout, config, sources = run_node(
+        LF_LoadImageLayers, manifest=[json.dumps(manifest)], canvas_size=[16])
     assert tuple(batch.shape) == (2, 16, 16, 4)
     assert len(images) == len(sources) == 2
     assert config['image_entries'][0]['id'] == 'lower'
-    atlas, atlas_list, layers = LF_ComposeImageLayers().on_exec(
-        [base], [batch], images, sources, [layout])
+    atlas, atlas_list, layers = run_node(
+        LF_ComposeImageLayers, base=[base], edited=[batch], original_layers=images, source_layers=sources,
+        layout=[layout])
     assert tuple(atlas.shape) == (1, 8, 8, 4)
     assert len(atlas_list) == 1 and torch.equal(atlas_list[0], atlas)
     assert len(layers) == 2
-    assert LF_LoadImageLayers.RETURN_NAMES == (
+    assert tuple(LF_LoadImageLayers.RETURN_NAMES) == (
         'images', 'image_list', 'layout', 'editor_config', 'source_layers')
-    assert LF_LoadImageLayers.OUTPUT_IS_LIST == (False, True, False, False, True)
-    assert LF_ComposeImageLayers.RETURN_NAMES == ('atlas', 'atlas_list', 'layer_images')
-    assert LF_ComposeImageLayers.OUTPUT_IS_LIST == (False, True, True)
+    assert tuple(LF_LoadImageLayers.OUTPUT_IS_LIST) == (False, True, False, False, True)
+    assert tuple(LF_ComposeImageLayers.RETURN_NAMES) == ('atlas', 'atlas_list', 'layer_images')
+    assert tuple(LF_ComposeImageLayers.OUTPUT_IS_LIST) == (False, True, True)
     assert LF_LoadImageLayers.INPUT_IS_LIST is True
     assert LF_ComposeImageLayers.INPUT_IS_LIST is True
 
@@ -286,16 +289,17 @@ def test_published_schema_is_unchanged_except_additive_optional_inputs():
     }
     assert list(composer['optional']) == ['base_mask']
     assert composer['optional']['base_mask'][0] == Input.MASK
-    assert LF_LoadImageLayers.RETURN_TYPES == (Input.IMAGE, Input.IMAGE, Input.JSON, Input.JSON, Input.IMAGE)
-    assert LF_ComposeImageLayers.RETURN_TYPES == (Input.IMAGE, Input.IMAGE, Input.IMAGE)
+    assert tuple(LF_LoadImageLayers.RETURN_TYPES) == (Input.IMAGE, Input.IMAGE, Input.JSON, Input.JSON, Input.IMAGE)
+    assert tuple(LF_ComposeImageLayers.RETURN_TYPES) == (Input.IMAGE, Input.IMAGE, Input.IMAGE)
 
 
 def combined_fixture(tmp_path, *, include_masks=True):
     root, manifest = fixture(tmp_path, overlap=True)
     _, base = base_image()
     regions = {'regions': [{'id': 'body', 'label': 'Body', 'rect': [1, 2, 4, 2]}]}
-    result = LF_LoadImageLayers().on_exec(
-        [manifest], [16], [include_masks], [base], [regions])
+    result = run_node(
+        LF_LoadImageLayers, manifest=[manifest], canvas_size=[16], include_masks=[include_masks], base=[base],
+        base_regions=[regions])
     return root, manifest, base, result
 
 
@@ -377,8 +381,9 @@ def test_uv_mask_protects_base_edits_and_preserves_original_alpha(tmp_path):
     edits[2][..., :3] = edits[4][..., :3] = 0
     mask = torch.zeros((1, 8, 8))
     mask[:, 2:4, 1:3] = 1
-    atlas, _, _ = LF_ComposeImageLayers().on_exec(
-        [base], edits, canvases, sources, [layout], [mask])
+    atlas, _, _ = run_node(
+        LF_ComposeImageLayers, base=[base], edited=edits, original_layers=canvases, source_layers=sources,
+        layout=[layout], base_mask=[mask])
     assert torch.all(atlas[:, 2:4, 1:3, :3] == 1)
     assert torch.equal(atlas[:, 2:4, 3:5, :3], base[:, 2:4, 3:5])
     assert torch.all(atlas[..., 3] == 1)

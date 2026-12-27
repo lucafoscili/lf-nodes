@@ -105,7 +105,7 @@ def _regions():
     masks[0, :, :2] = 1
     masks[1, :, 2:] = 1
     table = [{'id': f'part-{i}', 'prompt': f'part {i}', 'priority': 0} for i in range(2)]
-    return LF_TextRegionMasks().on_exec(torch.zeros(1, 4, 4, 3), masks, table)['result'][:2]
+    return run_node(LF_TextRegionMasks, image=torch.zeros(1, 4, 4, 3), masks=masks, regions=table)['result'][:2]
 
 
 def test_dinov3_tuple_gives_core_output_fields_and_shapes():

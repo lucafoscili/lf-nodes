@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 import json
 import sys
@@ -13,6 +14,7 @@ from modules.nodes.image.view_images import LF_ViewImages
 from modules.nodes.motion import motion_to_video
 from modules.nodes.motion.motion_to_video import LF_MotionToVideo
 from modules.tests.nodes.motion.still_mannequin import SOLE, StillBody, still_motion
+from modules.tests.page import heard  # noqa: F401 (fixture)
 from modules.tests.run_node import run_node
 from modules.utils.constants import Input
 from modules.utils.helpers.motion import render
@@ -88,7 +90,7 @@ def test_motion_to_video_snapshots_public_schema_and_mapped_execution() -> None:
     } == {
         "required": {
             "motion_file": (Input.STRING, ""),
-            "body": (["female", "neutral", "male"], "female"),
+            "body": ("COMBO", "female"),
             "betas": (Input.STRING, "0.5,-1.5"),
             "width": (Input.INTEGER, 320),
             "height": (Input.INTEGER, 560),
@@ -97,25 +99,25 @@ def test_motion_to_video_snapshots_public_schema_and_mapped_execution() -> None:
     }
     # LF's widget saves its value after the node's own widgets: a new widget would take an older workflow's.
     assert schema["optional"]["ground"][1]["forceInput"] is True
-    assert schema["hidden"] == {"node_id": "UNIQUE_ID"}
+    assert schema["required"]["body"][1]["options"] == ["female", "neutral", "male"]
+    assert schema["hidden"] == {"unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",),
+                                "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert LF_MotionToVideo.INPUT_IS_LIST is False
     assert LF_MotionToVideo.OUTPUT_NODE is True
-    assert LF_MotionToVideo.FUNCTION == "on_exec"
-    assert LF_MotionToVideo.RETURN_TYPES == (Input.STRING, Input.IMAGE, Input.IMAGE)
-    assert LF_MotionToVideo.RETURN_NAMES == ("video_file", "frames", "frame_list")
-    assert LF_MotionToVideo.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(LF_MotionToVideo.RETURN_TYPES) == (Input.STRING, Input.IMAGE, Input.IMAGE)
+    assert tuple(LF_MotionToVideo.RETURN_NAMES) == ("video_file", "frames", "frame_list")
+    assert tuple(LF_MotionToVideo.OUTPUT_IS_LIST) == (False, False, True)
     assert motion_to_video.NODE_CLASS_MAPPINGS == {"LF_MotionToVideo": LF_MotionToVideo}
     assert motion_to_video.NODE_DISPLAY_NAME_MAPPINGS == {"LF_MotionToVideo": "Motion to video"}
 
 
 @pytest.mark.parametrize("node_id", [None, "render-node", ["render-node"]])
-def test_motion_to_video_preserves_frame_order_and_final_event_history(monkeypatch, tmp_path, node_id, synthetic_motion) -> None:
+def test_motion_to_video_preserves_frame_order_and_final_event_history(monkeypatch, tmp_path, heard, node_id, synthetic_motion) -> None:
     output = tmp_path / "motion" / "preview_00001.mp4"
     output.parent.mkdir()
     model = tmp_path / "SMPLX_FEMALE.npz"
     path, motion, body_type, _ = synthetic_motion()
     raw = legacy_preview(motion, body_type, 64, 64)
-    sent = []
     monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda body: model)
     monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
 
@@ -127,10 +129,9 @@ def test_motion_to_video_preserves_frame_order_and_final_event_history(monkeypat
         return str(output), None, None
 
     monkeypatch.setattr(motion_to_video, "resolve_filepath", resolve)
-    monkeypatch.setattr(motion_to_video, "safe_send_sync", lambda *args: sent.append(args))
 
-    response = LF_MotionToVideo().on_exec(
-        str(path), body="female", betas="0.2,-0.4", width=64, height=64, node_id=node_id,
+    response = run_node(
+        LF_MotionToVideo, motion_file=str(path), body="female", betas="0.2,-0.4", width=64, height=64, node_id=node_id,
     )
 
     path, batch, frames = response["result"]
@@ -144,8 +145,9 @@ def test_motion_to_video_preserves_frame_order_and_final_event_history(monkeypat
         torch.testing.assert_close(frame, batch[index:index + 1])
         assert frame.untyped_storage().data_ptr() == batch.untyped_storage().data_ptr()
     payload = response["ui"]["lf_output"][0]
-    assert sent == [("motiontovideo", payload, node_id)]
-    assert payload is sent[0][1]
+    named = {} if node_id is None else {"node": "render-node"}
+    assert heard == [("lf-motiontovideo", {**payload, **named})]
+    assert heard[0][1]["json"] is payload["json"]
     assert payload["file_names"] == ["motion/preview_00001.mp4"]
     assert payload["json"] == {
         "video_file": "motion/preview_00001.mp4", "frames": 3, "image_frames": 3,
@@ -154,21 +156,19 @@ def test_motion_to_video_preserves_frame_order_and_final_event_history(monkeypat
     assert json.loads(payload["value"]) == payload["json"]
 
 
-def test_motion_to_video_does_not_publish_failed_render(monkeypatch, tmp_path, synthetic_motion) -> None:
+def test_motion_to_video_does_not_publish_failed_render(monkeypatch, tmp_path, heard, synthetic_motion) -> None:
     path, _, _, _ = synthetic_motion()
-    sent = []
     monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda _: tmp_path / "model.npz")
     monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
     monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(tmp_path / "preview.mp4"), None, None))
-    monkeypatch.setattr(motion_to_video, "safe_send_sync", lambda *args: sent.append(args))
 
     def fail(*_args, **_kwargs):
         raise RuntimeError("Synthetic encode failure")
 
     monkeypatch.setitem(sys.modules, "av", SimpleNamespace(open=fail))
     with pytest.raises(RuntimeError, match="Synthetic encode failure"):
-        LF_MotionToVideo().on_exec(str(path), width=64, height=64)
-    assert not sent
+        run_node(LF_MotionToVideo, motion_file=str(path), width=64, height=64)
+    assert not heard
 
 
 @pytest.mark.parametrize("body", ["female", "neutral", "male"])
@@ -428,7 +428,7 @@ def test_long_clip_bounds_mesh_and_image_memory_through_real_node(monkeypatch, t
         monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(output), None, None))
         tracemalloc.start()
         try:
-            response = LF_MotionToVideo().on_exec(str(path), width=64, height=64)
+            response = run_node(LF_MotionToVideo, motion_file=str(path), width=64, height=64)
             peaks.append(tracemalloc.get_traced_memory()[1])
         finally:
             tracemalloc.stop()
@@ -452,7 +452,7 @@ def test_off_axis_depth_jump_follows_body_and_warns_once_in_node_history(monkeyp
     monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda _: tmp_path / "model.npz")
     monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
     monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(output), None, None))
-    response = LF_MotionToVideo().on_exec(str(path), width=128, height=192)
+    response = run_node(LF_MotionToVideo, motion_file=str(path), width=128, height=192)
     summary = response["ui"]["lf_output"][0]["json"]
     assert summary["framing"] == "following"
     assert summary["warnings"] == [
@@ -525,6 +525,40 @@ def test_failed_glb_override_never_falls_back(monkeypatch, tmp_path, synthetic_m
     assert not (tmp_path / "failed.mp4").exists()
 
 
+@pytest.mark.parametrize("asked", [
+    {},
+    {"body": "male", "betas": "1", "width": 66, "height": 68, "source_video": "clip.mp4", "image_frame_limit": 7,
+     "body_glb": "rig.glb", "ground": True, "ui_widget": "ignored"},
+])
+def test_node_hands_the_renderer_every_setting_and_gives_and_sends_what_it_drew(monkeypatch, tmp_path, heard,
+                                                                                 asked) -> None:
+    import folder_paths
+
+    drawn = np.arange(2 * 4 * 6 * 3, dtype=np.uint8).reshape(2, 4, 6, 3)
+    calls = []
+    monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda body: tmp_path / f"{body}.npz")
+    monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
+    monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(tmp_path / "preview.mp4"), None, None))
+    monkeypatch.setattr(motion_to_video, "render_motion", lambda *args: calls.append(args) or (drawn, {"frames": 9}))
+    response = run_node(LF_MotionToVideo, motion_file="motion.json", node_id="6", **asked)
+
+    given = Path(folder_paths.get_input_directory()).resolve()
+    body, betas = asked.get("body", "female"), asked.get("betas", "0.5,-1.5")
+    source = str(given / "clip.mp4") if asked else ""
+    glb = str(given / "rig.glb") if asked else ""
+    assert calls == [(str(given / "motion.json"), tmp_path / f"{body}.npz", body, betas, asked.get("width", 320),
+                      asked.get("height", 560), str(tmp_path / "preview.mp4"), source,
+                      asked.get("image_frame_limit", 32), glb, asked.get("ground", False))]
+    summary = {"video_file": "preview.mp4", "frames": 9, "body": body, "betas": betas, **({"body_glb": glb} if glb else {})}
+    payload = {"value": json.dumps(summary), "json": summary, "file_names": ["preview.mp4"]}
+    assert response["ui"] == {"lf_output": [payload]}
+    video, batch, frames = response["result"]
+    assert video == str(tmp_path / "preview.mp4")
+    assert batch.dtype == torch.float32 and torch.equal(batch, torch.from_numpy(drawn.copy()).float() / 255)
+    assert len(frames) == 2 and all(torch.equal(frame, batch[at:at + 1]) for at, frame in enumerate(frames))
+    assert heard == [("lf-motiontovideo", {**payload, "node": "6"})]
+
+
 @pytest.mark.parametrize("name", ["motion_file", "source_video", "body_glb"])
 def test_a_path_outside_the_roots_is_refused_before_rendering(monkeypatch, tmp_path, tmp_path_factory, name) -> None:
     from modules.utils.allowed_path import PathOutsideRoots
@@ -538,7 +572,7 @@ def test_a_path_outside_the_roots_is_refused_before_rendering(monkeypatch, tmp_p
     monkeypatch.setattr(motion_to_video, "render_motion", lambda *_: pytest.fail("an outside path reached the renderer"))
     inputs = {"motion_file": str(tmp_path / "motion.json"), name: str(outside)}
     with pytest.raises(PathOutsideRoots, match=rf"^{name}: .*lf_nodes_roots"):
-        LF_MotionToVideo().on_exec(**inputs)
+        run_node(LF_MotionToVideo, **inputs)
 
 
 @pytest.fixture
@@ -666,7 +700,7 @@ def test_the_node_shows_the_floor_in_its_widget_and_its_frames_in_view_images(mo
     monkeypatch.setattr(motion_to_video, "resolve_body_model", lambda _: tmp_path / "made-up.npz")
     monkeypatch.setattr(motion_to_video.folder_paths, "get_output_directory", lambda: str(tmp_path))
     monkeypatch.setattr(motion_to_video, "resolve_filepath", lambda **_: (str(tmp_path / "preview.mp4"), None, None))
-    response = LF_MotionToVideo().on_exec(str(path), width=128, height=192, ground=True)
+    response = run_node(LF_MotionToVideo, motion_file=str(path), width=128, height=192, ground=True)
     payload = response["ui"]["lf_output"][0]
     assert json.loads(payload["value"])["ground"] == {"camera_pitch_degrees": [0.0, 12.0], "feet_from_floor_m": [0.0, 0.0]}
     shown = []

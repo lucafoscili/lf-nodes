@@ -25,9 +25,9 @@ def texture():
     """The texture case's before (654), square (657), band (659) and after (Masked Lab grade 660)."""
     example = titanic.stock_example()
     square, band = titanic.placed(655, 656, 657), titanic.placed(655, 658, 659)
-    graded = masked_lab_grade.LF_MaskedLabGrade().on_exec(
-        image=[example], mask=[square], reference_image=[example], reference_mask=[band],
-        **titanic.widgets(660))["result"][0]
+    graded = run_node(
+        masked_lab_grade.LF_MaskedLabGrade, image=[example], mask=[square], reference_image=[example],
+        reference_mask=[band], **titanic.widgets(660))["result"][0]
     return example, square, band, graded
 
 
@@ -69,8 +69,9 @@ def test_inspection_settings_produce_the_case_expectations(texture):
 
 def test_tone_reader_settings_produce_the_case_expectations(texture):
     example, square, band, graded = texture
-    region_set = text_region_masks.LF_TextRegionMasks().on_exec(
-        image=[example], masks=[square, band], regions=[titanic.widgets(688, drop=())["ui_widget"][0]])
+    region_set = run_node(
+        text_region_masks.LF_TextRegionMasks, image=[example], masks=[square, band],
+        regions=[titanic.widgets(688, drop=())["ui_widget"][0]])
     masks, metadata = region_set["result"][:2]
     profile = tone_profile.LF_ToneProfile
     before = run_node(profile, image=example, masks=masks, metadata=metadata, **titanic.single(titanic.widgets(690)))

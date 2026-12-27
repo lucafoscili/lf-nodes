@@ -24,11 +24,12 @@ def lf_schema(node_id: str, display_name: str, category: str, inputs: Sequence[i
 # endregion
 
 # region ui_widget
-def ui_widget(kind: str, default: Any = None, *, optional: bool = True) -> io.Input:
+def ui_widget(kind: str, default: Any = None, *, optional: bool = True, tooltip: str | None = None) -> io.Input:
     """The widget a node shows its result in. It is the last input, and a client without a page may leave it out, but for
     the few nodes that work on what the widget holds."""
 
-    return io.Custom(kind).Input("ui_widget", optional=optional, extra_dict={"default": {} if default is None else default})
+    return io.Custom(kind).Input("ui_widget", optional=optional, tooltip=tooltip,
+                                 extra_dict={"default": {} if default is None else default})
 # endregion
 
 # region advanced

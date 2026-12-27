@@ -5,11 +5,14 @@ from pathlib import Path
 
 import folder_paths
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, USER_FOLDER
-from ...utils.helpers.comfy import allowed_path, resolve_filepath, safe_send_sync
+from comfy_api.latest import io
+
+from . import BODIES, CATEGORY, WHERE_PATHS_LIVE
+from ...utils.constants import Input, USER_FOLDER
+from ...utils.helpers.comfy import allowed_path, resolve_filepath
 from ...utils.helpers.motion.render import DEFAULT_BETAS, resolve_body_model
 from ...utils.helpers.motion.retarget_smplx import retarget_motion
+from ...utils.node import JSON, lf_schema, show, ui_widget
 
 
 def _policy_names(value, name):
@@ -22,39 +25,38 @@ def _policy_names(value, name):
     return tuple(names)
 
 
-class LF_RetargetMotion:
+class LF_RetargetMotion(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "motion_file": (Input.STRING, {"default": "", "tooltip": "Path to an lf.motion.v1 JSON file: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
-                "body": (["female", "neutral", "male"], {"default": "female"}),
-                "betas": (Input.STRING, {"default": DEFAULT_BETAS, "tooltip": "1 to 10 source SMPL-X shape coefficients; remaining coefficients are zero."}),
-                "glb_path": (Input.STRING, {"default": "", "tooltip": "Path to a rigged GLB with embedded skin and mesh data: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
-                "bone_map_path": (Input.STRING, {"default": "", "tooltip": "Path to the explicit SMPL-X to target bone map JSON: relative to ComfyUI's input folder, or an absolute path inside ComfyUI's input, output, temp, user or model folders or a folder listed in lf_nodes_roots.txt beside ComfyUI's main.py."}),
-            },
-            "optional": {
-                "keep_rest_facing": (Input.STRING, {"default": "[]", "tooltip": "JSON array of target bone names whose rest facing is preserved."}),
-                "flatten_slope": (Input.STRING, {"default": "[]", "tooltip": "JSON array of target bone names whose rest slope is flattened."}),
-                "ui_widget": (Input.LF_CODE, {"default": ""}),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_RetargetMotion", "Retarget motion", CATEGORY,
+            inputs=[
+                io.String.Input("motion_file", default="",
+                                tooltip=f"Path to an lf.motion.v1 JSON file: {WHERE_PATHS_LIVE}"),
+                io.Combo.Input("body", options=BODIES, default="female"),
+                io.String.Input("betas", default=DEFAULT_BETAS,
+                                tooltip="1 to 10 source SMPL-X shape coefficients; remaining coefficients are zero."),
+                io.String.Input("glb_path", default="",
+                                tooltip=f"Path to a rigged GLB with embedded skin and mesh data: {WHERE_PATHS_LIVE}"),
+                io.String.Input("bone_map_path", default="",
+                                tooltip=f"Path to the explicit SMPL-X to target bone map JSON: {WHERE_PATHS_LIVE}"),
+                io.String.Input("keep_rest_facing", optional=True, default="[]",
+                                tooltip="JSON array of target bone names whose rest facing is preserved."),
+                io.String.Input("flatten_slope", optional=True, default="[]",
+                                tooltip="JSON array of target bone names whose rest slope is flattened."),
+                ui_widget(Input.LF_CODE, ""),
+            ],
+            outputs=[
+                io.String.Output(display_name="glb_file", tooltip="Saved animated GLB path under ComfyUI output."),
+                JSON.Output(display_name="report",
+                            tooltip="Retarget coverage and validation report, including output-relative GLB and report filenames."),
+            ],
+            is_output_node=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = False
-    OUTPUT_NODE = True
-    RETURN_TYPES = (Input.STRING, Input.JSON)
-    RETURN_NAMES = ("glb_file", "report")
-    OUTPUT_IS_LIST = (False, False)
-    OUTPUT_TOOLTIPS = (
-        "Saved animated GLB path under ComfyUI output.",
-        "Retarget coverage and validation report, including output-relative GLB and report filenames.",
-    )
-
-    def on_exec(self, motion_file, body="female", betas=DEFAULT_BETAS, glb_path="", bone_map_path="",
-                keep_rest_facing="[]", flatten_slope="[]", **kwargs):
+    @classmethod
+    def execute(cls, motion_file, body="female", betas=DEFAULT_BETAS, glb_path="", bone_map_path="",
+                keep_rest_facing="[]", flatten_slope="[]", **_) -> io.NodeOutput:
         facing = _policy_names(keep_rest_facing, "keep_rest_facing")
         slope = _policy_names(flatten_slope, "flatten_slope")
         motion_file = str(allowed_path(motion_file, what="motion_file"))
@@ -67,7 +69,7 @@ class LF_RetargetMotion:
             keep_rest_facing=facing, flatten_slope=slope,
         )
         output_root = Path(folder_paths.get_output_directory()).resolve()
-        output_file, _, _ = resolve_filepath(
+        output_file, _count, _name = resolve_filepath(
             filename_prefix=f"{USER_FOLDER}/Motion/retarget", base_output_path=str(output_root),
             extension="glb", add_counter=True,
         )
@@ -81,8 +83,7 @@ class LF_RetargetMotion:
         output.write_bytes(blob)
         report_file.write_text(encoded_report + "\n", encoding="utf-8", newline="\n")
         payload = {"value": encoded_report, "json": summary, "file_names": [relative, relative_report]}
-        safe_send_sync("retargetmotion", payload, kwargs.get("node_id"))
-        return {"ui": {"lf_output": [payload]}, "result": (str(output), summary)}
+        return io.NodeOutput(str(output), summary, ui=show(cls, payload))
 
 
 NODE_CLASS_MAPPINGS = {"LF_RetargetMotion": LF_RetargetMotion}

@@ -6,7 +6,8 @@ import pytest
 import torch
 
 from modules.nodes.regions.text_region_masks import LF_TextRegionMasks
-from modules.nodes.regions import text_region_masks as node_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.ui import generated_preview
 from modules.utils.helpers.detection.region_masks import (
     TEXT_REGION_MASK_SCHEMA, region_mask_sets, resolve_region_overlaps,
@@ -35,7 +36,8 @@ def execute(masks=None, regions=None, count=1):
         masks = torch.tensor([[[1, 1, 0], [0, 0, 0]],
                               [[0, 1, 1], [0, 0, 0]],
                               [[0, 1, 0], [0, 1, 0]]], dtype=torch.float32)
-    return LF_TextRegionMasks().on_exec([image(count)], [masks], [json.dumps(regions or rows())])['result']
+    return run_node(LF_TextRegionMasks, image=[image(count)], masks=[masks],
+                    regions=[json.dumps(regions or rows())])['result']
 
 
 def test_priority_ties_and_triple_overlap_attribute_final_winner_once():
@@ -108,7 +110,7 @@ def test_threshold_includes_half_and_excludes_values_below_half():
     [{'id': 'x', 'prompt': 'x', 'priority': 1}] * 2])
 def test_malformed_region_table_fails(bad):
     with pytest.raises(ValueError, match='region|Region'):
-        LF_TextRegionMasks().on_exec(image(), torch.zeros(1, 2, 3), bad)
+        run_node(LF_TextRegionMasks, image=image(), masks=torch.zeros(1, 2, 3), regions=bad)
 
 
 @pytest.mark.parametrize('bad', [torch.zeros(2, 2, 3), torch.zeros(3, 3, 3),
@@ -123,8 +125,8 @@ def test_mask_count_size_values_and_channels_fail(bad):
 
 def test_heterogeneous_source_sizes_fail():
     with pytest.raises(ValueError, match='spatial size'):
-        LF_TextRegionMasks().on_exec([image(), torch.zeros(1, 3, 3, 3)],
-                                     torch.zeros(6, 2, 3), rows())
+        run_node(LF_TextRegionMasks, image=[image(), torch.zeros(1, 3, 3, 3)],
+                 masks=torch.zeros(6, 2, 3), regions=rows())
 
 
 @pytest.mark.parametrize('missing', ['image', 'masks', 'regions'])
@@ -132,7 +134,7 @@ def test_missing_required_input_has_a_named_error(missing):
     kwargs = {'image': image(), 'masks': torch.zeros(3, 2, 3), 'regions': rows()}
     del kwargs[missing]
     with pytest.raises(ValueError, match=missing):
-        LF_TextRegionMasks().on_exec(**kwargs)
+        run_node(LF_TextRegionMasks, **kwargs)
 
 
 def test_empty_mask_dimensions_have_a_named_error():
@@ -141,9 +143,8 @@ def test_empty_mask_dimensions_have_a_named_error():
 
 
 def test_direct_raw_table_single_row_and_singleton_mask_channel_forms():
-    node = LF_TextRegionMasks()
     for masks in [torch.ones(2, 3), torch.ones(1, 1, 2, 3), torch.ones(1, 2, 3, 1)]:
-        batch, doc, _ = node.on_exec(image(), masks, rows()[:1])['result']
+        batch, doc, _ = run_node(LF_TextRegionMasks, image=image(), masks=masks, regions=rows()[:1])['result']
         assert batch.shape == (1, 2, 3) and doc['regions'] == rows()[:1]
 
 
@@ -240,17 +241,15 @@ def test_helper_accepts_general_n_and_node_metadata_is_aligned():
     assert masks.shape == (3, 3, 2, 3)
     node = LF_TextRegionMasks
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_NAMES == ('masks', 'metadata', 'mask_list')
-    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_NAMES) == ('masks', 'metadata', 'mask_list')
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)
     assert len(node.RETURN_TYPES) == len(node.RETURN_NAMES) == len(node.OUTPUT_TOOLTIPS)
 
 
-def test_compare_payload_keeps_empty_regions_and_matches_live_history(monkeypatch):
-    sent = []
-    monkeypatch.setattr(node_module, 'safe_send_sync', lambda *args: sent.append(args))
-    response = LF_TextRegionMasks().on_exec(image(2), torch.zeros(6, 2, 3), rows(), node_id=['7'])
+def test_compare_payload_keeps_empty_regions_and_matches_live_history(heard):
+    response = run_node(LF_TextRegionMasks, image=image(2), masks=torch.zeros(6, 2, 3), regions=rows(), node_id=['7'])
     payload = response['ui']['lf_output'][0]
-    assert sent == [('textregionmasks', payload, ['7'])]
+    assert heard == [('lf-textregionmasks', {**payload, 'node': '7'})]
     assert payload['metadata'] == response['result'][1]
     nodes = payload['dataset']['nodes']
     assert len(nodes) == 6
@@ -258,7 +257,7 @@ def test_compare_payload_keeps_empty_regions_and_matches_live_history(monkeypatc
     assert all(node['cells']['lfImage']['value'] == node['value'] + ' (before)'
                and node['cells']['lfImage_after']['value'] == node['value'] + ' (after)' for node in nodes)
     assert 'image 1' in nodes[3]['value']
-    replay = LF_TextRegionMasks().on_exec(image(2), torch.zeros(6, 2, 3), rows())
+    replay = run_node(LF_TextRegionMasks, image=image(2), masks=torch.zeros(6, 2, 3), regions=rows())
     assert replay['ui']['lf_output'][0] == json.loads(json.dumps(payload))
     assert all('type=input' in cell['lfValue'] and 'nonce' not in cell['lfValue']
                for node in nodes for cell in node['cells'].values())
@@ -266,5 +265,5 @@ def test_compare_payload_keeps_empty_regions_and_matches_live_history(monkeypatc
     assert list(schema['required']) == ['image', 'masks', 'regions']
     assert [item[0] for item in schema['required'].values()] == ['IMAGE', 'MASK', 'JSON']
     assert schema['optional']['ui_widget'] == ('LF_COMPARE', {'default': {}})
-    assert schema['hidden'] == {'node_id': 'UNIQUE_ID'}
-    assert LF_TextRegionMasks.RETURN_TYPES == ('MASK', 'JSON', 'MASK')
+    assert schema['hidden'] == {'unique_id': ('UNIQUE_ID',)}
+    assert tuple(LF_TextRegionMasks.RETURN_TYPES) == ('MASK', 'JSON', 'MASK')

@@ -31,7 +31,7 @@ def _regions(masks=None):
     table = [{'id': f'part-{i}', 'prompt': f'part {i}', 'priority': 0}
              for i in range(len(masks))]
     image = torch.zeros(1, *masks.shape[1:], 3)
-    return LF_TextRegionMasks().on_exec(image, masks, table)['result'][:2]
+    return run_node(LF_TextRegionMasks, image=image, masks=masks, regions=table)['result'][:2]
 
 
 def _patches(values=None):

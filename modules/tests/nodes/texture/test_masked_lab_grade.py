@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from modules.nodes.texture import masked_lab_grade as node_module
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch.region_color_stats import lab_to_srgb, srgb_to_lab
 from modules.utils.helpers.torch.texture_maps import lab_grade
 
@@ -13,8 +14,8 @@ SETTINGS = {"min_stretch": 0.25, "max_stretch": 1.0, "amount": 1.0, "apply_to": 
 
 
 def _grade(image, mask, reference, reference_mask, **overrides):
-    return node_module.LF_MaskedLabGrade().on_exec(
-        image=[image], mask=[mask], reference_image=[reference], reference_mask=[reference_mask],
+    return run_node(
+        node_module.LF_MaskedLabGrade, image=[image], mask=[mask], reference_image=[reference], reference_mask=[reference_mask],
         **{name: [value] for name, value in {**SETTINGS, **overrides}.items()})
 
 
@@ -28,11 +29,11 @@ def test_published_schema():
     inputs = node.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "mask", "reference_image", "reference_mask", "min_stretch",
                                         "max_stretch", "amount", "apply_to"]
-    assert inputs["required"]["apply_to"][0] == ["mask", "image"]
+    assert inputs["required"]["apply_to"][1]["options"] == ["mask", "image"]
     assert inputs["optional"]["ui_widget"][0] == "LF_COMPARE"
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_NAMES == ("image", "report", "image_list")
-    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_NAMES) == ("image", "report", "image_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)
 
 
 def test_lab_round_trip():
@@ -69,7 +70,7 @@ def test_spread_never_widens_by_default_and_amount_blends():
     assert half_report["result"]["lab_mean"][1] == pytest.approx((target + reference_mean) / 2, abs=1.0)
 
 
-def test_alpha_is_kept_and_apply_to_image_grades_everything(events):
+def test_alpha_is_kept_and_apply_to_image_grades_everything(heard):
     image = torch.cat((_texture(7, [0.6, 0.6, 0.2], 0.2), torch.full((32, 32, 1), 0.3)), -1)
     mask = torch.zeros(32, 32)
     mask[:8] = 1
@@ -80,8 +81,8 @@ def test_alpha_is_kept_and_apply_to_image_grades_everything(events):
     assert torch.equal(graded[..., 3], image[None, ..., 3])
     assert report["images"][0]["changed_pixels"] == 32 * 32
     assert report["schema"] == "lf.masked-lab-grade.v1" and report["apply_to"] == "image"
-    event, payload, _ = events[0]
-    assert event == "maskedlabgrade" and response["ui"]["lf_output"] == [payload]
+    payload = response["ui"]["lf_output"][0]
+    assert heard == [("lf-maskedlabgrade", {**payload, "node": "1"})]
     assert payload["dataset"]["nodes"][0]["value"].startswith("Image 1 | Lab mean")
     json.dumps(payload, allow_nan=False)
 
@@ -96,8 +97,8 @@ def test_failures_are_loud():
     with pytest.raises(ValueError, match="no larger than max_stretch"):
         _grade(image, ones, image, ones, min_stretch=2.0, max_stretch=1.0)
     with pytest.raises(ValueError, match="one item for all 3"):
-        node_module.LF_MaskedLabGrade().on_exec(
-            image=[torch.rand(3, 32, 32, 3)], mask=[ones], reference_image=[torch.rand(2, 32, 32, 3)],
+        run_node(
+            node_module.LF_MaskedLabGrade, image=[torch.rand(3, 32, 32, 3)], mask=[ones], reference_image=[torch.rand(2, 32, 32, 3)],
             reference_mask=[ones], **{name: [value] for name, value in SETTINGS.items()})
     with pytest.raises(ValueError, match="apply_to"):
         _grade(image, ones, image, ones, apply_to="everything")

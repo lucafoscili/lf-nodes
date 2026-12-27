@@ -17,6 +17,7 @@ from modules.nodes.regions import face_align as align_module
 from modules.nodes.regions.face_align import LF_FaceAlign
 from modules.tests.page import heard  # noqa: F401 (fixture)
 from modules.tests.run_node import run_node
+from modules.utils.helpers.detection.build_overlay import outline_region_masks
 from modules.utils.helpers.detection.region_masks import region_mask_sets
 from modules.utils.helpers.face import face_align as helper
 from modules.utils.helpers.face import insightface_onnx as onnx_faces
@@ -177,8 +178,8 @@ def test_align_maps_template_points_and_returns_region_document(monkeypatch):
     image = torch.rand(1, 480, 640, 3)
     hair = torch.zeros(1, 480, 640)
     hair[:, :200] = 1
-    result = LF_FaceAlign().on_exec(image=[image], model_pack=['stub'], crop_size=[256], face_scale=[0.5],
-                                    det_size=[DET], extra_masks=[hair], extra_ids=['hair'], node_id=['7'])
+    result = run_node(LF_FaceAlign, image=[image], model_pack=['stub'], crop_size=[256], face_scale=[0.5],
+                      det_size=[DET], extra_masks=[hair], extra_ids=['hair'], node_id='7')
     crops, masks, metadata, image_list, mask_list = result['result']
     assert crops.shape == (1, 256, 256, 3) and len(image_list) == 1
     face = metadata['face_alignment']['faces'][0]
@@ -191,29 +192,101 @@ def test_align_maps_template_points_and_returns_region_document(monkeypatch):
     assert result['ui']['lf_output'][0]['metadata'] is metadata
 
 
+@pytest.fixture
+def pictures(monkeypatch):
+    """The pictures saved for the compare widget, unwritten: the n-th is at ``preview-n``."""
+    saved = []
+
+    def save(picture):
+        saved.append(picture)
+        return SimpleNamespace(url=f'preview-{len(saved)}')
+
+    monkeypatch.setattr(generated_preview, 'cache_generated_preview', save)
+    return saved
+
+
+def _row(index, first, title):
+    return {'cells': {
+        'lfImage': {'shape': 'image', 'lfValue': f'preview-{first}', 'value': f'{title} (before)'},
+        'lfImage_after': {'shape': 'image', 'lfValue': f'preview-{first + 1}', 'value': f'{title} (after)'},
+    }, 'id': f'image_{index + 1}', 'value': title}
+
+
+def _sized_pack():
+    pack = _pack([(0.95, _face_box(), KPS)])
+    pack.detector._run = lambda x: _scrfd_outputs([(0.95, _face_box(), KPS)], x.shape[-1])
+    return pack
+
+
+@pytest.mark.parametrize('settings,helped', [
+    ({}, {}),
+    ({'select': 'confident', 'crop_size': 128.0, 'face_scale': 0.75, 'det_size': 960, 'score_threshold': 0.25,
+      'extra_ids': 'hair,hat', 'extra_priority': 10},
+     {'select': 'confident', 'crop_size': 128, 'face_scale': 0.75, 'det_size': 960, 'score_threshold': 0.25,
+      'extra_ids': 'hair,hat', 'extra_priority': 10.0}),
+])
+def test_align_gives_and_sends_what_its_helper_makes_of_a_graphs_lists(monkeypatch, heard, pictures, settings,
+                                                                       helped):
+    pack, loaded = _sized_pack(), []
+    monkeypatch.setattr(onnx_faces, 'load_pack', lambda name: loaded.append(name) or pack)
+    images = torch.rand(2, 480, 640, 3, generator=torch.Generator().manual_seed(3))
+    masks = torch.zeros(4, 480, 640)
+    masks[:2, :, :320] = 1
+    masks[2:, :240] = 1
+    lists = {name: [value] for name, value in settings.items()}
+    if settings:
+        lists['extra_masks'], helped = [masks], {**helped, 'extra_masks': helper.mask_items(masks)}
+    crops, mask_batch, metadata, mask_list = helper.align_faces(
+        list(images.split(1)), 'stub', **{'extra_ids': 'hair', **helped})
+    given = run_node(LF_FaceAlign, image=[images], model_pack=['stub'], node_id='7', **lists)
+    batch, given_masks, given_metadata, image_list, given_mask_list = given['result']
+    assert torch.equal(batch, torch.cat(crops)) and torch.equal(given_masks, mask_batch)
+    assert len(image_list) == len(crops) and all(map(torch.equal, image_list, crops))
+    assert len(given_mask_list) == len(mask_list) and all(map(torch.equal, given_mask_list, mask_list))
+    assert given_metadata == metadata and loaded == ['stub', 'stub']
+    assert [type(row['priority']) for row in given_metadata['regions']] == [
+        type(row['priority']) for row in metadata['regions']]
+    rows = [_row(index, 2 * index + 1, f'image {index} | score 0.950 | 1 face(s) found') for index in range(2)]
+    payload = {'dataset': {'nodes': rows}, 'metadata': metadata}
+    assert given['ui'] == {'lf_output': [payload]}
+    assert given['ui']['lf_output'][0]['metadata'] is given_metadata
+    assert heard == [('lf-facealign', {**payload, 'node': '7'})]
+    regions = len(metadata['regions'])
+    for index, crop in enumerate(crops):
+        assert torch.equal(pictures[2 * index], crop)
+        outlined = outline_region_masks(crop, mask_batch[index * regions:(index + 1) * regions])
+        assert torch.equal(pictures[2 * index + 1], outlined)
+
+
+def test_align_without_an_image_fails_loud_and_sends_nothing(heard):
+    with pytest.raises(ValueError, match='at least one image'):
+        run_node(LF_FaceAlign, image=[], model_pack=['stub'])
+    assert heard == []
+
+
 def test_align_fails_loud_without_a_face(monkeypatch):
     monkeypatch.setattr(onnx_faces, 'load_pack', lambda _name: _pack([]))
     with pytest.raises(onnx_faces.FaceModelError, match=r'image 0 \(640x480\): no face found'):
-        LF_FaceAlign().on_exec(image=[torch.rand(1, 480, 640, 3)], model_pack=['stub'])
+        run_node(LF_FaceAlign, image=[torch.rand(1, 480, 640, 3)], model_pack=['stub'])
 
 
 def test_extra_masks_must_match_source_size_and_ids(monkeypatch):
     monkeypatch.setattr(onnx_faces, 'load_pack', lambda _name: _pack([(0.95, _face_box(), KPS)]))
     image = torch.rand(1, 480, 640, 3)
     with pytest.raises(ValueError, match='not the source size 640x480'):
-        LF_FaceAlign().on_exec(image=[image], model_pack=['stub'], extra_masks=[torch.zeros(1, 10, 10)],
-                               extra_ids=['hair'])
+        run_node(LF_FaceAlign, image=[image], model_pack=['stub'], extra_masks=[torch.zeros(1, 10, 10)],
+                 extra_ids=['hair'])
     with pytest.raises(ValueError, match='names 2 region'):
-        LF_FaceAlign().on_exec(image=[image], model_pack=['stub'], extra_masks=[torch.zeros(1, 480, 640)],
-                               extra_ids=['hair, hat'])
+        run_node(LF_FaceAlign, image=[image], model_pack=['stub'], extra_masks=[torch.zeros(1, 480, 640)],
+                 extra_ids=['hair, hat'])
 
 
 def test_identity_scores_self_one_and_reads_aligned_points(monkeypatch):
     pack = _pack([(0.95, _face_box(), KPS)])
     monkeypatch.setattr(onnx_faces, 'load_pack', lambda _name: pack)
     images = torch.rand(2, 480, 640, 3)
-    crops, _, metadata, _, _ = LF_FaceAlign().on_exec(image=[images], model_pack=['stub'],
-                                                      crop_size=[256])['result']
+    crops, _, metadata, _, _ = run_node(LF_FaceAlign, image=[images], model_pack=['stub'],
+                                        crop_size=[256])['result']
     result = run_node(LF_FaceIdentity, image=[crops], metadata=[metadata], model_pack=['stub'],
                       reference_index=[0], node_id='3')
     identity = result['result'][0]
@@ -237,8 +310,8 @@ def test_identity_rejects_foreign_metadata_and_wrong_crops(monkeypatch):
 
 def test_published_schemas():
     assert LF_FaceAlign.INPUT_IS_LIST is True
-    assert LF_FaceAlign.RETURN_NAMES == ('image', 'masks', 'metadata', 'image_list', 'mask_list')
-    assert LF_FaceAlign.OUTPUT_IS_LIST == (False, False, False, True, True)
+    assert tuple(LF_FaceAlign.RETURN_NAMES) == ('image', 'masks', 'metadata', 'image_list', 'mask_list')
+    assert tuple(LF_FaceAlign.OUTPUT_IS_LIST) == (False, False, False, True, True)
     assert tuple(LF_FaceIdentity.RETURN_NAMES) == ('identity',)
     assert align_module.NODE_CLASS_MAPPINGS == {'LF_FaceAlign': LF_FaceAlign}
     assert identity_module.NODE_CLASS_MAPPINGS == {'LF_FaceIdentity': LF_FaceIdentity}

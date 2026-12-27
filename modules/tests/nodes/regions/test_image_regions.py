@@ -6,7 +6,9 @@ import pytest
 import torch
 
 from modules.utils.image_regions import extract_image_regions, compose_image_regions
-from modules.nodes.regions.image_regions import LF_ExtractImageRegions, LF_ComposeImageRegions
+from modules.nodes.regions.compose_image_regions import LF_ComposeImageRegions
+from modules.nodes.regions.extract_image_regions import LF_ExtractImageRegions
+from modules.tests.run_node import run_node
 
 
 def source(channels=3, dtype=torch.float32):
@@ -177,18 +179,19 @@ def test_exact_single_source_and_finite_pixels_required():
 
 def test_headless_nodes_accept_list_wrapped_controls_and_preserve_output_order():
     original = source()
-    extracted = LF_ExtractImageRegions().on_exec([original], [json.dumps(regions())], [16])
+    extracted = run_node(LF_ExtractImageRegions, image=[original], regions=[json.dumps(regions())], canvas_size=[16])
     batch, items, layout, config = extracted
     assert tuple(batch.shape) == (8, 16, 16, 3)
     assert isinstance(items, list) and len(items) == 8
     for index in range(8):
         assert torch.equal(items[index], batch[index:index+1])
-    image, image_list = LF_ComposeImageRegions().on_exec([original], [batch], items, [layout])
+    image, image_list = run_node(LF_ComposeImageRegions, original=[original], edited=[batch], original_regions=items,
+                                 layout=[layout])
     assert torch.equal(image, original)
     assert len(image_list) == 1 and torch.equal(image_list[0], original)
-    assert LF_ExtractImageRegions.RETURN_NAMES == ('images', 'image_list', 'layout', 'editor_config')
-    assert LF_ExtractImageRegions.OUTPUT_IS_LIST == (False, True, False, False)
-    assert LF_ComposeImageRegions.RETURN_NAMES == ('image', 'image_list')
-    assert LF_ComposeImageRegions.OUTPUT_IS_LIST == (False, True)
+    assert tuple(LF_ExtractImageRegions.RETURN_NAMES) == ('images', 'image_list', 'layout', 'editor_config')
+    assert tuple(LF_ExtractImageRegions.OUTPUT_IS_LIST) == (False, True, False, False)
+    assert tuple(LF_ComposeImageRegions.RETURN_NAMES) == ('image', 'image_list')
+    assert tuple(LF_ComposeImageRegions.OUTPUT_IS_LIST) == (False, True)
     assert LF_ExtractImageRegions.INPUT_IS_LIST is True
     assert LF_ComposeImageRegions.INPUT_IS_LIST is True

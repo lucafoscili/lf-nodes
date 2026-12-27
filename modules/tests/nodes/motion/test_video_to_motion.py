@@ -12,6 +12,8 @@ import types
 import pytest
 
 from modules.nodes.motion import video_to_motion as node_module
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 from modules.utils.helpers.motion import rgb_mocap as adapter
 from modules.utils.helpers.motion import rgb_mocap_bridge as bridge_module
 from modules.utils.helpers.motion.format import JOINT_NAMES, POSE_WIDTHS, read_motion, validate_motion
@@ -28,7 +30,9 @@ def test_schema_and_output_contract():
     node = node_module.LF_VideoToMotion
     schema = node.INPUT_TYPES()
     assert tuple(schema["required"]) == ("video_path", "engine", "static_camera", "smoothing", "gpu_index")
-    assert schema["required"]["engine"] == (["ExMR"], {"default": "ExMR", "tooltip": "Uses the installed RGB MoCap ExMR runtime and registered models."})
+    assert schema["required"]["engine"] == ("COMBO", {
+        "options": ["ExMR"], "default": "ExMR", "multiselect": False,
+        "tooltip": "Uses the installed RGB MoCap ExMR runtime and registered models."})
     assert schema["required"]["static_camera"][1]["default"] is True
     assert schema["required"]["smoothing"][1]["default"] is True
     assert schema["required"]["gpu_index"][1]["default"] == 0
@@ -43,24 +47,23 @@ def test_schema_and_output_contract():
     assert schema["optional"]["motion_correction"][1]["default"] is True
     assert schema["optional"]["ground_feet"][0] == "BOOLEAN"
     assert schema["optional"]["ground_feet"][1]["default"] is True
-    assert schema["optional"]["push_in"][0] == ["auto", "yes", "no"]
+    assert schema["optional"]["push_in"][1]["options"] == ["auto", "yes", "no"]
     assert schema["optional"]["push_in"][1]["default"] == "auto"
     assert schema["optional"]["planted_seconds"][0] == "STRING"
     assert schema["optional"]["planted_seconds"][1]["default"] == ""
     assert node.INPUT_IS_LIST is False
-    assert node.RETURN_TYPES == ("STRING",) * 4
-    assert node.RETURN_NAMES == ("motion_file", "bvh_file", "fbx_file", "project_dir")
-    assert node.OUTPUT_IS_LIST == (False,) * 4
+    assert tuple(node.RETURN_TYPES) == ("STRING",) * 4
+    assert tuple(node.RETURN_NAMES) == ("motion_file", "bvh_file", "fbx_file", "project_dir")
+    assert tuple(node.OUTPUT_IS_LIST) == (False,) * 4
     assert len(node.OUTPUT_TOOLTIPS) == 4
 
 
-def test_headless_node_returns_live_and_durable_artifacts(tmp_path, monkeypatch):
+def test_headless_node_returns_live_and_durable_artifacts(tmp_path, monkeypatch, heard):
     monkeypatch.setattr(node_module.folder_paths, "get_output_directory", lambda: str(tmp_path))
     output = {key: str(tmp_path / value) for key, value in (
         ("motion_file", "motion.json"), ("bvh_file", "motion.bvh"),
         ("fbx_file", "motion.fbx"), ("project_dir", "project"))}
     output.update(engine="ExMR", frame_count=4, fps=30)
-    calls = []
     def run(path, output_root, **options):
         assert path == str(Path(node_module.folder_paths.get_input_directory(), "source.mp4").resolve())
         assert options["include_shape"] is False
@@ -69,13 +72,44 @@ def test_headless_node_returns_live_and_durable_artifacts(tmp_path, monkeypatch)
         options["progress"]({"type": "progress", "message": "Capturing"})
         return output
     monkeypatch.setattr(node_module, "run_video_to_motion", run)
-    monkeypatch.setattr(node_module, "safe_send_sync", lambda *args: calls.append(args))
-    result = node_module.LF_VideoToMotion().on_exec("source.mp4", node_id=["17"])
+    result = run_node(node_module.LF_VideoToMotion, video_path="source.mp4", node_id="17")
     assert result["result"] == tuple(output[key] for key in node_module.LF_VideoToMotion.RETURN_NAMES)
     payload = result["ui"]["lf_output"][0]
-    assert calls[-1] == ("videotomotion", payload, ["17"])
+    assert heard == [("lf-videotomotion", {"value": "Capturing", "node": "17"}),
+                     ("lf-videotomotion", {**payload, "node": "17"})]
     assert json.loads(payload["value"]) == output
     assert payload["file_names"] == ["motion.json", "motion.bvh", "motion.fbx"]
+
+
+def test_every_setting_reaches_the_runtime_and_only_progress_is_sent_while_it_runs(tmp_path, monkeypatch, heard):
+    monkeypatch.setattr(node_module.folder_paths, "get_output_directory", lambda: str(tmp_path))
+    output = {"motion_file": str(tmp_path / "a" / "motion.json"), "bvh_file": str(tmp_path / "a" / "motion.bvh"),
+              "fbx_file": str(tmp_path / "a" / "motion.fbx"), "project_dir": str(tmp_path / "a"), "note": "é"}
+    asked = []
+
+    def run(path, output_root, progress, **options):
+        asked.append((path, output_root, options))
+        progress({"type": "log", "message": "not for the page"})
+        progress({"type": "progress"})
+        progress({"type": "progress", "message": "Solving"})
+        return output
+
+    monkeypatch.setattr(node_module, "run_video_to_motion", run)
+    settings = {"engine": "ExMR", "static_camera": False, "smoothing": False, "gpu_index": 3, "include_shape": True,
+                "stage_timeout_seconds": 90.0, "motion_correction": False, "ground_feet": False, "push_in": "yes",
+                "planted_seconds": "1-2"}
+    given = run_node(node_module.LF_VideoToMotion, video_path="clip.mp4", ui_widget="ignored", node_id="17",
+                     **settings)
+    video = str(Path(node_module.folder_paths.get_input_directory(), "clip.mp4").resolve())
+    assert asked == [(video, str(tmp_path), settings)]
+    encoded = json.dumps(output, indent=2)
+    payload = {"value": encoded, "json": output,
+               "file_names": ["a/motion.json", "a/motion.bvh", "a/motion.fbx"]}
+    assert given == {"ui": {"lf_output": [payload]}, "result": (
+        output["motion_file"], output["bvh_file"], output["fbx_file"], output["project_dir"])}
+    assert heard == [("lf-videotomotion", {"value": "Processing motion...", "node": "17"}),
+                     ("lf-videotomotion", {"value": "Solving", "node": "17"}),
+                     ("lf-videotomotion", {**payload, "node": "17"})]
 
 
 def test_missing_installation_is_actionable(monkeypatch):
@@ -624,4 +658,4 @@ def test_a_video_outside_the_roots_is_refused_before_capture(tmp_path, monkeypat
     monkeypatch.setattr(node_module, "run_video_to_motion", lambda *_a, **_k: pytest.fail("an outside video was captured"))
     for given in (str(video), "../" * 12 + "source.mp4"):
         with pytest.raises(PathOutsideRoots, match=r"^video_path: .*lf_nodes_roots"):
-            node_module.LF_VideoToMotion().on_exec(given)
+            run_node(node_module.LF_VideoToMotion, video_path=given)

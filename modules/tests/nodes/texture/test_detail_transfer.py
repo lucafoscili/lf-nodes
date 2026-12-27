@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from modules.nodes.texture import detail_transfer as node_module
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch.region_color_stats import srgb_to_lab
 from modules.utils.helpers.torch.texture_maps import box_blur, detail_transfer, high_pass_spread
 
@@ -18,8 +19,8 @@ def _noise(seed, amplitude, height=48, width=48, base=0.5):
 def _run(image, source, **kwargs):
     values = {"radius": 3, "mode": "match_reference", "strength": 1.0, **kwargs}
     images = {name: [values.pop(name)] for name in ("mask", "reference_image", "reference_mask") if name in values}
-    return node_module.LF_DetailTransfer().on_exec(
-        image=[image], detail_source=[source], **images, **{name: [value] for name, value in values.items()})
+    return run_node(
+        node_module.LF_DetailTransfer, image=[image], detail_source=[source], **images, **{name: [value] for name, value in values.items()})
 
 
 def test_published_schema():
@@ -27,10 +28,10 @@ def test_published_schema():
     inputs = node.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "detail_source", "radius", "mode", "strength"]
     assert list(inputs["optional"]) == ["mask", "reference_image", "reference_mask", "ui_widget"]
-    assert inputs["required"]["mode"][0] == ["match_reference", "fixed"]
+    assert inputs["required"]["mode"][1]["options"] == ["match_reference", "fixed"]
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_NAMES == ("image", "report", "image_list")
-    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_NAMES) == ("image", "report", "image_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)
 
 
 def test_box_blur_matches_a_direct_mean():
@@ -55,12 +56,12 @@ def test_match_reference_reaches_the_reference_detail_spread():
     assert matched["strength"] == pytest.approx(0.0, abs=1e-9)
 
 
-def test_fixed_mode_mask_and_alpha(events):
+def test_fixed_mode_mask_and_alpha(heard):
     image = torch.cat((torch.full((48, 48, 3), 0.5), torch.full((48, 48, 1), 0.25)), -1)
     mask = torch.zeros(48, 48)
     mask[:, :24] = 1
     response = _run(image[None], _noise(4, 0.4)[None], mode="fixed", strength=2.0, mask=mask[None],
-                    node_id=["3"])
+                    node_id="3")
     result, report, image_list = response["result"]
     assert result.shape == (1, 48, 48, 4) and len(image_list) == 1
     assert torch.equal(result[0, :, 24:], image[:, 24:])
@@ -71,8 +72,8 @@ def test_fixed_mode_mask_and_alpha(events):
     lightness = srgb_to_lab(result[0, ..., :3])[..., 0]
     spread, _ = high_pass_spread(lightness, mask.double(), 3)
     assert spread == pytest.approx(row["result_fine_l_std"])
-    event, payload, node_id = events[0]
-    assert (event, node_id) == ("detailtransfer", "3") and response["ui"]["lf_output"] == [payload]
+    payload = response["ui"]["lf_output"][0]
+    assert heard == [("lf-detailtransfer", {**payload, "node": "3"})]
     assert report["schema"] == "lf.detail-transfer.v1"
     json.dumps(payload, allow_nan=False)
 

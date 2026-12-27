@@ -5,7 +5,12 @@ import torch
 
 from modules.nodes.regions import face_zones as zones_module
 from modules.nodes.regions.face_zones import LF_FaceZones
-from modules.tests.nodes.regions.test_face_align import _face_box, _landmark_template, _pack, KPS
+from modules.tests.nodes.regions.test_face_align import (
+    _face_box, _landmark_template, _pack, _row, _sized_pack, KPS, pictures,  # noqa: F401 (fixture)
+)
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
+from modules.utils.helpers.detection.build_overlay import outline_region_masks, region_mask_preview
 from modules.utils.helpers.detection.region_masks import region_mask_sets
 from modules.utils.helpers.face import face_zones as helper
 from modules.utils.helpers.face import insightface_onnx as onnx_faces
@@ -69,7 +74,7 @@ def test_node_returns_disjoint_zones_with_metadata(monkeypatch):
     monkeypatch.setattr(onnx_faces, 'load_pack', lambda name, roots=None, session_factory=None: pack)
     monkeypatch.setattr(zones_module, 'available_packs', lambda: ['stub'])
     image = torch.full((1, 480, 640, 3), 0.5)
-    response = LF_FaceZones().on_exec(image=image, model_pack='stub', det_size=640)
+    response = run_node(LF_FaceZones, image=image, model_pack='stub', det_size=640)
     masks, document, overlay = response['result']
     tensor, checked = region_mask_sets(masks, document)
     assert [row['id'] for row in checked['regions']] == ['under_eyes', 'cheeks', 'folds', 'forehead', 'chin']
@@ -77,3 +82,36 @@ def test_node_returns_disjoint_zones_with_metadata(monkeypatch):
     assert document['face_zones']['faces_found'] == 1 and len(document['face_zones']['landmarks']) == 68
     assert overlay.shape == (1, 480, 640, 3)
     assert response['ui']['lf_output'][0]['metadata'] is document
+
+
+@pytest.mark.parametrize('settings,helped', [
+    ({}, {'select': 'largest', 'det_size': 1280, 'score_threshold': 0.5}),
+    ({'select': 'confident', 'det_size': 960.0, 'score_threshold': 0.25},
+     {'select': 'confident', 'det_size': 960, 'score_threshold': 0.25}),
+])
+def test_node_gives_and_sends_what_its_helper_makes_of_the_picture(monkeypatch, heard, pictures, settings, helped):
+    pack, loaded = _sized_pack(), []
+    monkeypatch.setattr(onnx_faces, 'load_pack', lambda name: loaded.append(name) or pack)
+    image = torch.rand(1, 480, 640, 3, generator=torch.Generator().manual_seed(4))
+    masks, document = helper.face_zones(image, 'stub', **helped)
+    given = run_node(LF_FaceZones, image=image, model_pack='stub', node_id='4', **settings)
+    given_masks, given_document, overlay = given['result']
+    assert torch.equal(given_masks, masks) and given_document == document and loaded == ['stub', 'stub']
+    assert torch.equal(overlay, outline_region_masks(image, masks))
+    rows = [_row(0, 1, '1 face(s) found | score 0.950')]
+    for index, record in enumerate(document['mask_sets'][0]['regions']):
+        rows.append(_row(index + 1, 2 * index + 3, f"{record['id']} | {record['area']} px"))
+    payload = {'dataset': {'nodes': rows}, 'metadata': document}
+    assert given['ui'] == {'lf_output': [payload]}
+    assert given['ui']['lf_output'][0]['metadata'] is given_document
+    assert heard == [('lf-facezones', {**payload, 'node': '4'})]
+    assert torch.equal(pictures[0], image) and torch.equal(pictures[1], overlay)
+    for index in range(len(masks)):
+        assert torch.equal(pictures[2 * index + 2], region_mask_preview(image, masks[index]))
+        assert torch.equal(pictures[2 * index + 3], image)
+
+
+def test_node_takes_exactly_one_image(heard):
+    with pytest.raises(ValueError, match='image'):
+        run_node(LF_FaceZones, image=torch.zeros(2, 64, 64, 3), model_pack='stub')
+    assert heard == []

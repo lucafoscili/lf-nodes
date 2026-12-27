@@ -6,6 +6,8 @@ import pytest
 import torch
 
 from modules.nodes.regions import region_mask
+from modules.tests.page import heard  # noqa: F401 (fixture)
+from modules.tests.run_node import run_node
 
 
 def _metadata(region_id: str, fill: float) -> dict:
@@ -14,19 +16,19 @@ def _metadata(region_id: str, fill: float) -> dict:
 
 
 def test_region_metadata_pairs_broadcasts_and_rejects_mismatch() -> None:
-    assert region_mask.LF_RegionMask.RETURN_TYPES == (
+    assert tuple(region_mask.LF_RegionMask.RETURN_TYPES) == (
         "MASK",
         "MASK",
         "REGION_META",
         "REGION_META",
     )
-    assert region_mask.LF_RegionMask.RETURN_NAMES == (
+    assert tuple(region_mask.LF_RegionMask.RETURN_NAMES) == (
         "mask",
         "mask_list",
         "region",
         "region_list",
     )
-    assert region_mask.LF_RegionMask.OUTPUT_IS_LIST == (
+    assert tuple(region_mask.LF_RegionMask.OUTPUT_IS_LIST) == (
         False,
         True,
         False,
@@ -48,6 +50,7 @@ def test_region_metadata_pairs_broadcasts_and_rejects_mismatch() -> None:
 
 def test_region_mask_uses_each_images_metadata_and_source_preview(
     monkeypatch: pytest.MonkeyPatch,
+    heard,
 ) -> None:
     images = torch.stack(
         (
@@ -68,7 +71,6 @@ def test_region_mask_uses_each_images_metadata_and_source_preview(
         )
     built = []
     preview_means = []
-    sent = []
 
     def build_region_mask(image, target_region, **_kwargs):
         built.append((float(image.mean()), target_region["id"]))
@@ -89,13 +91,9 @@ def test_region_mask_uses_each_images_metadata_and_source_preview(
         "cache_generated_preview",
         cache_generated_preview,
     )
-    monkeypatch.setattr(
-        region_mask,
-        "safe_send_sync",
-        lambda event, payload, node_id: sent.append((event, payload, node_id)),
-    )
 
-    response = region_mask.LF_RegionMask().on_exec(
+    response = run_node(
+        region_mask.LF_RegionMask,
         image=[images],
         region_meta=metadata,
         region_index=[-1],
@@ -123,10 +121,9 @@ def test_region_mask_uses_each_images_metadata_and_source_preview(
         assert item["invert"] is False
     assert preview_means == [0.1, 0.25, 0.2, 0.75]
 
-    event, payload, node_id = sent[0]
-    assert event == "regionmask"
-    assert node_id == ["region-2"]
-    assert response["ui"]["lf_output"][0] is payload
+    payload = response["ui"]["lf_output"][0]
+    assert heard == [("lf-regionmask", {**payload, "node": "region-2"})]
+    assert heard[0][1]["dataset"] is payload["dataset"]
     assert len(payload["dataset"]["nodes"]) == 2
     values = [
         node["cells"]["lfImage"]["lfValue"]

@@ -1,8 +1,9 @@
 import torch
 
-from . import CATEGORY
-from ...utils.constants import FUNCTION, Input, MASK_SHAPE_COMBO
-from ...utils.helpers.comfy import safe_send_sync
+from comfy_api.latest import io
+
+from . import CATEGORY, REGION_META
+from ...utils.constants import Input, MASK_SHAPE_COMBO
 from ...utils.helpers.detection import build_region_mask
 from ...utils.helpers.logic import (
     normalize_input_image,
@@ -10,6 +11,7 @@ from ...utils.helpers.logic import (
     normalize_output_mask,
 )
 from ...utils.helpers.ui import cache_generated_preview, create_compare_node
+from ...utils.node import lf_schema, show, ui_widget
 
 
 def _is_region_metadata(value) -> bool:
@@ -59,95 +61,58 @@ def _select_target_region(region_meta, region_index: int):
     raise ValueError("No region available to build a mask.")
 
 # region LF_RegionMask
-class LF_RegionMask:
+class LF_RegionMask(io.ComfyNode):
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": (Input.IMAGE, {
-                    "tooltip": "Image whose dimensions define the mask canvas."
-                }),
-                "region_meta": (Input.REGION_META, {
-                    "tooltip": "Region metadata dict/list produced by detection nodes."
-                }),
-            },
-            "optional": {
-                "region_index": (Input.INTEGER, {
-                    "default": -1,
-                    "min": -1,
-                    "max": 256,
-                    "tooltip": "Index of the region to use; -1 selects the region flagged as selected."
-                }),
-                "shape": (MASK_SHAPE_COMBO, {
-                    "default": "rectangle",
-                    "tooltip": "Mask shape to carve inside the bounding box."
-                }),
-                "padding": (Input.FLOAT, {
-                    "default": 0.05,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.01,
-                    "tooltip": "Padding factor relative to region size."
-                }),
-                "padding_px": (Input.FLOAT, {
-                    "default": 0.0,
-                    "min": 0.0,
-                    "max": 1024.0,
-                    "step": 0.5,
-                    "tooltip": "Additional padding in absolute pixels."
-                }),
-                "feather": (Input.FLOAT, {
-                    "default": 0.05,
-                    "min": 0.0,
-                    "max": 1.0,
-                    "step": 0.01,
-                    "tooltip": "Feather amount; 0 keeps a hard edge."
-                }),
-                "invert": (Input.BOOLEAN, {
-                    "default": False,
-                    "tooltip": "Invert the mask (highlight everything outside the region)."
-                }),
-                "ui_widget": (Input.LF_COMPARE, {
-                    "default": {},
-                    "tooltip": "Optional compare widget preview (original vs mask)."
-                }),
-            },
-            "hidden": {"node_id": "UNIQUE_ID"},
-        }
+    def define_schema(cls) -> io.Schema:
+        return lf_schema(
+            "LF_RegionMask", "Region Mask", CATEGORY,
+            inputs=[
+                io.Image.Input("image", tooltip="Image whose dimensions define the mask canvas."),
+                REGION_META.Input("region_meta", tooltip="Region metadata dict/list produced by detection nodes."),
+                io.Int.Input("region_index", optional=True, default=-1, min=-1, max=256,
+                             tooltip="Index of the region to use; -1 selects the region flagged as selected."),
+                io.Combo.Input("shape", options=MASK_SHAPE_COMBO, optional=True, default="rectangle",
+                               tooltip="Mask shape to carve inside the bounding box."),
+                io.Float.Input("padding", optional=True, default=0.05, min=0.0, max=1.0, step=0.01,
+                               tooltip="Padding factor relative to region size."),
+                io.Float.Input("padding_px", optional=True, default=0.0, min=0.0, max=1024.0, step=0.5,
+                               tooltip="Additional padding in absolute pixels."),
+                io.Float.Input("feather", optional=True, default=0.05, min=0.0, max=1.0, step=0.01,
+                               tooltip="Feather amount; 0 keeps a hard edge."),
+                io.Boolean.Input("invert", optional=True, default=False,
+                                 tooltip="Invert the mask (highlight everything outside the region)."),
+                ui_widget(Input.LF_COMPARE, tooltip="Optional compare widget preview (original vs mask)."),
+            ],
+            outputs=[
+                io.Mask.Output(display_name="mask", tooltip="Region mask output."),
+                io.Mask.Output(display_name="mask_list", tooltip="Region mask output as a list.", is_output_list=True),
+                REGION_META.Output(display_name="region",
+                                   tooltip="Metadata of the first region used to build the mask."),
+                REGION_META.Output(display_name="region_list",
+                                   tooltip="Metadata for every region used across the input batch.",
+                                   is_output_list=True),
+            ],
+            is_input_list=True,
+        )
 
-    CATEGORY = CATEGORY
-    FUNCTION = FUNCTION
-    INPUT_IS_LIST = True
-    OUTPUT_IS_LIST = (False, True, False, True)
-    OUTPUT_TOOLTIPS = (
-        "Region mask output.",
-        "Region mask output as a list.",
-        "Metadata of the first region used to build the mask.",
-        "Metadata for every region used across the input batch.",
-    )
-    RETURN_NAMES = ("mask", "mask_list", "region", "region_list")
-    RETURN_TYPES = (Input.MASK, Input.MASK, Input.REGION_META, Input.REGION_META)
-
-    def on_exec(self, **kwargs):
-        node_id = kwargs.get("node_id")
-        images = normalize_input_image(kwargs["image"])
+    @classmethod
+    def execute(cls, image, region_meta, region_index=-1, shape="rectangle", padding=0.0, padding_px=0.0,
+                feather=0.0, invert=False, **_) -> io.NodeOutput:
+        images = normalize_input_image(image)
         if not images:
             raise ValueError("image must contain at least one image.")
         image_tensor = images[0]
 
-        region_metadata = _region_metadata_for_images(
-            kwargs.get("region_meta"),
-            len(images),
-        )
-        region_index = int(normalize_list_to_value(kwargs.get("region_index", -1)))
-        shape = normalize_list_to_value(kwargs.get("shape", "rectangle")) or "rectangle"
-        padding = float(normalize_list_to_value(kwargs.get("padding", 0.0)))
-        padding_px = float(normalize_list_to_value(kwargs.get("padding_px", 0.0)))
-        feather = float(normalize_list_to_value(kwargs.get("feather", 0.0)))
-        invert = bool(normalize_list_to_value(kwargs.get("invert", False)))
+        region_metadata = _region_metadata_for_images(region_meta, len(images))
+        region_index = int(normalize_list_to_value(region_index))
+        shape = normalize_list_to_value(shape) or "rectangle"
+        # Left out, padding and feather are 0 here, though each widget's own default is 0.05.
+        padding = float(normalize_list_to_value(padding))
+        padding_px = float(normalize_list_to_value(padding_px))
+        feather = float(normalize_list_to_value(feather))
+        invert = bool(normalize_list_to_value(invert))
 
         nodes: list[dict] = []
-        dataset: dict = {"nodes": nodes}
         masks_4d: list[torch.Tensor] = []
         target_regions: list[dict] = []
         for index, (img, metadata) in enumerate(zip(images, region_metadata)):
@@ -179,9 +144,6 @@ class LF_RegionMask:
             region_summary["invert"] = invert
             target_regions.append(region_summary)
 
-        payload = {"dataset": dataset}
-        safe_send_sync("regionmask", payload, node_id)
-
         mask_batch, mask_list = normalize_output_mask(masks_4d)
 
         if mask_batch:
@@ -192,10 +154,8 @@ class LF_RegionMask:
             primary_mask = torch.zeros((1, height, width), device=image_tensor.device, dtype=torch.float32)
             mask_list = [primary_mask]
 
-        return {
-            "ui": {"lf_output": [payload]},
-            "result": (primary_mask, mask_list, target_regions[0], target_regions),
-        }
+        return io.NodeOutput(primary_mask, mask_list, target_regions[0], target_regions,
+                             ui=show(cls, {"dataset": {"nodes": nodes}}))
 # endregion
 
 # region Mappings

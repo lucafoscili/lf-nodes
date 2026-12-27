@@ -12,8 +12,10 @@ import torch
 from modules.nodes.filters.brightness import LF_Brightness
 from modules.nodes.io.apply_texture_to_glb import LF_ApplyTextureToGLB
 from modules.nodes.io.scale_glb_nodes import LF_ScaleGLBNodes
-from modules.nodes.regions.image_layers import LF_LoadImageLayers, LF_ComposeImageLayers
-from modules.nodes.regions.image_regions import LF_ExtractImageRegions, LF_ComposeImageRegions
+from modules.nodes.regions.compose_image_layers import LF_ComposeImageLayers
+from modules.nodes.regions.load_image_layers import LF_LoadImageLayers
+from modules.nodes.regions.compose_image_regions import LF_ComposeImageRegions
+from modules.nodes.regions.extract_image_regions import LF_ExtractImageRegions
 from modules.tests.run_node import run_node
 from modules.tests.titanic_specimen import open_fixtures
 from modules.utils.glb_texture import read_glb
@@ -76,10 +78,12 @@ def test_glb_branch_replaces_texture_scales_skin_and_preserves_motion():
 def test_region_and_combined_layer_branches_edit_pixels_keep_alpha_and_reduce_coverage():
     base = base_image()
     regions = json.loads(widgets(616)["ui_widget"])
-    batch, images, layout, config = LF_ExtractImageRegions().on_exec([base], [regions], [32])
+    batch, images, layout, config = run_node(LF_ExtractImageRegions, image=[base], regions=[regions],
+                                             canvas_size=[32])
     assert [row["id"] for row in config["image_entries"]] == ["left", "right"]
     edits = run_node(LF_Brightness, image=batch, **widgets(619))["result"][1]
-    composed, _ = LF_ComposeImageRegions().on_exec([base], edits, images, [layout])
+    composed, _ = run_node(LF_ComposeImageRegions, original=[base], edited=edits, original_regions=images,
+                           layout=[layout])
     assert not torch.equal(composed[:, :24, :32], base[:, :24, :32])
     assert torch.equal(composed[:, :24, 32:], base[:, :24, 32:])
     assert torch.equal(composed[:, 24:, :32], base[:, 24:, :32])
@@ -87,14 +91,16 @@ def test_region_and_combined_layer_branches_edit_pixels_keep_alpha_and_reduce_co
     manifest = json.loads(widgets(622)["ui_widget"])
     manifest["root"] = str(ASSETS)
     before = {row["file"]: (ASSETS / row["file"]).read_bytes() for row in manifest["layers"]}
-    batch, canvases, layout, config, sources = LF_LoadImageLayers().on_exec(
-        [manifest], [32], [True], [base], [regions])
+    batch, canvases, layout, config, sources = run_node(
+        LF_LoadImageLayers, manifest=[manifest], canvas_size=[32], include_masks=[True], base=[base],
+        base_regions=[regions])
     assert [row["id"] for row in config["image_entries"]] == [
         "base:left", "base:right", "layer:lower", "mask:lower", "layer:upper", "mask:upper"]
     assert len(canvases) == 6 and [tuple(i.shape) for i in sources] == [(1, 8, 16, 4), (1, 8, 8, 4)]
     edited = run_node(LF_Brightness, image=batch, **widgets(624))["result"][1]
-    atlas, _, layers = LF_ComposeImageLayers().on_exec(
-        [base], edited, canvases, sources, [layout], [torch.ones((1, 48, 64))])
+    atlas, _, layers = run_node(
+        LF_ComposeImageLayers, base=[base], edited=edited, original_layers=canvases, source_layers=sources,
+        layout=[layout], base_mask=[torch.ones((1, 48, 64))])
     assert atlas.shape == (1, 48, 64, 4)
     assert torch.all(atlas[..., 3] == 1)
     for restored, source in zip(layers, sources):

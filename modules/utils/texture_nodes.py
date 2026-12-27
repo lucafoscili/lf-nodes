@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import torch
 
-from .helpers.comfy.safe_send_sync import normalize_node_id
-from .helpers.logic import normalize_list_to_value, normalize_masks_for_images, normalize_output_image
+from .helpers.logic import normalize_list_to_value, normalize_masks_for_images
 from .helpers.ui import create_cached_compare_node
 from .image_regions import image_items
 
@@ -75,12 +74,3 @@ def compare_entry(before: torch.Tensor, after: torch.Tensor, index: int, title: 
                   debug: torch.Tensor | None = None) -> dict:
     return create_cached_compare_node(before[None, ..., :3].cpu(), after[None, ..., :3].cpu(),
                                       index=index, title=title, debug=debug)
-
-
-def texture_result(results: list[torch.Tensor], receipt: dict, dataset_nodes: list[dict], send, event: str,
-                   node_id) -> dict:
-    """The node's return value: the first image batch, its receipt and the authoritative list."""
-    batches, image_list = normalize_output_image([image[None] for image in results])
-    payload = {"dataset": {"nodes": dataset_nodes}, "receipt": receipt}
-    send(event, payload, normalize_node_id(node_id))
-    return {"ui": {"lf_output": [payload]}, "result": (batches[0], receipt, image_list)}

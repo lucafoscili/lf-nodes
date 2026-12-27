@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from modules.nodes.texture import normal_map_repack as node_module
+from modules.tests.run_node import run_node
 from modules.utils.helpers.torch.texture_maps import normal_map_repack
 
 SETTINGS = {"layout": "xyz_rgb", "green_in": "opengl", "green_out": "opengl", "z_mode": "rebuild_z",
@@ -29,8 +30,8 @@ def _decode(image):
 def _run(image, **overrides):
     values = {**SETTINGS, **overrides}
     mask = values.pop("mask", None)
-    return node_module.LF_NormalMapRepack().on_exec(
-        image=[image], **({"mask": [mask]} if mask is not None else {}),
+    return run_node(
+        node_module.LF_NormalMapRepack, image=[image], **({"mask": [mask]} if mask is not None else {}),
         **{name: [value] for name, value in values.items()})
 
 
@@ -38,12 +39,12 @@ def test_published_schema():
     node = node_module.LF_NormalMapRepack
     inputs = node.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "layout", "green_in", "green_out", "z_mode", "max_invalid_share"]
-    assert inputs["required"]["green_in"][0] == ["opengl", "directx"]
-    assert inputs["required"]["z_mode"][0] == ["rebuild_z", "normalize_xyz"]
+    assert inputs["required"]["green_in"][1]["options"] == ["opengl", "directx"]
+    assert inputs["required"]["z_mode"][1]["options"] == ["rebuild_z", "normalize_xyz"]
     assert list(inputs["optional"]) == ["mask", "ui_widget"]
     assert node.INPUT_IS_LIST is True
-    assert node.RETURN_NAMES == ("image", "report", "image_list")
-    assert node.OUTPUT_IS_LIST == (False, False, True)
+    assert tuple(node.RETURN_NAMES) == ("image", "report", "image_list")
+    assert tuple(node.OUTPUT_IS_LIST) == (False, False, True)
 
 
 def test_valid_map_is_unit_length_and_green_flips():
@@ -79,20 +80,20 @@ def test_two_channel_swizzled_layout():
     assert report["layout"] == "xy_ag"
 
 
-def test_node_reports_and_masks_validation(events):
+def test_node_reports_and_masks_validation(heard):
     photo = torch.rand(32, 32, 3, generator=torch.Generator().manual_seed(1))
     image = _dome().clone()
     image[:, :8] = photo[:, :8] * 0.2  # (X, Y) near (-1, -1): outside the disc on the masked-out strip
     mask = torch.ones(32, 32)
     mask[:, :8] = 0
-    response = _run(image[None], mask=mask[None], green_out="directx", node_id=["5"])
+    response = _run(image[None], mask=mask[None], green_out="directx", node_id="5")
     repacked, report, image_list = response["result"]
     assert repacked.shape == (1, 32, 32, 3) and len(image_list) == 1
     row = report["images"][0]
     assert row["checked_pixels"] == 32 * 24 and row["invalid_share"] == 0
     assert report["schema"] == "lf.normal-map-repack.v1" and row["green_flipped"] is True
-    event, payload, node_id = events[0]
-    assert (event, node_id) == ("normalmaprepack", "5") and response["ui"]["lf_output"] == [payload]
+    payload = response["ui"]["lf_output"][0]
+    assert heard == [("lf-normalmaprepack", {**payload, "node": "5"})]
     assert "green opengl -> directx" in payload["dataset"]["nodes"][0]["value"]
     json.dumps(payload, allow_nan=False)
 
