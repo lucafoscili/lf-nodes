@@ -1,4 +1,4 @@
-"""Both of ComfyUI's node APIs through the one door the tests use."""
+"""The one door the tests run a node through."""
 
 import torch
 from comfy_api.latest import io
@@ -19,7 +19,7 @@ class Doubled(io.ComfyNode):
         return io.NodeOutput(number * 2, ui=said) if shown else io.NodeOutput(number * 2)
 
 
-def test_a_node_of_the_new_api_gives_what_an_old_one_gives() -> None:
+def test_a_node_gives_its_outputs_and_what_it_shows() -> None:
     assert run_node(Doubled, node_id="7", number=4) == {"ui": {"seen": ["7"]}, "result": (8,)}
     assert run_node(Doubled, number=4, shown=False) == (8,)
 

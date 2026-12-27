@@ -34,11 +34,10 @@ State the input cardinality, output forms, frontend role, final UI/history needs
 ### 2. Protect the public contract
 
 - Check whether the class name is already in `NODE_CLASS_MAPPINGS`.
-- Before editing a published node, snapshot its input types, keys, defaults,
-  required/optional placement, output indices/types/names, and every existing
-  `OUTPUT_IS_LIST` flag. Keep an exact regression assertion: the static checker
-  validates today's internal alignment but cannot detect drift from a prior
-  release.
+- A published node's inputs, outputs and results are recorded in
+  `scripts/quality/fixtures/promises`. Run `saved_workflows.py check NODE` before
+  and after an edit, and `record NODE` only for a new node or a change that is
+  meant: the static checker cannot detect drift from a prior release.
 - For published nodes, keep every existing output index, type, name, and list
   flag. Append missing companions; never reorder or prepend them.
 - Keep class names, input schemas, and consumed receipt keys stable unless the
@@ -48,14 +47,14 @@ State the input cardinality, output forms, frontend role, final UI/history needs
 ### 3. Implement through shared helpers
 
 - Keep node files lean. Put reusable normalization, preview, path, encoding, or event behavior under `modules/utils`.
-- Use one node-wide boolean `INPUT_IS_LIST`; never use a tuple. Leave it
+- Use one node-wide `is_input_list`. Leave it
   disabled for unary mapped transforms. Enable it when one invocation must see
   true cardinality, validate exact pairing, or implement singleton broadcast,
-  because Core maps and may repeat shorter inputs before `on_exec` otherwise.
+  because Core maps and may repeat shorter inputs before `execute` otherwise.
 - Normalize by semantic role. Do not blindly unwrap all inputs.
 - Define and validate exact pairing or singleton broadcast for parallel inputs.
 - Return the lossless list form alongside a compatible batch form for image/mask transforms, subject to published socket order.
-- Use `safe_send_sync` only when the node actually emits UI state. Use stable
+- Use `show` and `tell` (`modules/utils/node.py`) only when the node actually emits UI state. Use stable
   generated previews for final widget state and temp resources only for
   in-flight transactions.
 - Return `ui.lf_output` when final state must survive history or cached
@@ -76,8 +75,7 @@ python -I scripts/quality/check_node_contracts.py
 Add focused behavior tests for success, cardinality, list/batch order, stable errors, headless execution, and final UI/preview behavior. When frontend code changes, run its focused tests plus TypeScript/build checks.
 
 Every new node must also pass
-`modules/tests/test_frontend_widget_registry.py` and
-`modules/tests/nodes/test_output_metadata_contract.py`. Run CPU-only tests via
+`modules/tests/test_frontend_widget_registry.py`. Run CPU-only tests via
 `python -I scripts/quality/run_pytests.py -q ...`; it installs Comfy host stubs
 before pytest collection. Do not accept Windows xformers/flash-attn ABI noise
 from a direct pytest import as a meaningful test boundary.

@@ -133,15 +133,12 @@ class _SelectorListRefresher:
         owner_cls (Any): The class instance or type that owns the list attribute.
         loader (Callable[[], List[str]]): A callable that returns the latest list of string values.
         attr_name (str, optional): The name of the attribute in `owner_cls` to refresh. Defaults to "initial_list".
-        return_index (Optional[int], optional): The index in the `RETURN_TYPES` tuple to update with the refreshed list.
-            If None, no update is performed. Defaults to 0.
 
     Methods:
         clear() -> List[str]:
             Refreshes the target list attribute in `owner_cls` using the loader.
-            If the attribute exists and is a list, it is cleared and extended with new values.
-            Otherwise, the attribute is set to the new list.
-            Optionally updates the `RETURN_TYPES` tuple in `owner_cls` at `return_index` with the refreshed list.
+            If the attribute exists and is a list, it is cleared and extended with new values, so an output that was
+            given that very list (``choice_output``) offers them too. Otherwise, the attribute is set to the new list.
             Returns the refreshed list.
     """
     def __init__(
@@ -149,18 +146,15 @@ class _SelectorListRefresher:
         owner_cls: Any,
         loader: Callable[[], List[str]],
         attr_name: str = "initial_list",
-        return_index: Optional[int] = 0,
     ) -> None:
         self._owner_cls = owner_cls
         self._loader = loader
         self._attr_name = attr_name
-        self._return_index = return_index
 
     def clear(self) -> List[str]:
         """
         Clears and resets the target attribute list of the owner class to the values loaded by the loader.
         If the attribute is a list, it is cleared and extended with the loaded values; otherwise, it is set to the loaded values.
-        Optionally updates the owner class's RETURN_TYPES tuple at the specified return index with the new list.
 
         Returns:
             List[str]: The updated list of values.
@@ -180,17 +174,6 @@ class _SelectorListRefresher:
             target_list = values
             setattr(self._owner_cls, self._attr_name, target_list)
 
-        if self._return_index is not None:
-            return_types = getattr(self._owner_cls, "RETURN_TYPES", None)
-            if isinstance(return_types, tuple):
-                rt_list = list(return_types)
-                if self._return_index < len(rt_list):
-                    rt_list[self._return_index] = target_list
-                else:
-                    rt_list.extend([None] * (self._return_index - len(rt_list) + 1))
-                    rt_list[self._return_index] = target_list
-                self._owner_cls.RETURN_TYPES = tuple(rt_list)
-
         return target_list
 # endregion
 
@@ -199,24 +182,22 @@ def register_selector_list(
     owner_cls: Any,
     loader: Callable[[], List[str]],
     attr_name: str = "initial_list",
-    return_index: Optional[int] = 0,
 ):
     """
     Registers a selector list refresher for a given owner class.
 
     This function creates a _SelectorListRefresher instance using the provided owner class, loader function,
-    attribute name, and return index. It clears the refresher, registers it in the cache, and returns the refresher instance.
+    and attribute name. It clears the refresher, registers it in the cache, and returns the refresher instance.
 
     Args:
         owner_cls (Any): The class or object that owns the selector list.
         loader (Callable[[], List[str]]): A callable that returns a list of strings to populate the selector.
         attr_name (str, optional): The attribute name to store the initial list. Defaults to "initial_list".
-        return_index (Optional[int], optional): The index to return from the selector list. Defaults to 0.
 
     Returns:
         _SelectorListRefresher: The registered selector list refresher instance.
     """
-    refresher = _SelectorListRefresher(owner_cls, loader, attr_name, return_index)
+    refresher = _SelectorListRefresher(owner_cls, loader, attr_name)
     refresher.clear()
     register_cache(refresher)
     return refresher

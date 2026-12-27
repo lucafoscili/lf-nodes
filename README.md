@@ -160,7 +160,7 @@ Workflow Runner, follow these steps:
 
 5. **Update node outputs** (if needed)  
    If using custom nodes, ensure they return data in the expected format:
-   - Set `OUTPUT_IS_LIST` appropriately for batch/list outputs
+   - Set `is_output_list` on each output that gives a list
    - Return structured data via `ui.lf_output` for frontend consumption
 
 **Example commit:** See commit `2fbb49e` which adds the `caption_image_vision` workflow, demonstrating all these steps including updating `LF_DisplayString` to support string outputs and frontend components to render them.

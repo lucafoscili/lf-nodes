@@ -8,7 +8,7 @@ from ...utils.constants import Input
 from ...utils.glb_transform import scale_glb_nodes
 from ...utils.node import JSON
 
-GLB = io.Custom(Input.FILE_3D_GLB)  # io.File3DGLB is newer than 0.3.48, the oldest ComfyUI the pack loads in
+GLB = io.Custom(Input.FILE_3D_GLB)  # io.File3DGLB is newer than 0.8, the oldest ComfyUI the pack asks for
 
 
 def _single(value, name):

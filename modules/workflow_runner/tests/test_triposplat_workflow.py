@@ -19,7 +19,6 @@ constants_module = sys.modules.setdefault(
 constants_module.API_ROUTE_PREFIX = getattr(
     constants_module, "API_ROUTE_PREFIX", "/api/lf-nodes"
 )
-constants_module.FUNCTION = "on_exec"
 constants_module.Input = getattr(
     constants_module,
     "Input",

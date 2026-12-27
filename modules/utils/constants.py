@@ -113,7 +113,6 @@ BASE64_PNG_PREFIX = "data:image/png;charset=utf-8;base64,"
 PNG_DATA_URL_PREFIX = "data:image/png;base64,"
 CATEGORY_PREFIX = "✨ LF Nodes"
 EVENT_PREFIX = "lf-"
-FUNCTION = "on_exec"
 
 BACKUP_FOLDER = "Backups"
 EXTERNAL_PREVIEW_SUBDIR = PREVIEW_CACHE_SUBDIR

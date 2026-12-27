@@ -35,7 +35,7 @@ def ui_widget(kind: str, default: Any = None, *, optional: bool = True, tooltip:
 # region advanced
 def advanced(given: io.Input) -> io.Input:
     """``given`` among the settings the page folds away. ComfyUI's own word for it, ``advanced=True``, came in 0.10, and
-    0.3.48, the oldest version the pack loads in, refuses it."""
+    0.8, the oldest version the pack asks for, refuses it."""
 
     given.extra_dict = {**given.extra_dict, "advanced": True}
     return given

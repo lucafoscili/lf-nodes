@@ -3,22 +3,20 @@
 ## Public node contracts
 
 - Python nodes live in `modules/nodes/<domain>`, import their package
-  `CATEGORY`, and declare local class/display maps. A new node is written for
-  ComfyUI's node API (`comfy_api.latest`), as `docs/NODE_TEMPLATE.md` shows; the
-  older ones (`INPUT_TYPES`, `FUNCTION = "on_exec"`) move to it family by family.
+  `CATEGORY`, and declare local class/display maps. They are written for
+  ComfyUI's node API (`comfy_api.latest`), as `docs/NODE_TEMPLATE.md` shows, and
+  `check_node_contracts.py` refuses a published class of the older one.
 - Normalize by semantic type. IMAGE usually becomes ordered `[1,H,W,C]` items;
   list seams and batch-native algorithms are explicit exceptions. Use
   `normalize_input_list` for sequences, `normalize_list_to_value` for scalars,
   and `normalize_conditioning` for CONDITIONING.
-- `is_input_list` (`INPUT_IS_LIST` in an older node) is one boolean for the whole
-  node. With `True`, required, optional, and scalar inputs are list-wrapped.
+- `is_input_list` is one boolean for the whole node. With `True`, required, optional, and scalar inputs are list-wrapped.
   With `False`, Core maps first and may repeat the final shorter input. Enable
   list mode when the node itself must validate cardinality or broadcasting.
 - Parallel collections require an explicit exact-pair, singleton-broadcast, or
   mismatch policy.
 - Image products normally expose batch plus list. `is_output_list` is per
-  socket (`OUTPUT_IS_LIST` in an older node, aligned with its names, types,
-  tooltips, and all return paths). The
+  socket, and every return path gives the outputs in the schema's order. The
   item list is authoritative; a heterogeneous primary batch is only the first
   encountered stack-compatible signature.
 - Published input type/key/default/required placement and output
@@ -33,8 +31,8 @@
 ## UI, previews, and headless behavior
 
 - When a node has useful UI state, `show(cls, payload)` (`modules/utils/node.py`)
-  sends it and returns it for the history; an older node does the first half with
-  `safe_send_sync("foobar", payload, node_id)`. `LF_FooBar` maps to `lf-foobar`.
+  sends it and returns it for the history, and `tell(cls, payload)` sends it alone.
+  `LF_FooBar` maps to `lf-foobar`.
   Do not call `PromptServer` directly from a published node for UI feedback.
 - A node that loops over many items (files, lines, frames) walks them through
   `ProgressSteps(total).each(items)` (`modules/utils/helpers/comfy`): it hears
@@ -85,8 +83,7 @@
   `scripts/quality/run_ci_contracts.py`, whose own check stops the gate without it.
 - Both take ComfyUI's node API from its source: the tree the pack is installed in,
   or the one `COMFYUI_PATH` names.
-- Include `modules/tests/test_frontend_widget_registry.py` and
-  `modules/tests/nodes/test_output_metadata_contract.py` for new nodes.
+- Include `modules/tests/test_frontend_widget_registry.py` for new nodes.
 - Run `corepack yarn test`, TypeScript checks, and a full build for frontend
   changes.
 - Follow the [Titanic release checklist](../scripts/quality/TITANIC_E2E.md#release-gate-and-checklist)

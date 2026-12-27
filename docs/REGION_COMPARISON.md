@@ -294,7 +294,7 @@ neither ships nor downloads them.
 ## CPU checks
 
 ```text
-python -I scripts/quality/run_pytests.py -q -p no:cacheprovider modules/tests/nodes/regions/test_text_region_masks.py modules/tests/nodes/analytics/test_region_color_stats.py modules/tests/nodes/analytics/test_region_feature_similarity.py modules/tests/nodes/analytics/test_vision_patch_encode.py modules/tests/nodes/regions/test_face_align.py modules/tests/test_frontend_widget_registry.py modules/tests/nodes/test_output_metadata_contract.py
+python -I scripts/quality/run_pytests.py -q -p no:cacheprovider modules/tests/nodes/regions/test_text_region_masks.py modules/tests/nodes/analytics/test_region_color_stats.py modules/tests/nodes/analytics/test_region_feature_similarity.py modules/tests/nodes/analytics/test_vision_patch_encode.py modules/tests/nodes/regions/test_face_align.py modules/tests/test_frontend_widget_registry.py
 python -I scripts/quality/check_node_contracts.py
 ```
 

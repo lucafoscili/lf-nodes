@@ -45,6 +45,16 @@ Changes after [LF Nodes 5.5.0](5.5.0.md).
 
 ## Changed
 
+- **All 189 nodes are written for ComfyUI's node API** (`comfy_api.latest`).
+  Their names, sockets, settings, defaults and widgets are the ones they had,
+  and but for the mends above each gives what it gave: `scripts/quality/fixtures/promises`
+  holds what a saved workflow leans on in each, and the old code and the new
+  one gave the same on every run compared. The pack asks for ComfyUI 0.8.0 (January
+  2026) or newer, and now says so (`requires-comfyui`): an older one refuses a
+  few links a saved workflow can hold, a Sampler selector into Inpaint among them.
+- Load Image Layers, Compose Image Layers, Extract Image Regions, Compose Image
+  Regions and Video to motion skip a link to an input they do not have, as every
+  other node does. They stopped on it with an error.
 - Workflow Runner: its check on active runs, every 30 seconds, reads the pending
   and running ones alone. It read the whole history, finished results included,
   so a long one (25,000 runs, 500 MB) kept ComfyUI from answering anyone for

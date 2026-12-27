@@ -93,7 +93,7 @@ def test_empty_mask_and_bad_colour_fail_loud() -> None:
         frame_icon(image, mask[:, :10])
 
 
-def test_on_exec_pairs_images_with_one_shared_mask_and_sends_the_compare(monkeypatch, heard) -> None:
+def test_execute_pairs_images_with_one_shared_mask_and_sends_the_compare(monkeypatch, heard) -> None:
     monkeypatch.setattr(icon_framer_module, "create_cached_compare_node", lambda before, after, index: {"id": f"image_{index + 1}"})
     image, mask = _subject()
     result = run_node(

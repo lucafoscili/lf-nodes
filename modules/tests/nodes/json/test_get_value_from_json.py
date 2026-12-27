@@ -12,13 +12,13 @@ class TestGetValueFromJSONNode(unittest.TestCase):
     def _listen(self, heard):
         self.heard = heard
 
-    def test_on_exec_supports_numeric_key_for_json_list(self):
+    def test_execute_supports_numeric_key_for_json_list(self):
         result = run_node(LF_GetValueFromJSON, json_input=[10, 20], key="1", index=0, node_id="test-node")
 
         self.assertEqual(result, ({"value": 20}, "20", 20, 20, 20.0, True))
         self.assertEqual(len(self.heard), 1)
 
-    def test_on_exec_preserves_literal_strings_in_json_list(self):
+    def test_execute_preserves_literal_strings_in_json_list(self):
         result = run_node(
             LF_GetValueFromJSON,
             json_input=["Alpha", "Beta", "Gamma"],
@@ -30,7 +30,7 @@ class TestGetValueFromJSONNode(unittest.TestCase):
         self.assertEqual(result, ({"value": "Beta"}, "Beta", None, None, None, None))
         self.assertEqual(len(self.heard), 1)
 
-    def test_on_exec_preserves_single_literal_string_in_json_list(self):
+    def test_execute_preserves_single_literal_string_in_json_list(self):
         result = run_node(
             LF_GetValueFromJSON,
             json_input=["Alpha"],
@@ -42,7 +42,7 @@ class TestGetValueFromJSONNode(unittest.TestCase):
         self.assertEqual(result, ({"value": "Alpha"}, "Alpha", None, None, None, None))
         self.assertEqual(len(self.heard), 1)
 
-    def test_on_exec_supports_nested_json_list_output(self):
+    def test_execute_supports_nested_json_list_output(self):
         first_result = run_node(
             LF_GetValueFromJSON,
             json_input={"items": [{"name": "alpha"}, {"name": "beta"}]},
@@ -67,7 +67,7 @@ class TestGetValueFromJSONNode(unittest.TestCase):
         self.assertIsNone(second_result[5])
         self.assertEqual(len(self.heard), 2)
 
-    def test_on_exec_preserves_object_key_lookup_for_json_list(self):
+    def test_execute_preserves_object_key_lookup_for_json_list(self):
         result = run_node(
             LF_GetValueFromJSON,
             json_input=[{"name": "alpha"}, {"name": "beta"}],
@@ -79,7 +79,7 @@ class TestGetValueFromJSONNode(unittest.TestCase):
         self.assertEqual(result, ({"value": "beta"}, "beta", None, None, None, None))
         self.assertEqual(len(self.heard), 1)
 
-    def test_on_exec_preserves_numeric_object_key_lookup(self):
+    def test_execute_preserves_numeric_object_key_lookup(self):
         result = run_node(
             LF_GetValueFromJSON,
             json_input=[{"1": "legacy value"}, {"1": "other value"}],
@@ -91,7 +91,7 @@ class TestGetValueFromJSONNode(unittest.TestCase):
         self.assertEqual(result, ({"value": "legacy value"}, "legacy value", None, None, None, None))
         self.assertEqual(len(self.heard), 1)
 
-    def test_on_exec_handles_empty_json_list(self):
+    def test_execute_handles_empty_json_list(self):
         result = run_node(LF_GetValueFromJSON, json_input=[], key="0", index=0, node_id="test-node")
 
         self.assertEqual(result, (None, None, None, None, None, None))

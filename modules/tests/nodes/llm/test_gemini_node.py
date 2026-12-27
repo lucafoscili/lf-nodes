@@ -73,8 +73,8 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch.dict(os.environ, {"GEMINI_PROXY_URL": "http://test-proxy.com"})
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_empty_prompt_raises_error(self, mock_logger):
-        """Test on_exec raises error for empty prompt."""
+    def test_execute_empty_prompt_raises_error(self, mock_logger):
+        """Test execute raises error for empty prompt."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
 
@@ -86,8 +86,8 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch('modules.nodes.llm._proxy.PromptServer')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_no_proxy_url_raises_error(self, mock_logger, mock_ps_class):
-        """Test on_exec raises error when no proxy URL is configured."""
+    def test_execute_no_proxy_url_raises_error(self, mock_logger, mock_ps_class):
+        """Test execute raises error when no proxy URL is configured."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
 
@@ -106,7 +106,7 @@ class TestGeminiNode(unittest.TestCase):
     @patch('modules.nodes.llm.gemini_api.parse_gemini_response')    # 3rd decorator
     @patch('aiohttp.ClientSession')                              # 4th decorator
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')        # 5th decorator
-    def test_on_exec_successful_request(self, mock_logger, mock_session_class, mock_parse_response, mock_clean_fences, mock_parse_json):
+    def test_execute_successful_request(self, mock_logger, mock_session_class, mock_parse_response, mock_clean_fences, mock_parse_json):
         """Test successful Gemini API request."""
         # Setup mocks
         mock_logger_instance = MagicMock()
@@ -157,7 +157,7 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_json_response_error(self, mock_logger, mock_session_class):
+    def test_execute_json_response_error(self, mock_logger, mock_session_class):
         """Test handling of non-JSON response."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
@@ -190,7 +190,7 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_non_success_json_honors_all_declared_outputs(
+    def test_execute_non_success_json_honors_all_declared_outputs(
         self,
         mock_logger,
         mock_session_class,
@@ -225,7 +225,7 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_with_proxy_secret(self, mock_logger, mock_session_class):
+    def test_execute_with_proxy_secret(self, mock_logger, mock_session_class):
         """Test request includes proxy secret when available."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
@@ -259,8 +259,8 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_default_parameters(self, mock_logger, mock_session_class):
-        """Test on_exec uses default parameters when not provided."""
+    def test_execute_default_parameters(self, mock_logger, mock_session_class):
+        """Test execute uses default parameters when not provided."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
 
@@ -291,8 +291,8 @@ class TestGeminiNode(unittest.TestCase):
 
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_custom_timeout(self, mock_logger, mock_session_class):
-        """Test on_exec respects custom timeout parameter."""
+    def test_execute_custom_timeout(self, mock_logger, mock_session_class):
+        """Test execute respects custom timeout parameter."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
 
@@ -323,7 +323,7 @@ class TestGeminiNode(unittest.TestCase):
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm._proxy.PromptServer')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_promptserver_proxy_url(self, mock_logger, mock_ps_class, mock_session_class):
+    def test_execute_promptserver_proxy_url(self, mock_logger, mock_ps_class, mock_session_class):
         """Test proxy URL construction from PromptServer."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance
@@ -361,7 +361,7 @@ class TestGeminiNode(unittest.TestCase):
     @patch('aiohttp.ClientSession')
     @patch('modules.nodes.llm._proxy.PromptServer')
     @patch('modules.nodes.llm.gemini_api.create_ui_logger')
-    def test_on_exec_dev_env_proxy_url(self, mock_logger, mock_ps_class, mock_session_class):
+    def test_execute_dev_env_proxy_url(self, mock_logger, mock_ps_class, mock_session_class):
         """Test proxy URL construction in dev environment."""
         mock_logger_instance = MagicMock()
         mock_logger.return_value = mock_logger_instance

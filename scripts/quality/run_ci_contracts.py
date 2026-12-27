@@ -56,7 +56,6 @@ BEHAVIOR_TESTS: tuple[str, ...] = (
     "modules/tests/api/test_image_upload.py",
     # Public metadata/widget declarations plus high-risk production behavior.
     "modules/tests/test_frontend_widget_registry.py",
-    "modules/tests/nodes/test_output_metadata_contract.py",
     "modules/tests/nodes/configuration/test_civitai_metadata_setup_contract.py",
     "modules/tests/nodes/configuration/test_load_clipseg_model.py",
     "modules/tests/nodes/configuration/test_load_lora_tags.py",

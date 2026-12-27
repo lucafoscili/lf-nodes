@@ -18,14 +18,6 @@ from typing import Iterable, Iterator, Sequence
 
 CLASS_MAPPINGS = "NODE_CLASS_MAPPINGS"
 DISPLAY_MAPPINGS = "NODE_DISPLAY_NAME_MAPPINGS"
-CONTRACT_ATTRIBUTES = {
-    "INPUT_IS_LIST",
-    "OUTPUT_IS_LIST",
-    "OUTPUT_TOOLTIPS",
-    "RETURN_NAMES",
-    "RETURN_TYPES",
-}
-
 # Historical public socket names that contain ``_list`` but intentionally
 # serialize one scalar collection.  Keep this allowlist exact and small: new
 # list-named sockets must use Comfy's real list transport.
@@ -165,304 +157,6 @@ def _parse_mapping(
     return entries
 
 
-def _sequence_length(node: ast.AST | None) -> int | None:
-    """Return a statically provable sequence length, or None.
-
-    Tuple/list literals are the important case.  The small set of extra forms
-    covers declarations already used by this repository without evaluating any
-    source code.
-    """
-
-    if isinstance(node, (ast.Tuple, ast.List)):
-        length = 0
-        for element in node.elts:
-            if isinstance(element, ast.Starred):
-                expanded_length = _sequence_length(element.value)
-                if expanded_length is None:
-                    return None
-                length += expanded_length
-            else:
-                length += 1
-        return length
-
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left_length = _sequence_length(node.left)
-        right_length = _sequence_length(node.right)
-        if left_length is not None and right_length is not None:
-            return left_length + right_length
-        return None
-
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
-        pairs = ((node.left, node.right), (node.right, node.left))
-        for sequence_node, count_node in pairs:
-            sequence_length = _sequence_length(sequence_node)
-            if (
-                sequence_length is not None
-                and isinstance(count_node, ast.Constant)
-                and type(count_node.value) is int
-                and count_node.value >= 0
-            ):
-                return sequence_length * count_node.value
-        return None
-
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in {"list", "tuple"}
-        and not node.keywords
-    ):
-        if not node.args:
-            return 0
-        if len(node.args) == 1:
-            return _sequence_length(node.args[0])
-        return None
-
-    if isinstance(node, ast.IfExp):
-        body_length = _sequence_length(node.body)
-        else_length = _sequence_length(node.orelse)
-        if body_length is not None and body_length == else_length:
-            return body_length
-
-    return None
-
-
-def _class_assignments(class_node: ast.ClassDef) -> dict[str, tuple[ast.expr, ast.AST]]:
-    assignments: dict[str, tuple[ast.expr, ast.AST]] = {}
-    for name, value, target in _assignment_values(class_node.body, CONTRACT_ATTRIBUTES):
-        # Python uses the final direct class-body assignment, so the checker does too.
-        assignments[name] = (value, target)
-    return assignments
-
-
-def _tuple_return_branches(
-    expression: ast.expr | None,
-) -> Iterator[tuple[str, ast.Tuple]]:
-    """Yield only statically visible result tuples from a return expression."""
-
-    if isinstance(expression, ast.Tuple):
-        yield "return tuple", expression
-        return
-
-    if isinstance(expression, ast.IfExp):
-        yield from _tuple_return_branches(expression.body)
-        yield from _tuple_return_branches(expression.orelse)
-        return
-
-    if not isinstance(expression, ast.Dict):
-        return
-
-    for key_node, value_node in zip(expression.keys, expression.values):
-        if _literal_string(key_node) != "result":
-            continue
-        if isinstance(value_node, ast.Tuple):
-            yield "dictionary 'result' tuple", value_node
-        elif isinstance(value_node, ast.IfExp):
-            for _, tuple_node in _tuple_return_branches(value_node):
-                yield "dictionary 'result' tuple", tuple_node
-
-
-class _OnExecReturnVisitor(ast.NodeVisitor):
-    """Inspect returns in one method while excluding nested lexical scopes."""
-
-    def __init__(
-        self,
-        *,
-        class_name: str,
-        expected_arity: int,
-        path: str,
-        findings: list[Finding],
-    ) -> None:
-        self.class_name = class_name
-        self.expected_arity = expected_arity
-        self.path = path
-        self.findings = findings
-
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        # A nested helper's return contract is unrelated to its enclosing node.
-        return
-
-    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        return
-
-    def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        return
-
-    def visit_Lambda(self, node: ast.Lambda) -> None:
-        return
-
-    def visit_Return(self, node: ast.Return) -> None:
-        for return_kind, tuple_node in _tuple_return_branches(node.value):
-            actual_arity = _sequence_length(tuple_node)
-            if actual_arity is None or actual_arity == self.expected_arity:
-                continue
-            line, column = _source_position(tuple_node)
-            self.findings.append(
-                Finding(
-                    self.path,
-                    line,
-                    column,
-                    "RETURN_ARITY",
-                    (
-                        f"{self.class_name}.on_exec {return_kind} has "
-                        f"{actual_arity} item(s); RETURN_TYPES declares "
-                        f"{self.expected_arity}"
-                    ),
-                )
-            )
-
-
-def _check_class_contract(
-    *,
-    class_node: ast.ClassDef,
-    path: str,
-    findings: list[Finding],
-) -> None:
-    assignments = _class_assignments(class_node)
-
-    output_is_list = assignments.get("OUTPUT_IS_LIST")
-    if output_is_list is not None:
-        output_value, output_target = output_is_list
-        if not isinstance(output_value, (ast.Tuple, ast.List)):
-            line, column = _source_position(output_target)
-            findings.append(
-                Finding(
-                    path,
-                    line,
-                    column,
-                    "OUTPUT_IS_LIST_NOT_LITERAL",
-                    (
-                        f"{class_node.name}.OUTPUT_IS_LIST must be a tuple/list "
-                        "literal whose entries are literal booleans"
-                    ),
-                )
-            )
-        else:
-            for index, entry in enumerate(output_value.elts):
-                if not (
-                    isinstance(entry, ast.Constant) and type(entry.value) is bool
-                ):
-                    line, column = _source_position(entry)
-                    findings.append(
-                        Finding(
-                            path,
-                            line,
-                            column,
-                            "OUTPUT_IS_LIST_NON_BOOL",
-                            (
-                                f"{class_node.name}.OUTPUT_IS_LIST entry {index} "
-                                "must be literal True or False"
-                            ),
-                        )
-                    )
-
-    input_is_list = assignments.get("INPUT_IS_LIST")
-    if input_is_list is not None:
-        input_value, input_target = input_is_list
-        if not (
-            isinstance(input_value, ast.Constant)
-            and type(input_value.value) is bool
-        ):
-            line, column = _source_position(input_target)
-            findings.append(
-                Finding(
-                    path,
-                    line,
-                    column,
-                    "INPUT_IS_LIST_NOT_BOOL",
-                    (
-                        f"{class_node.name}.INPUT_IS_LIST must be one literal "
-                        "boolean, never a tuple or list"
-                    ),
-                )
-            )
-
-    return_types = assignments.get("RETURN_TYPES")
-    if return_types is None:
-        return
-
-    expected_arity = _sequence_length(return_types[0])
-    if expected_arity is None:
-        # Do not guess at dynamic contracts or produce return-arity false positives.
-        return
-
-    for attribute_name in ("RETURN_NAMES", "OUTPUT_TOOLTIPS", "OUTPUT_IS_LIST"):
-        attribute = assignments.get(attribute_name)
-        if attribute is None:
-            continue
-        attribute_value, attribute_target = attribute
-        actual_arity = _sequence_length(attribute_value)
-        if actual_arity is None or actual_arity == expected_arity:
-            continue
-        line, column = _source_position(attribute_target)
-        findings.append(
-            Finding(
-                path,
-                line,
-                column,
-                "ATTRIBUTE_ARITY",
-                (
-                    f"{class_node.name}.{attribute_name} has {actual_arity} "
-                    f"item(s); RETURN_TYPES declares {expected_arity}"
-                ),
-            )
-        )
-
-    return_names = assignments.get("RETURN_NAMES")
-    if return_names is not None and isinstance(return_names[0], (ast.Tuple, ast.List)):
-        output_entries = (
-            output_is_list[0].elts
-            if output_is_list is not None
-            and isinstance(output_is_list[0], (ast.Tuple, ast.List))
-            else ()
-        )
-        for index, name_node in enumerate(return_names[0].elts):
-            output_name = _literal_string(name_node)
-            if (
-                output_name is None
-                or not output_name.endswith("_list")
-                or (class_node.name, output_name) in LEGACY_SCALAR_LIST_OUTPUTS
-            ):
-                continue
-
-            declared_as_list = (
-                index < len(output_entries)
-                and isinstance(output_entries[index], ast.Constant)
-                and output_entries[index].value is True
-            )
-            if declared_as_list:
-                continue
-
-            line, column = _source_position(name_node)
-            findings.append(
-                Finding(
-                    path,
-                    line,
-                    column,
-                    "LIST_OUTPUT_NOT_DECLARED",
-                    (
-                        f"{class_node.name}.{output_name} must have literal "
-                        f"OUTPUT_IS_LIST[{index}] = True"
-                    ),
-                )
-            )
-
-    methods = [
-        statement
-        for statement in class_node.body
-        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and statement.name == "on_exec"
-    ]
-    for method in methods:
-        visitor = _OnExecReturnVisitor(
-            class_name=class_node.name,
-            expected_arity=expected_arity,
-            path=path,
-            findings=findings,
-        )
-        for statement in method.body:
-            visitor.visit(statement)
-
-
 def _is_direct_prompt_server_send(call: ast.Call) -> bool:
     function = call.func
     return (
@@ -512,13 +206,13 @@ def _check_event_suffixes(
 
 
 def _check_schema(*, owner: ast.stmt, path: str, findings: list[Finding]) -> None:
-    """Hold a node of ComfyUI's new API to the rules its core does not know."""
+    """Hold a node to the rules ComfyUI's own node API does not know."""
 
     owner_name = getattr(owner, "name", "")
     speaks = any(
         isinstance(call, ast.Call)
         and isinstance(call.func, ast.Name)
-        and call.func.id in ("show", "safe_send_sync")
+        and call.func.id in ("show", "tell", "safe_send_sync")
         for call in ast.walk(owner)
     )
     for call in ast.walk(owner):
@@ -718,13 +412,23 @@ def check_repository(root: Path) -> CheckResult:
             public_name_by_class[class_name] = entry.key
 
         for class_name in sorted(mapped_class_names):
-            _check_class_contract(
-                class_node=classes[class_name],
-                path=relative_path,
-                findings=findings,
-            )
+            class_node = classes[class_name]
+            if "io.ComfyNode" not in [ast.unparse(base) for base in class_node.bases]:
+                line, column = _source_position(class_node)
+                findings.append(
+                    Finding(
+                        relative_path,
+                        line,
+                        column,
+                        "OLDER_API",
+                        (
+                            f"{class_name} is published and is no io.ComfyNode: nodes are "
+                            "written for ComfyUI's node API (docs/NODE_TEMPLATE.md)"
+                        ),
+                    )
+                )
             _check_event_suffixes(
-                class_node=classes[class_name],
+                class_node=class_node,
                 public_name=public_name_by_class[class_name],
                 path=relative_path,
                 findings=findings,

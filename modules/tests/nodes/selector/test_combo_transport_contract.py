@@ -256,12 +256,11 @@ def test_vae_no_selection_preserves_string_sentinel_without_loading_model(
     assert result == ("None", "None", None)
 
 
-def test_selector_refresh_preserves_list_identity_and_updates_output_contract() -> None:
+def test_selector_refresh_preserves_list_identity() -> None:
     original = ["old"]
 
     class Selector:
         initial_list = original
-        RETURN_TYPES = (original, "STRING")
 
     refresher = _SelectorListRefresher(Selector, lambda: ["new-a", "new-b"])
 
@@ -269,8 +268,7 @@ def test_selector_refresh_preserves_list_identity_and_updates_output_contract() 
 
     assert result is original
     assert Selector.initial_list is original
-    assert Selector.RETURN_TYPES[0] is original
-    assert Selector.RETURN_TYPES[0] == ["new-a", "new-b"]
+    assert original == ["new-a", "new-b"]
 
 
 def test_missing_selector_inventories_refresh_in_place(

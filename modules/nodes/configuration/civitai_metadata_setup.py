@@ -183,25 +183,21 @@ _CIVITAI_CHECKPOINT_LIST = register_selector_list(
     LF_CivitAIMetadataSetup,
     lambda: get_comfy_list("checkpoints"),
     attr_name="checkpoint_values",
-    return_index=1,
 )
 _CIVITAI_UNET_LIST = register_selector_list(
     LF_CivitAIMetadataSetup,
     lambda: get_comfy_list("unet"),
     attr_name="unet_values",
-    return_index=2,
 )
 _CIVITAI_VAE_LIST = register_selector_list(
     LF_CivitAIMetadataSetup,
     lambda: get_comfy_list("vae"),
     attr_name="vae_values",
-    return_index=3,
 )
 _CIVITAI_UPSCALER_LIST = register_selector_list(
     LF_CivitAIMetadataSetup,
     lambda: get_comfy_list("upscale_models"),
     attr_name="upscaler_values",
-    return_index=17,
 )
 
 # region Mappings

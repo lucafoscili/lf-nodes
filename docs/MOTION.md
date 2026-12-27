@@ -207,7 +207,7 @@ Both nodes have optional observational `LF_CODE` widgets, support headless
 execution, and return final result details through `ui.lf_output`. Their events
 are `lf-videotomotion` and `lf-motiontovideo`. Saved output-relative file names
 allow Runner history to offer downloads and play the comparison video.
-`INPUT_IS_LIST=False` on both nodes: ComfyUI maps file lists to independent
+Neither node takes lists (`is_input_list`): ComfyUI maps file lists to independent
 invocations. Each selected IMAGE batch is coherent RGB `[N,H,W,3]` float32 in
 `[0,1]`; `frame_list` contains its `[1,H,W,3]` frames in playback order.
 The render result details retain `frames` as the total MP4 frame count and add
@@ -225,7 +225,7 @@ the latter projects both bind directions onto the horizontal XZ plane before
 alignment. Neither policy removes the source animation.
 
 Outputs are `glb_file` (STRING) and `report` (JSON), both scalar. ComfyUI maps
-lists into independent invocations (`INPUT_IS_LIST=False`). The existing
+lists into independent invocations. The existing
 `LF_CODE` result widget shows the output GLB filename and report, and the same
 payload is available through `lf-retargetmotion` and durable `ui.lf_output`.
 The node writes an animated GLB and a JSON report with the same stem under

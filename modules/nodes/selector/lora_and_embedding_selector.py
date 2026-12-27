@@ -146,13 +146,11 @@ _LORA_AND_EMBEDDING_LORA_LIST = register_selector_list(
     LF_LoraAndEmbeddingSelector,
     lambda: get_comfy_list("loras"),
     attr_name="initial_lora_list",
-    return_index=0,
 )
 _LORA_AND_EMBEDDING_EMBEDDING_LIST = register_selector_list(
     LF_LoraAndEmbeddingSelector,
     lambda: get_comfy_list("embeddings"),
     attr_name="initial_emb_list",
-    return_index=1,
 )
 
 # region Mappings

@@ -7,7 +7,7 @@ Use this reference to distinguish established architecture from historical drift
 - A published node's class name, input keys, defaults, and output socket indices are API.
 - Preserve every existing output index, type, and name. Append a missing batch/list companion at the end.
 - Renaming labels may be harmless; renaming serialized keys is not.
-- `UNIQUE_ID` is diagnostic routing metadata, never semantic identity.
+- The node's id (`cls.hidden.unique_id`) is diagnostic routing metadata, never semantic identity.
 - LF Nodes are provider- and consumer-neutral. Consumer catalogues own private IDs, domain semantics, compatibility, and promotion.
 
 ## Registration and metadata
@@ -19,27 +19,20 @@ NODE_CLASS_MAPPINGS = {"LF_Example": LF_Example}
 NODE_DISPLAY_NAME_MAPPINGS = {"LF_Example": "Example"}
 ```
 
-Keep these aligned:
-
-- `RETURN_TYPES`
-- `RETURN_NAMES`
-- `OUTPUT_IS_LIST`
-- `OUTPUT_TOOLTIPS`
-- every return path from `FUNCTION`.
+Each class is an `io.ComfyNode` (`comfy_api.latest`) with `define_schema` and `execute`, as `docs/NODE_TEMPLATE.md` shows. Every return path gives the outputs in the schema's order.
 
 Run `python -I scripts/quality/check_node_contracts.py`; it is the lightweight standalone release gate and must not import Comfy's optional GPU stack.
 
 ## Comfy list execution
 
-`INPUT_IS_LIST` is one boolean for the whole node.
+`is_input_list` is one boolean for the whole node.
 
 - Omitted/`False`: Core may map normal inputs and invoke the node multiple times.
-- `True`: Core invokes once and list-wraps every supplied required, optional, and hidden input, including scalars and `UNIQUE_ID`.
-- Never declare a per-input tuple.
+- `True`: Core invokes once and list-wraps every supplied required and optional input, scalars included. Hidden values come as themselves.
 
-With list mode disabled, Core maps before `on_exec` sees the original
+With list mode disabled, Core maps before `execute` sees the original
 collections and may repeat the last item of a shorter input. Use
-`INPUT_IS_LIST = True` whenever the node itself must validate exact pairing,
+`is_input_list=True` whenever the node itself must validate exact pairing,
 implement singleton broadcast, or inspect a true list in one invocation. Unary
 mapped transforms normally leave it disabled.
 
@@ -63,7 +56,7 @@ For parallel inputs, choose one explicit policy:
 
 Reject incompatible cardinality with a stable, readable error. Preserve input order.
 
-`OUTPUT_IS_LIST` is a per-output tuple. When an entry is `True`, return a real Python list for that socket because Comfy extends it. Keep it aligned with all metadata and return paths.
+`is_output_list=True` belongs to one output: return a real Python list for that socket, because Comfy extends it.
 
 ## Image contract
 
@@ -123,34 +116,26 @@ Canonical flows:
 
 ## Events and final UI
 
-Use:
+Use (`modules/utils/node.py`):
 
 ```python
-safe_send_sync("examplenode", payload, kwargs.get("node_id"))
+tell(cls, payload)                                     # the event alone
+return io.NodeOutput(batch, ui=show(cls, payload))     # the event, and the same payload for the history
 ```
 
-- Pass the lowercase unprefixed suffix. The helper adds `lf-`.
-- The helper copies the payload, unwraps list-mode node IDs, adds the canonical `node` key, and fails safely without a WebSocket.
+- The event is the class name's: `lf-foobar` for `LF_FooBar`, sent to the node's widget by its id.
+- `safe_send_sync` beneath them copies the payload, adds the canonical `node` key, and fails safely without a WebSocket. Call it yourself only for a named client or once the run is over.
 - Direct `PromptServer` calls are for route/infrastructure registration, not node UI emission.
 - Live events are transient.
 
 If a node has no useful final observational state, it needs neither an event nor
-`ui.lf_output`. `safe_send_sync` is mandatory only for actual node UI emission.
+`ui.lf_output`.
 Progressive temp URLs may appear in live events but must be replaced with
 generated-preview URLs before the final shared payload.
 
-When final state must be available from Comfy history or cached execution:
+Final state that must be available from Comfy history or cached execution is what `show` returns, the live event's own payload. Keep every other UI value list-wrapped too, because Core flattens mapped UI results.
 
-```python
-return {
-    "ui": {"lf_output": [final_payload]},
-    "result": (batch, image_list, receipt),
-}
-```
-
-Use the same final payload for the live event and `ui.lf_output`. Keep every UI value list-wrapped because Core flattens mapped UI results.
-
-Set `OUTPUT_NODE = True` only when viewer/output behavior must execute without a downstream consumer.
+Set `is_output_node=True` only when viewer/output behavior must execute without a downstream consumer.
 
 ## Preview lifecycle
 
@@ -173,8 +158,6 @@ For every public class:
 - add exactly one `NODE_WIDGET_MAP` entry;
 - use `[]` intentionally when native Comfy UI is sufficient;
 - add/update the mapping test.
-
-For `LF_FooBar`, the live event is `lf-foobar`; pass `foobar` to `safe_send_sync`.
 
 Observational widget inputs are optional, ignored by core execution, and may be omitted from raw `/prompt` calls. A custom authoring widget may be required only when its serialized value is the actual domain input; give that input a meaningful name such as `document` or `body`.
 
@@ -206,15 +189,14 @@ Minimum focused tests, selected proportionately:
 4. alpha/mask/latent metadata preservation;
 5. exact pairing, each supported singleton broadcast, and mismatch failure;
 6. stable machine-readable or readable failures;
-7. missing optional widget and list-wrapped `UNIQUE_ID`;
+7. missing optional widget and missing node id;
 8. live event plus durable `ui.lf_output` where required;
 9. restart-stable preview URL and RGB/RGBA file mode;
 10. save/reload socket compatibility for published nodes.
 
-For a published change, snapshot and assert the prior input types, input keys,
-defaults, required/optional placement, output indices/types/names, and every
-existing `OUTPUT_IS_LIST` flag. The static checker cannot infer release-to-
-release schema compatibility.
+A published change is held against the node's record in
+`scripts/quality/fixtures/promises` (`saved_workflows.py check NODE`). The static
+checker cannot infer release-to-release schema compatibility.
 
 Repository checks:
 
@@ -222,7 +204,7 @@ Repository checks:
 python -m compileall -q modules scripts tests
 python -I scripts/quality/check_node_contracts.py
 python -I scripts/quality/run_pytests.py -q modules/tests/test_frontend_widget_registry.py
-python -I scripts/quality/run_pytests.py -q modules/tests/nodes/test_output_metadata_contract.py
+python -I scripts/quality/saved_workflows.py check LF_Example
 corepack yarn test
 corepack yarn build:ts
 ```

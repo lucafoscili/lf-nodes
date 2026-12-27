@@ -32,7 +32,7 @@ This document walks through the moving parts behind the interactive image editor
 
 ### 1. Node execution (`LF_ImagesEditingBreakpoint`)
 
-1. `LF_ImagesEditingBreakpoint.on_exec` receives the batch, optional model components, prompts, conditioning, and UI widget state.
+1. `LF_ImagesEditingBreakpoint.execute` receives the batch, optional model components, prompts, conditioning, and UI widget state.
 2. Each image is normalised and saved to `temp/edit_breakpoint_<counter>.png` via `resolve_filepath`.
 3. A dataset JSON is written to `temp/<node_id>_<uuid>_edit_dataset.json` containing:
    - `columns`: path + status markers (`pending` -> `completed`).
@@ -46,7 +46,7 @@ This document walks through the moving parts behind the interactive image editor
 
 ### 1b. Node execution (`LF_LoadAndEditImages`)
 
-1. `LF_LoadAndEditImages.on_exec` receives optional diffusion context (model/clip/vae, sampler/scheduler, prompts/conditioning) plus the current image-editor widget state.
+1. `LF_LoadAndEditImages.execute` receives optional diffusion context (model/clip/vae, sampler/scheduler, prompts/conditioning) plus the current image-editor widget state.
 2. If the incoming `ui_widget` already contains a dataset, it is normalised and reused; otherwise, a fresh empty dataset is built so the editor can still be opened as a pure browser-side tool.
 3. The node ensures `context_id`, `columns[id="path"|"status"]`, and an empty `nodes` array are present, so the dataset matches the editor’s contract.
 4. Optional inpaint defaults are seeded into `dataset.defaults.inpaint` from the node inputs.
@@ -226,7 +226,7 @@ The filter response can include extra metadata (mask URL, ROI coordinates, upsam
 
 ## Reference cheat sheet
 
-- Start session: `LF_ImagesEditingBreakpoint.on_exec`
+- Start session: `LF_ImagesEditingBreakpoint.execute`
 - Finish session: dataset `columns[id="status"].title = "completed"`
 - API base: `/lf-nodes`
   - `POST /get-image` - list available inputs

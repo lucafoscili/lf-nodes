@@ -40,7 +40,7 @@ def case(identifier):
 
 
 def widgets(identifier, drop=("ui_widget",)):
-    """A node's serialized widget values as the list inputs Comfy hands an ``on_exec``."""
+    """A node's serialized widget values as the list inputs Comfy hands an ``execute``."""
     named = copy.deepcopy(next(n for n in WORKFLOW["nodes"] if n["id"] == identifier)["widgets_values_named"])
     for name in drop:
         named.pop(name, None)

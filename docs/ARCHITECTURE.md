@@ -43,13 +43,13 @@ Normalize every input by its meaning:
   pairs. Never scalar-unwrap CONDITIONING.
 - The MASK and LATENT helpers preserve order and slice per-item metadata.
 
-`INPUT_IS_LIST` is one node-wide boolean, never a per-input tuple. When it is
-`True`, Comfy invokes the node once and list-wraps every supplied required,
-optional, and hidden input, including scalar controls and `UNIQUE_ID`. Normalize
-each one explicitly. Omit it or set it to `False` for Comfy's normal mapped
-execution. In mapped execution Core may invoke the node before `on_exec` sees
+`is_input_list` is one boolean for the whole node, never one per input. When it is
+`True`, Comfy invokes the node once and list-wraps every supplied required and
+optional input, scalar controls included. Normalize each one explicitly; the
+hidden values come as themselves. Omit it for Comfy's normal mapped
+execution. In mapped execution Core may invoke the node before `execute` sees
 the original collections and repeat the last item of a shorter input. Use
-`INPUT_IS_LIST = True` whenever the node itself must inspect true cardinality,
+`is_input_list=True` whenever the node itself must inspect true cardinality,
 validate exact pairing, or implement singleton broadcasting; unary mapped
 transforms normally leave it disabled.
 
@@ -59,21 +59,19 @@ or discard items.
 
 ## Output contracts and socket compatibility
 
-`OUTPUT_IS_LIST` is per socket. It must be a literal boolean tuple aligned with
-`RETURN_TYPES`, `RETURN_NAMES`, `OUTPUT_TOOLTIPS`, and every return path. A slot
-marked `True` must return a real list of logical items—returning a string or
+`is_output_list` is per socket, and every return path gives the outputs in the
+schema's order. A slot marked `True` must return a real list of logical items—returning a string or
 tensor makes Comfy extend it into characters or slices.
 
 For image-producing nodes, expose both forms:
 
 ```python
-RETURN_TYPES = (Input.IMAGE, Input.IMAGE)
-RETURN_NAMES = ("image", "image_list")
-OUTPUT_IS_LIST = (False, True)
+outputs=[io.Image.Output(display_name="image"),
+         io.Image.Output(display_name="image_list", is_output_list=True)]
 
 batch_groups, image_list = normalize_output_image(outputs)
 primary_batch = batch_groups[0]
-return (primary_batch, image_list)
+return io.NodeOutput(primary_batch, image_list)
 ```
 
 `normalize_output_image` groups by height, width, channels, dtype, and device.
@@ -108,32 +106,28 @@ fails closed instead of being silently dropped.
 Node UI events go through the shared boundary:
 
 ```python
-from ...utils.helpers.comfy import safe_send_sync
+from ...utils.node import tell
 
-payload = {"value": "Downloading..."}
-safe_send_sync("loadclipsegmodel", payload, node_id)
+tell(cls, {"value": "Downloading..."})
 ```
 
-Pass the lowercase unprefixed suffix. `safe_send_sync` adds `lf-`, copies the
-payload, unwraps list-mode node IDs, supplies the canonical `node` key when an
-ID is provided, and is a no-op when WebSocket infrastructure is unavailable.
+The event is the class name's, `lf-loadclipsegmodel` for `LF_LoadCLIPSegModel`.
+`safe_send_sync` beneath it copies the payload, supplies the canonical `node`
+key when an ID is provided, and is a no-op when WebSocket infrastructure is
+unavailable.
 Direct `PromptServer` use is for routes and infrastructure, not published node
 UI emission.
 
 Live events are transient. If final UI state must survive cached execution or
 be available in Comfy history and Workflow Runner, return the same final
-payload through `ui.lf_output`:
+payload through `ui.lf_output`. `show` (`modules/utils/node.py`) does both:
 
 ```python
-safe_send_sync("mynode", final_payload, node_id)
-return {
-    "ui": {"lf_output": [final_payload]},
-    "result": (batch, image_list),
-}
+return io.NodeOutput(batch, image_list, ui=show(cls, final_payload))
 ```
 
 UI values are lists because Comfy combines results across mapped executions.
-Use `OUTPUT_NODE = True` only for viewers/savers that must execute without a
+Use `is_output_node=True` only for viewers/savers that must execute without a
 downstream consumer, not as a default for transforms. Consumed `lf_output`
 keys are public compatibility surface even when different features use
 different payload shapes.
@@ -166,8 +160,8 @@ sufficient. The map is exhaustive. `LF_FooBar` emits `lf-foobar`, so the suffix
 passed to `safe_send_sync` is `foobar`.
 
 Display/diagnostic `ui_widget` inputs are optional and observational. Raw
-`/prompt` clients may omit them, and execution must tolerate a missing or
-list-wrapped `UNIQUE_ID`. Custom authoring widgets whose serialized value is
+`/prompt` clients may omit them, and execution must tolerate a missing node id.
+Custom authoring widgets whose serialized value is
 the actual semantic input remain required; headless clients provide the same
 raw string/JSON input. The legacy required `ui_widget` inputs on
 `LF_KeywordToggleFromJSON`, `LF_WriteJSON`, `LF_LLMChat`, and `LF_LLMMessenger`
@@ -187,8 +181,7 @@ Run checks in proportion to the change:
 1. `python -I scripts/quality/check_node_contracts.py`
 2. Focused Python tests for normalization, ordering, broadcasting, failures,
    events, receipts, and history payloads.
-3. `modules/tests/test_frontend_widget_registry.py` and
-   `modules/tests/nodes/test_output_metadata_contract.py` for every new node.
+3. `modules/tests/test_frontend_widget_registry.py` for every new node.
 4. `corepack yarn test`, `corepack yarn build:ts`, and a full frontend build
    when widget code or deploy assets change.
 5. The canonical Titanic maintainer experience check at

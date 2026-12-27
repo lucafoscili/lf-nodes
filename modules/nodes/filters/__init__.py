@@ -42,7 +42,7 @@ def run_filter(node: type[io.ComfyNode], image: torch.Tensor, effect: Callable[.
                **settings: Any) -> io.NodeOutput:
     """``effect`` on every picture of ``image``, each shown beside the one it came from.
 
-    A node that moved from the older API may take more than ``execute`` names: a link can bring a list where one value
+    A node may be handed more than ``execute`` names: a link can bring a list where one value
     belongs (``normalize_list_to_value``), and a saved graph can still link an input that is gone (``**_``).
     """
 

@@ -1,7 +1,6 @@
 """The page's side of a node run, for a test that says what a node sends and what it shows.
 
-The stand-in sits where a node of either of ComfyUI's APIs ends up, at ``PromptServer``, so a test that uses it holds
-whichever way the node is written.
+The stand-in sits where every node ends up, at ``PromptServer``, so a test that uses it holds however the node sends.
 """
 
 import importlib
