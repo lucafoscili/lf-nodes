@@ -1186,7 +1186,11 @@ def _register_packaged_workflows() -> None:
     Import workflow definitions located in the workflows subpackage and add them to the registry.
 
     Keeping the import local prevents circular imports while registry types are still being defined.
+
+    ``WORKFLOW_RUNNER_ONLY_WORKFLOWS`` keeps every definition but the ones it names out of the registry, so a Runner set
+    aside for one kind of work refuses any other as unknown. A name in it that nothing defines is a refusal.
     """
+    from .. import config
     from ..workflows import iter_workflow_definitions
 
     definitions: list[tuple[object, str, str]] = []
@@ -1194,6 +1198,14 @@ def _register_packaged_workflows() -> None:
         origin = getattr(definition, "origin", "custom")
         collection = getattr(definition, "collection", "Custom")
         definitions.append((definition, origin, collection))
+
+    only = frozenset(getattr(config.get_settings(), "WORKFLOW_RUNNER_ONLY_WORKFLOWS", ()) or ())
+    if only:
+        definitions = [entry for entry in definitions if getattr(entry[0], "id", None) in only]
+        for name in sorted(only - {getattr(entry[0], "id", None) for entry in definitions}):
+            _LOG.error("Workflow %s is named by WORKFLOW_RUNNER_ONLY_WORKFLOWS and nothing defines it.", name)
+            if name not in REGISTRY.refusals():
+                REGISTRY.refuse(name, "WORKFLOW_RUNNER_ONLY_WORKFLOWS names it and nothing defines it.")
 
     blocks: list[tuple[object, str, str]] = []
     orchestras: list[tuple[object, str, str]] = []

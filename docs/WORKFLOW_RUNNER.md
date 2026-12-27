@@ -710,6 +710,7 @@ tests/
 - `WORKFLOW_RUNNER_ENABLED`: When set to a truthy value (e.g., `1` or `true`), the Workflow Runner will register its HTTP routes and static frontend at startup. Default: `false`
 - `WORKFLOW_RUNNER_EXTRA_WORKFLOW_ROOTS`: Optional comma- or semicolon-separated list of absolute directories containing project-owned `.py` workflow definitions and their `.json` graphs. Default: empty
 - `WORKFLOW_RUNNER_EXTRA_WORKFLOW_GROUPS`: Optional ordered display labels matching `WORKFLOW_RUNNER_EXTRA_WORKFLOW_ROOTS`. These trusted labels keep each project's workflows together under the drawer's Custom branch without exposing filesystem paths. Missing labels fall back to `Custom`. Default: empty
+- `WORKFLOW_RUNNER_ONLY_WORKFLOWS`: Optional comma- or semicolon-separated list of workflow ids. When set, this Runner lists and runs only those, and any other id is unknown to it, for a second ComfyUI set aside for one kind of work. Default: empty (every workflow)
 - `WORKFLOW_RUNNER_GATE_COMMAND`: Optional command line, run before each submission reaches ComfyUI's queue, that prints one JSON object: `{"hold": true, "reason": "..."}` keeps the run back with that reason on its card, `{"hold": false}` lets it go. A request's `gatePass` reaches it as `WORKFLOW_RUNNER_GATE_PASS`. Held runs are retried every few seconds and go in order. Default: empty (no gate)
 - `WORKFLOW_RUNNER_DEBUG`: Enable debug logging. Default: `false`
 - `DEV_ENV`: Enable development environment features. Default: `false`

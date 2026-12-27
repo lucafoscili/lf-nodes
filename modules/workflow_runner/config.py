@@ -1,6 +1,6 @@
 import logging
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List
 
@@ -41,6 +41,7 @@ class Settings:
     WORKFLOW_RUNNER_LMS_ENDPOINT: str = "http://127.0.0.1:1234/api/v1/chat"
     WORKFLOW_RUNNER_LMS_MODEL: str = ""
     WORKFLOW_RUNNER_GATE_COMMAND: str = ""
+    WORKFLOW_RUNNER_ONLY_WORKFLOWS: List[str] = field(default_factory=list)
 
 repo_root = Path(__file__).resolve().parents[2]
 maybe_load_dotenv(repo_root / ".env")
@@ -80,6 +81,7 @@ _SETTINGS = Settings(
     ),
     WORKFLOW_RUNNER_LMS_MODEL=str_env("WORKFLOW_RUNNER_LMS_MODEL", ""),
     WORKFLOW_RUNNER_GATE_COMMAND=str_env("WORKFLOW_RUNNER_GATE_COMMAND", ""),
+    WORKFLOW_RUNNER_ONLY_WORKFLOWS=list_env("WORKFLOW_RUNNER_ONLY_WORKFLOWS"),
 )
 
 def get_settings() -> Settings:
