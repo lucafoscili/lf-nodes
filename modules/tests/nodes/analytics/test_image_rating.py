@@ -133,6 +133,50 @@ def test_squares_finer_than_the_depth_count_by_their_tags_alone():
         image_rating(image, Tagger(), limit=0.5, ratings="strong", tags="red hat", tags_depth=5)
 
 
+class Painter(Tagger):
+    """Says what the brightest pixel stands for: 1 a whole bare figure, .8 a piece of somebody dressed."""
+
+    def probabilities(self, images):
+        found = []
+        for image in images:
+            top = float(np.asarray(image, np.float32).max() / 255)
+            fills = float((np.asarray(image, np.float32) > 99).mean()) > 0.2
+            bare = 0.9 if fills else 0.0
+            found.append({"mild": 1 - bare, "strong": bare / 2, "severe": bare / 2, "bare": bare, "button": 0.0,
+                          "close-up": 0.8 if fills and top < 0.9 else 0.0, "portrait": 0.0, **self.always})
+        return found
+
+
+def test_a_part_of_a_subject_is_not_judged_as_a_whole_one():
+    figure, piece = _with_square(128), _with_square(128) * 0.8
+    asked = dict(limit=0.5, ratings="strong, severe", tags="button", depth=2, tags_depth=3, whole_tags="bare")
+    plain = image_rating([figure, piece], Painter(), **asked)["images"]
+    assert [row["within"] for row in plain] == [False, False]
+    asked["part_tags"] = "close-up, portrait"
+    report = image_rating([figure, piece], Painter(), **asked)
+    small, part = report["images"]
+    assert not small["within"] and small["from"] == "bare" and small["score"] == 0.9
+    assert part["within"] and part["score"] == pytest.approx(0.18) and part["windows_read"] == part["windows"] == 59
+    assert (report["whole_tags"], report["part_tags"], report["part_limit"]) == (["bare"], ["close-up", "portrait"], 0.1)
+    # What a tag names is there in a piece too, and a picture that is a close view itself is read as without part_tags.
+    assert not image_rating(piece, Painter(button=0.6), **asked)["within"]
+    near = image_rating(piece, Painter(portrait=0.1), **asked)["images"][0]
+    assert not near["within"] and near["part"] == 0.1 and near["score"] == 0.9
+    # A picture in a picture has no one subject either: its squares count in full, whichever of them says so.
+    mixed = dict(asked, mixed_tags="border")
+    assert image_rating(piece, Painter(border=0.14), **mixed)["images"][0]["weighed"]
+    row = image_rating(piece, Painter(border=0.15), **mixed)["images"][0]
+    assert not row["within"] and not row["weighed"] and row["score"] == 0.9
+    with pytest.raises(ValueError, match="no number"):
+        image_rating(piece, Painter(portrait=float("nan")), **asked)
+    with pytest.raises(ValueError, match="no number"):
+        image_rating(piece, Painter(border=float("nan")), **mixed)
+    with pytest.raises(ValueError, match="name one in tags or whole_tags"):
+        image_rating(piece, Painter(), limit=0.5, ratings="strong", part_tags="portrait")
+    with pytest.raises(ValueError, match="part_limit is over 0"):
+        image_rating(piece, Painter(), part_limit=0, **asked)
+
+
 def test_an_image_over_the_limit_is_read_no_further():
     tagger = Tagger()
     row = image_rating(_image(1.0), tagger, limit=0.5, ratings="strong, severe", depth=2)["images"][0]
@@ -210,7 +254,8 @@ def test_the_onnx_tagger_answers_with_every_probability_of_each_image():
 def test_the_published_contract():
     inputs = LF_ImageRating.INPUT_TYPES()
     assert list(inputs["required"]) == ["image", "tagger", "limit", "ratings", "tags", "depth"]
-    assert list(inputs["optional"]) == ["tags_depth", "labels", "ui_widget"]
+    assert list(inputs["optional"]) == ["tags_depth", "whole_tags", "part_tags", "part_limit", "mixed_tags", "mixed_limit", "labels",
+                                         "ui_widget"]
     assert inputs["hidden"] == {"unique_id": ("UNIQUE_ID",), "prompt": ("PROMPT",), "extra_pnginfo": ("EXTRA_PNGINFO",)}
     assert [kind for kind, _ in inputs["required"].values()] == ["IMAGE", "TAGGER", "FLOAT", "STRING", "STRING", "INT"]
     assert LF_ImageRating.INPUT_IS_LIST is True and LF_ImageRating.OUTPUT_NODE is True
@@ -240,10 +285,11 @@ def test_the_node_gives_and_sends_every_value(heard):
     def row(index, score, rating, ratings):
         return {"image": index, "label": str(index), "size": [256, 256], "score": score, "within": score < 0.5,
                 "from": "strong + severe", "window": [0, 0, 256, 256], "rating": rating, "ratings": ratings,
-                "windows_read": 1, "windows": 1}
+                "part": 0.0, "weighed": False, "windows_read": 1, "windows": 1}
 
     report = {"schema": "lf.image-rating.v1", "model": "test/tagger", "limit": 0.5, "ratings": ["strong", "severe"],
-              "tags": [], "depth": 1, "tags_depth": 0, "within": False, "images": [
+              "tags": [], "depth": 1, "tags_depth": 0, "whole_tags": [], "part_tags": [], "part_limit": 0.1,
+              "mixed_tags": [], "mixed_limit": 0.15, "within": False, "images": [
                   row(0, 0.0, "mild", {"mild": 1.0, "strong": 0.0, "severe": 0.0}),
                   row(1, 1.0, "strong", {"mild": 0.0, "strong": 0.5, "severe": 0.5})]}
 

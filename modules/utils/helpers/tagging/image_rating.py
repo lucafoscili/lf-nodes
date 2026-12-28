@@ -60,47 +60,78 @@ def split_names(text: str) -> List[str]:
 
 
 # region rate_image
-def _score(probabilities: Dict[str, float], ratings: Sequence[str], tags: Sequence[str]) -> Tuple[float, str]:
-    """The higher of the ratings' probabilities together and each tag's own, and what it was read from."""
+def _part(probabilities: Dict[str, float], part_tags: Sequence[str]) -> float:
+    """How much a view reads as one of ``part_tags``: the highest of them, 0 for none."""
+    found = [probabilities[name] for name in part_tags]
+    if not all(math.isfinite(value) for value in found):
+        raise ValueError("the tagger answered with a probability that is no number.")
+    return max(found, default=0.0)
+
+
+def _score(probabilities: Dict[str, float], ratings: Sequence[str], tags: Sequence[str], whole_tags: Sequence[str] = (),
+           weight: float = 1.0) -> Tuple[float, str]:
+    """The highest of the ratings' probabilities together, each tag's own and each whole tag's times ``weight``, and what
+    it was read from."""
     found = [(sum(probabilities[name] for name in ratings), " + ".join(ratings))] if ratings else []
     found += [(probabilities[name], name) for name in tags]
+    found += [(probabilities[name] * weight, name) for name in whole_tags]
     if not all(math.isfinite(value) for value, _ in found):
         raise ValueError("the tagger answered with a probability that is no number.")
     return max(found, key=lambda each: each[0])
 
 
 def rate_image(image, tagger, *, limit: float, ratings: Sequence[str], tags: Sequence[str] = (), depth: int = 1,
-               tags_depth: int = 0) -> dict:
+               tags_depth: int = 0, whole_tags: Sequence[str] = (), part_tags: Sequence[str] = (),
+               part_limit: float = 0.1, mixed_tags: Sequence[str] = (), mixed_limit: float = 0.15) -> dict:
     """One image (a ``[1, H, W, C]`` tensor) read by ``tagger``: its rating, its score, the window that score comes from
-    and whether it lies under ``limit``. Squares finer than ``depth``, down to ``tags_depth``, are scored by ``tags``
+    and whether it lies under ``limit``. Squares finer than ``depth``, down to ``tags_depth``, are scored by the tags
     alone. The whole image is read first; one at or over the limit is read no further, so its score is the first found
-    there and not its highest."""
-    ratings, tags = [rating_name(name) for name in ratings], [rating_name(name) for name in tags]
-    if not ratings and not tags:
+    there and not its highest.
+
+    ``whole_tags`` judge a whole subject, as a rating does. With ``part_tags``, which say that a view holds only a part of
+    one, no square is rated, and its ``whole_tags`` count the less the more it reads as such a view. Its squares count in
+    full where it reads one of them at ``part_limit`` or more, so is such a view itself, and where the whole or any square
+    reads one of ``mixed_tags`` at ``mixed_limit`` or more: a sheet, a comic, a picture in a picture."""
+    ratings, tags, whole_tags, part_tags, mixed_tags = (
+        [rating_name(name) for name in names] for names in (ratings, tags, whole_tags, part_tags, mixed_tags))
+    looked_for = [*tags, *whole_tags]
+    if not ratings and not looked_for:
         raise ValueError("name one rating or one tag to score by.")
+    if part_tags and not looked_for:
+        raise ValueError("part_tags leave a square to its tags alone: name one in tags or whole_tags.")
     picture = tensor_to_pil(image)
     rated = set(rating_windows(*picture.size, depth))
-    windows = rating_windows(*picture.size, max(depth, tags_depth) if tags else depth)
-    best, read, whole = None, 0, None
+    windows = rating_windows(*picture.size, max(depth, tags_depth) if looked_for else depth)
+    full, light, read, whole, part, weighed = None, None, 0, None, 0.0, bool(part_tags)
     for at_once in _together(windows):
         for window, answer in zip(at_once, tagger.probabilities([picture.crop(window) for window in at_once]), strict=True):
             named = {rating_name(name): float(value) for name, value in answer.items()}
-            unknown = [name for name in (*ratings, *tags) if name not in named]
+            unknown = [name for name in (*ratings, *looked_for, *part_tags, *mixed_tags) if name not in named]
             if unknown:
                 raise ValueError(f"the tagger knows no {', '.join(unknown)}.")
             read += 1
             if whole is None:
                 own = tagger.rating_names()
                 whole = {name: round(named[rating_name(name)], 4) for name in own}
-            value, name = _score(named, ratings if window in rated else (), tags)
-            if best is None or value > best[0]:
-                best = (value, name, window)
-        if best[0] >= limit:
+                part = _part(named, part_tags)
+                full = light = (*_score(named, ratings, tags, whole_tags), window)
+                weighed = weighed and part < part_limit
+            else:
+                full = max(full, (*_score(named, ratings if window in rated else (), tags, whole_tags), window), key=_first)
+                if weighed:
+                    light = max(light, (*_score(named, (), tags, whole_tags, 1 - _part(named, part_tags)), window), key=_first)
+            weighed = weighed and _part(named, mixed_tags) < mixed_limit
+        if (light if weighed else full)[0] >= limit:
             break
-    value, name, window = best
+    value, name, window = light if weighed else full
     return {"size": list(picture.size), "score": round(value, 4), "within": bool(value < limit), "from": name,
             "window": list(window), "rating": max(whole, key=whole.get) if whole else None, "ratings": whole,
-            "windows_read": read, "windows": len(windows)}
+            "part": round(part, 4),
+            "weighed": weighed, "windows_read": read, "windows": len(windows)}
+
+
+def _first(found: tuple) -> float:
+    return found[0]
 
 
 def _together(windows: Sequence[Window]) -> Iterable[Sequence[Window]]:
