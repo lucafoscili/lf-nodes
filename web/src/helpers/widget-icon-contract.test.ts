@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 const ICON_PATTERN = /["']icon["']\s*:\s*["']([^"']+)["']/g;
 const ICON_PRODUCERS = [
+  '../../../modules/nodes/configuration/load_lora_tags.py',
+  '../../../modules/nodes/image/__init__.py',
+  '../../../modules/nodes/io/__init__.py',
+  '../../../modules/nodes/io/load_local_json.py',
   '../../../modules/nodes/io/save_dds.py',
-  '../../../modules/nodes/image/resize_image_by_edge.py',
-  '../../../modules/nodes/image/resize_image_to_dimension.py',
-  '../../../modules/nodes/image/resize_image_to_square.py',
+  '../../../modules/nodes/logic/is_landscape.py',
+  '../../../modules/nodes/seeds/urandom_seed_generator.py',
 ];
 
 describe('Python widget icon contracts', () => {
