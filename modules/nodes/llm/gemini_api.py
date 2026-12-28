@@ -33,7 +33,7 @@ class LF_GeminiAPI(io.ComfyNode):
             ],
             outputs=[
                 io.String.Output(display_name="text",
-                                 tooltip="Primary text output extracted from Gemini response (may include code fences)."),
+                                 tooltip="The answer's text (may include code fences). Empty when the reply holds none."),
                 io.String.Output(display_name="clean",
                                  tooltip="Cleaned text output with code fences removed (plain SVG or text)."),
                 JSON.Output(display_name="raw_json", tooltip="Full Gemini JSON response as string."),
@@ -107,10 +107,12 @@ class LF_GeminiAPI(io.ComfyNode):
         json_text = parse_gemini_json_output(data, clean_text)
 
         output_image = parse_gemini_image(data)
+        answered = bool(extracted) or output_image is not None
         if output_image is None:
             output_image = image  # Fallback to input image
 
-        logger.log("Request completed successfully.")
+        logger.log("Request completed successfully." if answered
+                   else "The reply holds no text and no picture. raw_json has all of it.")
 
         return io.NodeOutput(extracted, clean_text, raw_json, json_text, output_image)
 # endregion

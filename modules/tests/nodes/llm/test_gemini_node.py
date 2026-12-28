@@ -399,7 +399,8 @@ def test_gemini_gives_and_sends_text_and_picture(monkeypatch, heard):
     no_secrets(monkeypatch)
     monkeypatch.setenv("GEMINI_PROXY_URL", "http://test-proxy.com")
     monkeypatch.setenv("LF_PROXY_SECRET", "shared-secret")
-    data = {"candidates": [{"content": {"parts": [{"text": "ignored"}]}, "note": "è"}]}
+    data = {"candidates": [{"content": {"parts": [
+        {"text": "Let me look.", "thought": True}, {"text": "A "}, {"text": "cat."}]}, "note": "è"}]}
     session = FakeSession(data)
     image = torch.cat((torch.zeros((1, 2, 2, 3)), torch.ones((1, 2, 2, 3))))
 
@@ -414,9 +415,7 @@ def test_gemini_gives_and_sends_text_and_picture(monkeypatch, heard):
         "timeout": 60,
     })]
     answered = {**data, "lf_http_status": 200}
-    # The text is the content object spelt out, as parse_gemini_response reads any content that is no list.
-    text = str(data["candidates"][0]["content"])
-    assert result[:4] == (text, text, json.dumps(answered, ensure_ascii=False), "")
+    assert result[:4] == ("A cat.", "A cat.", json.dumps(answered, ensure_ascii=False), "")
     assert result[4] is image
     assert heard == logged("lf-geminiapi", "9", "Sending request...", "Received response with status 200.",
                            "Request completed successfully.")
@@ -438,10 +437,22 @@ def test_gemini_failures_hand_on_the_reply_and_the_input_picture(monkeypatch, he
     assert heard == logged("lf-geminiapi", "1", "Sending request...", *lines)
 
 
-def test_gemini_hands_on_the_picture_the_reply_holds(monkeypatch, heard):
+def test_gemini_reply_without_an_answer_gives_no_text_and_says_so(monkeypatch, heard):
+    monkeypatch.setenv("GEMINI_PROXY_URL", "http://test-proxy.com")
+    data = {"promptFeedback": {"blockReason": "SAFETY"}}
+
+    result = run_node(LF_GeminiAPI, prompt="Hello", _test_session=FakeSession(data))
+
+    assert result == ("", "", json.dumps({**data, "lf_http_status": 200}), "", None)
+    assert heard == logged("lf-geminiapi", "1", "Sending request...", "Received response with status 200.",
+                           "The reply holds no text and no picture. raw_json has all of it.")
+
+
+@pytest.mark.parametrize("key", ["inlineData", "inline_data"])  # the API's spelling, and a request's
+def test_gemini_hands_on_the_picture_the_reply_holds(monkeypatch, heard, key):
     monkeypatch.setenv("GEMINI_PROXY_URL", "http://test-proxy.com")
     white = tensor_to_base64(torch.ones((1, 2, 3, 3)))
-    data = {"candidates": [{"content": {"parts": [{"inline_data": {"data": white}}]}}]}
+    data = {"candidates": [{"content": {"parts": [{key: {"data": white}}]}}]}
     session = FakeSession(data)
 
     result = run_node(LF_GeminiAPI, prompt="Hello", model="mine", timeout="7", _test_session=session)
@@ -449,6 +460,7 @@ def test_gemini_hands_on_the_picture_the_reply_holds(monkeypatch, heard):
     assert session.sent[0][1]["json"] == {"contents": [{"parts": [{"text": "Hello"}]}], "model": "mine"}
     assert session.sent[0][1]["timeout"] == 7
     assert torch.equal(result[4], torch.ones((1, 2, 3, 3)))
+    assert result[0] == ""  # the picture's bytes are no text
 
 if __name__ == '__main__':
     unittest.main()
