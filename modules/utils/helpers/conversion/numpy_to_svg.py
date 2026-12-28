@@ -151,6 +151,27 @@ def _normalize_mask(mask: Any, height: int, width: int) -> np.ndarray | None:
     return mask_array
 
 
+def _split_alpha(img_uint8: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
+    """
+    An RGBA image as its RGB pixels and a binary mask of the ones that show (255) and do not (0); no mask for an
+    image without alpha or one that shows whole. Hidden pixels take the most common colour that shows, so what an
+    editor left under them claims no place in the palette.
+    """
+    if img_uint8.shape[2] != 4:
+        return img_uint8, None
+
+    rgb = img_uint8[..., :3].copy()
+    shown = img_uint8[..., 3] > 127
+    if shown.all():
+        return rgb, None
+
+    rgb[~shown] = 0
+    if shown.any():
+        colors, counts = np.unique(rgb[shown], axis=0, return_counts=True)
+        rgb[~shown] = colors[counts.argmax()]
+    return rgb, np.where(shown, 255, 0).astype(np.uint8)
+
+
 def _unique_palette_from_image(img: np.ndarray, max_colors: int = 32) -> list[str]:
     flat = img.reshape(-1, img.shape[-1])
     unique = np.unique(flat, axis=0)
@@ -304,6 +325,32 @@ def _apply_svg_overrides(svg_str: str, cfg: SVGTraceConfig, width: int, height: 
     return ET.tostring(root, encoding="unicode")
 
 
+def _trace_with_vtracer(rgba_img: Image.Image, cfg: SVGTraceConfig) -> str:
+    """An RGBA image traced by the VTracer installed: 0.6 takes a list of pixels, 1.0 and later bytes and a Config."""
+    settings: dict[str, Any] = {
+        "hierarchical": cfg.vtracer_hierarchical,
+        "mode": cfg.vtracer_mode,
+        "filter_speckle": int(cfg.vtracer_filter_speckle),
+        "color_precision": int(cfg.vtracer_color_precision),
+        "layer_difference": int(cfg.vtracer_layer_difference),
+        "corner_threshold": int(cfg.vtracer_corner_threshold),
+        "length_threshold": float(cfg.vtracer_length_threshold),
+        "max_iterations": int(cfg.vtracer_max_iterations),
+        "splice_threshold": int(cfg.vtracer_splice_threshold),
+        "path_precision": int(cfg.vtracer_path_precision),
+    }
+    if hasattr(vtracer, "convert_pixels_to_svg"):
+        return vtracer.convert_pixels_to_svg(
+            rgba_pixels=list(rgba_img.getdata()), size=rgba_img.size, colormode="color", **settings,
+        )
+
+    if rgba_img.getextrema()[3][1] == 0:
+        return f'<svg xmlns="{SVG_NS}" version="1.1"></svg>'  # nothing shows, on which 1.x panics
+    if settings["mode"] == "none":
+        settings["mode"] = "pixel"  # its name since 1.0
+    return vtracer.convert_pixels(rgba_img.tobytes(), *rgba_img.size, vtracer.Config(**settings))
+
+
 def _numpy_to_svg_vtracer(
     img_uint8: np.ndarray,
     cfg: SVGTraceConfig,
@@ -330,27 +377,10 @@ def _numpy_to_svg_vtracer(
         rgba_array[..., 3] = np.where(mask_bool, rgba_array[..., 3], 0)
         rgba_img = Image.fromarray(rgba_array, mode="RGBA")
 
-    pixels = list(rgba_img.getdata())
-    size = rgba_img.size
-
-    svg_str = vtracer.convert_pixels_to_svg(
-        rgba_pixels=pixels,
-        size=size,
-        colormode="color",
-        hierarchical=cfg.vtracer_hierarchical,
-        mode=cfg.vtracer_mode,
-        filter_speckle=int(cfg.vtracer_filter_speckle),
-        color_precision=int(cfg.vtracer_color_precision),
-        layer_difference=int(cfg.vtracer_layer_difference),
-        corner_threshold=int(cfg.vtracer_corner_threshold),
-        length_threshold=float(cfg.vtracer_length_threshold),
-        max_iterations=int(cfg.vtracer_max_iterations),
-        splice_threshold=int(cfg.vtracer_splice_threshold),
-        path_precision=int(cfg.vtracer_path_precision),
-    )
+    svg_str = _trace_with_vtracer(rgba_img, cfg)
 
     palette = _unique_palette_from_image(preview_img)
-    svg_str = _apply_svg_overrides(svg_str, cfg, size[0], size[1])
+    svg_str = _apply_svg_overrides(svg_str, cfg, *rgba_img.size)
     return svg_str, preview_img, palette
 
 
@@ -567,8 +597,9 @@ def _mask_to_paths(
 
 def numpy_to_svg(arr: np.ndarray, config: Any = None, mask: Any = None) -> tuple[str, np.ndarray, list[str]]:
     """
-    Convert an RGB numpy image into SVG markup using contour tracing guided by the
-    provided configuration. Returns (svg_string, preview_image, palette_hex_list).
+    Convert an RGB or RGBA numpy image into SVG markup using contour tracing guided by the
+    provided configuration. What an RGBA image does not show is left out as a mask leaves it
+    out, and with a mask both do. Returns (svg_string, preview_image, palette_hex_list).
     """
     if not _SVGWRITE_AVAILABLE:
         raise RuntimeError("numpy_to_svg requires the 'svgwrite' dependency")
@@ -576,8 +607,11 @@ def numpy_to_svg(arr: np.ndarray, config: Any = None, mask: Any = None) -> tuple
     cfg = _coerce_config(config)
 
     h, w = arr.shape[:2]
-    img_uint8 = _ensure_uint8(arr)
+    img_uint8, alpha_mask = _split_alpha(_ensure_uint8(arr))
     mask_uint8 = _normalize_mask(mask, h, w)
+    has_canvas = mask_uint8 is None  # an image's own transparency keeps its background colour, as VTracer's path does
+    if alpha_mask is not None:
+        mask_uint8 = alpha_mask if mask_uint8 is None else cv2.bitwise_and(mask_uint8, alpha_mask)
     processed_mask = None
     clip_mask = None
     clip_scale = 1.0
@@ -730,7 +764,7 @@ def numpy_to_svg(arr: np.ndarray, config: Any = None, mask: Any = None) -> tuple
         dwg.attribs["width"] = "100%"
         dwg.attribs["height"] = "100%"
 
-    if cfg.background_color and processed_mask is None:
+    if cfg.background_color and has_canvas:
         dwg.add(dwg.rect(insert=(_format_coord(vb_minx), _format_coord(vb_miny)), size=(_format_coord(vb_w), _format_coord(vb_h)), fill=cfg.background_color, stroke="none"))
 
     # If a viewbox override was provided, wrap geometry in a transform group so
