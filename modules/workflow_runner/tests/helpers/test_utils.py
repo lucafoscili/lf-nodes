@@ -44,8 +44,9 @@ def load_helpers_module() -> Any:
 
     # Preload package structure entries (no file-system effects)
     pkg_prefix = "lf_nodes.modules.workflow_runner"
-    pkg_parts = ["lf_nodes", "lf_nodes.modules", "lf_nodes.modules.workflow_runner", "lf_nodes.modules.workflow_runner.controllers", "lf_nodes.modules.workflow_runner.utils"]
+    pkg_parts = ["lf_nodes", "lf_nodes.modules", "lf_nodes.modules.utils", "lf_nodes.modules.workflow_runner", "lf_nodes.modules.workflow_runner.controllers", "lf_nodes.modules.workflow_runner.utils"]
     package_paths = {
+        "lf_nodes.modules.utils": base.parent / "utils",
         "lf_nodes.modules.workflow_runner": base,
         "lf_nodes.modules.workflow_runner.controllers": base / "controllers",
         "lf_nodes.modules.workflow_runner.utils": base / "utils",

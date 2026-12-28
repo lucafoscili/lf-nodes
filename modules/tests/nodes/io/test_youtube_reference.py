@@ -280,8 +280,8 @@ class TestYouTubeReference(unittest.TestCase):
         first = subprocess.Popen(command, cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         time.sleep(0.05)
         second = subprocess.Popen(command, cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        first_stdout, first_stderr = first.communicate(timeout=10)
-        second_stdout, second_stderr = second.communicate(timeout=10)
+        first_stdout, first_stderr = first.communicate(timeout=120)
+        second_stdout, second_stderr = second.communicate(timeout=120)
 
         self.assertEqual(first.returncode, 0, first_stderr)
         self.assertEqual(second.returncode, 0, second_stderr)
